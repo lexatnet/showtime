@@ -25,7 +25,12 @@ install pipenv for python 3.12 in your working environment
 - install pipenv with pip run `<path-to-python-installation-folder>/Scripts/pip.exe install pipenv`
 
 
-## slideshow application 
+## install slideshow application 
+- download files 
+- enter project folder in command line
+- install dependencies with command `pipenv install`
+
+## update slideshow application 
 - download files 
 - enter project folder in command line
 - install dependencies with command `pipenv install`
@@ -71,7 +76,9 @@ pipenv install"
 - `-h, --help` - help description
 - `-s, --source` - folder with images
 - `-d, --delay` - delay between slides in seconds
-- `-se, --slide-extensions` - images extensions to use for slideshow
+- `-p, --slide-progress` - show slide progress
+- `-c, --slideshow-progress` - countdown for of total slides in slideshow are shown
+- `--log` - logging level, `error` - logging errors only, `info` - logging general information, `debug` - logging detailed information for debug application.
 
 ## hotkeys/shortcuts
 
