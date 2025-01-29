@@ -1,3 +1,8 @@
+# Slideshow
+
+linux kde screenshot example:
+![linux kde screenshot example](docs/screenshot-1.png "linux kde screenshot example")
+
 # install
 
 ## requirements:
