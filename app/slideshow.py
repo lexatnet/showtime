@@ -358,7 +358,6 @@ class Slideshow(QMainWindow):
             slide_tags = self.metadata.get_slide_tags(
                 slide_id=self.slides[self.current_slide_index]
             )
-            
 
             text, ok = QInputDialog.getText(
                 self,
