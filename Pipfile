@@ -11,6 +11,7 @@ wakepy = "*"
 [dev-packages]
 black = "*"
 pylint = "*"
+pyinstaller = "*"
 
 [requires]
 python_version = "3.12"
