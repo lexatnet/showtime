@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
 )
 
 from wakepy import keep
-from app import args
+from app import parse_args, ArgNamespace
 from app.lib import get_files
 from app.lib.metadata import Metadata
 from app.lib.order import Order
@@ -16,7 +16,7 @@ from app.log import setup_logger
 from app.slideshow import Slideshow, SlideshowParams
 
 
-def main():
+def main(args: ArgNamespace):
     setup_logger(level=args.logging_level.to_logging_level())
     logger = logging.getLogger(__name__)
     logger.info("initializing application")
@@ -46,4 +46,4 @@ def main():
 
 if __name__ == "__main__":
     with keep.presenting():
-        main()
+        main(args=parse_args())

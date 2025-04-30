@@ -1,5 +1,3 @@
-from .args import args
+from .args import parse_args, ArgNamespace
 
-__all__ = [
-    "args",
-]
+__all__ = ["parse_args", "ArgNamespace"]

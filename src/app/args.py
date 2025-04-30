@@ -140,6 +140,11 @@ parser.add_argument(
     help="path to json file to store/load slides metadata",
 )
 
-args: ArgNamespace = parser.parse_args()
 
-__all__ = ["args", "parser"]
+def parse_args() -> ArgNamespace:
+    return parser.parse_args()
+
+
+# args: ArgNamespace = parser.parse_args()
+
+__all__ = ["parse_args", "parser", "ArgNamespace"]
