@@ -163,6 +163,8 @@ class Slideshow(QMainWindow):
         self.overlay_layout.addWidget(self.meter)
 
     def overlay_apply_styles(self):
+        if not self._overlay_widget:
+            return
         self._overlay_widget.setMinimumHeight(60)
         self._overlay_widget.setMinimumWidth(
             self.size().width() * self.overlay_width_rate
