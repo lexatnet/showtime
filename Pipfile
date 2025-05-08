@@ -7,6 +7,7 @@ name = "pypi"
 pillow = "*"
 pyside6 = "*"
 wakepy = "*"
+marshmallow = "*"
 
 [dev-packages]
 black = "*"
@@ -14,4 +15,4 @@ pylint = "*"
 pyinstaller = "*"
 
 [requires]
-python_version = "3.12"
+python_version = "3.12.3"

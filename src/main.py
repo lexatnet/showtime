@@ -13,7 +13,7 @@ from app.lib import get_files
 from app.lib.metadata import Metadata
 from app.lib.order import Order
 from app.log import setup_logger
-from app.slideshow import Slideshow, SlideshowParams
+from app.ui.main_window import MainWindow, SlideshowParams
 
 
 def main(args: ArgNamespace):
@@ -27,6 +27,7 @@ def main(args: ArgNamespace):
         sys.exit(1)
     else:
         ordered_slides = Order(args.order).order_slides(slides=slides)
+
         slideshow_params = SlideshowParams(
             slides=ordered_slides,
             delay_sec=args.delay,
@@ -39,7 +40,7 @@ def main(args: ArgNamespace):
         if args.metadata:
             slideshow_params.metadata = Metadata(file_path=args.metadata, logger=logger)
 
-        slideshow = Slideshow(**slideshow_params.asdict())
+        slideshow = MainWindow(**slideshow_params.asdict())
         slideshow.start()
         sys.exit(app.exec())
 

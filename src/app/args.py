@@ -145,6 +145,4 @@ def parse_args() -> ArgNamespace:
     return parser.parse_args()
 
 
-# args: ArgNamespace = parser.parse_args()
-
 __all__ = ["parse_args", "parser", "ArgNamespace"]
