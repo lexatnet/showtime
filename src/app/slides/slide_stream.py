@@ -11,16 +11,17 @@ class SlideStream(BeatReceptor):
         self._slides = slides
 
     def recept_beat(self, beat: Beat):
-        self._slide_receptor.recept_slide(self.get_current_slide())
-        self.set_next_slide()
+        self._slide_receptor.recept_slide(self.current_slide)
+        self._set_next_slide()
 
-    def get_current_slide(self):
+    @property
+    def current_slide(self):
         return self._slides[self._current_slide_index]
 
-    def set_next_slide(self):
+    def _set_next_slide(self):
         self._current_slide_index = (self._current_slide_index + 1) % len(self._slides)
 
-    def set_previous_slide(self):
+    def _set_previous_slide(self):
         self._current_slide_index = (
             len(self._slides) + self._current_slide_index - 1
         ) % len(self._slides)

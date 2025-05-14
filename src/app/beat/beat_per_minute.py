@@ -16,3 +16,8 @@ class BeatPerMinute:
 
     def __float__(self) -> float:
         return self.value
+
+
+__all__ = [
+    "BeatPerMinute",
+]

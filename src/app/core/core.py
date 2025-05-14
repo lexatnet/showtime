@@ -1,17 +1,27 @@
+import logging
 import uuid
-from app.beat.beat import Beat
+from contextlib import contextmanager
+
 from app.beat.beat_per_minute import BeatPerMinute
-from app.beat.beat_receptor import BeatReceptor
+
 from app.beat.pattern import Pattern
-from app.beat.tick_stream import TickStream
+
+# from app.beat.tick_stream import TickStream
+from app.beat.q_tick_stream import QTickStream
 from app.beat.timeline import Timeline
+from app.core.signal_bus import SignalBus
+from app.core.status import Status
+from app.core.ui_slide_receptor import UISlideReceptor
 from app.filter.beat_filter import BeatFilter
 from app.lib import get_files
 from app.lib.expressions import Context, ContextValue
 from app.slides.slide import Slide
-from app.slides.slide_receptor import SlideReceptor
+
 from app.slides.slide_stream import SlideStream
 from app.ui import MainWindow
+
+
+logger = logging.getLogger(__name__)
 
 
 def create_pattern(name: str, sructure: list[int]):
@@ -24,25 +34,6 @@ def create_pattern(name: str, sructure: list[int]):
     )
 
 
-class ConsoleBeatReceptor(BeatReceptor):
-
-    def print(self, val):
-        # print(val, end="\r")
-        print(val)
-
-    def recept_beat(self, beat: Beat):
-        self.print(f"Beat(pattern_part={beat.part}, pattern_accent={beat.accent})")
-
-
-class UISlideReceptor(SlideReceptor):
-    def __init__(self, ui):
-        super().__init__()
-        self._ui = ui
-
-    def recept_slide(self, slide: Slide):
-        self._ui.display_slide(slide.path)
-
-
 class Core:
     def __init__(self, config):
         self._config = config
@@ -53,6 +44,8 @@ class Core:
         self._tick_stream = None
         self._filter = None
         self._context = None
+        self._status = Status.IDLE
+        self._signal_bus = None
 
     @property
     def context(self):
@@ -110,19 +103,91 @@ class Core:
     @property
     def tick_stream(self):
         if self._tick_stream is None:
-            self._tick_stream = TickStream(
+            self._tick_stream = QTickStream(
                 receptor=self.timeline, tick_interval=self._config["tick_delta"]
             )
         return self._tick_stream
 
     def start(self):
+        self.status = Status.IN_PROGRESS
         self.tick_stream.start()
+
+    @property
+    def signal_bus(self):
+        if self._signal_bus is None:
+            self._signal_bus = SignalBus()
+
+        return self._signal_bus
 
     @property
     def main_window(self):
         if self._main_window is None:
-            self._main_window = MainWindow()
+            self._main_window = MainWindow(status=self.status)
+            self._main_window.signal_exit.connect(self.exit)
+            self._main_window.signal_toggle_pause.connect(self.toggle_pause)
+            self._main_window.signal_display_next_slide.connect(self.display_next_slide)
+            self._main_window.signal_display_previous_slide.connect(
+                self.display_previous_slide
+            )
+            self.signal_bus.signal_status_changed.connect(
+                self._main_window.update_status
+            )
+
         return self._main_window
+
+    def exit(self):
+        self.tick_stream.stop()
+        logger.info("exit")
+
+    @property
+    def status(self):
+        return self._status
+
+    @status.setter
+    def status(self, value: Status):
+        if self._status != value:
+            self._status = value
+            logger.info("status changed to (%s)", self._status)
+            self.signal_bus.signal_status_changed.emit(self._status)
+
+    def toggle_pause(self):
+        logger.info("toggle pause current status(%s)", self._status)
+        if self.is_in_progress:
+            self.tick_stream.hold()
+            self.status = Status.PAUSED
+        elif self.is_paused:
+            self.tick_stream.release()
+            self.status = Status.IN_PROGRESS
+
+    @property
+    def is_paused(self):
+        return self.status == Status.PAUSED
+
+    @property
+    def is_in_progress(self):
+        return self.status == Status.IN_PROGRESS
+
+    def display_next_slide(self):
+        logger.info("display next slide")
+
+    def display_previous_slide(self):
+        logger.info("display previous slide")
+
+    @contextmanager
+    def pause_on(self):
+        was_paused = False
+
+        if not self.is_paused:
+            was_paused = True
+            self.toggle_pause()
+        try:
+            yield was_paused
+        finally:
+            if was_paused:
+                self.toggle_pause()
+
+    def __del__(self):
+        logger.info("instance deleted")
 
 
 __all__ = [

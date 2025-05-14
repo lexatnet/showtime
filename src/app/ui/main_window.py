@@ -1,10 +1,12 @@
-from enum import StrEnum
+from contextlib import contextmanager
+from dataclasses import dataclass
+from dataclasses import asdict as dc_asdict
 import logging
 from typing import List
 from typing import Optional
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Slot, Signal
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import (
@@ -18,20 +20,13 @@ from PySide6.QtWidgets import (
 # pylint: disable-next=no-name-in-module
 from PySide6.QtGui import QShortcut, QKeySequence
 
-from app.lib.metadata import Metadata
-from dataclasses import dataclass
-from dataclasses import asdict as dc_asdict
-from contextlib import contextmanager
+from app.core.status import Status
+from app.lib.metadata import Metadata, SlideMetadata
+
 
 from app.lib.utils import tags_to_text, text_to_tags
 from app.ui.display import Display
 from app.ui.overlay import Overlay
-
-
-class Status(StrEnum):
-    IDLE = "idle"
-    IN_PROGRESS = "in-progress"
-    PAUSED = "paused"
 
 
 @dataclass
@@ -52,9 +47,13 @@ logger = logging.getLogger(__name__)
 
 
 class MainWindow(QMainWindow):
-    def __init__(
-        self,
-    ):
+    signal_exit = Signal()
+    signal_toggle_pause = Signal()
+    signal_update_slide_metadata = Signal(SlideMetadata)
+    signal_display_next_slide = Signal()
+    signal_display_previous_slide = Signal()
+
+    def __init__(self, status):
         super().__init__()
 
         self._main_layout = None
@@ -62,13 +61,14 @@ class MainWindow(QMainWindow):
         self._central_widget = None
         self._overlay_widget = None
         self.is_fullscreen = False
-        self.status = Status.IDLE
+        self._status = status
+
         self._listen_hotkeys = True
 
         self.initUI()
 
     def initUI(self):
-        self.setWindowTitle("Slideshow")
+        self.setWindowTitle()
         self.init_main_view()
 
         self.create_shortcuts()
@@ -92,9 +92,6 @@ class MainWindow(QMainWindow):
             self.setCentralWidget(self._central_widget)
         return self._central_widget
 
-    def resizeEvent(self, event):
-        logger.info("Resize")
-        self.display.resizeEvent(event)
 
     @property
     def overlay_widget(self):
@@ -102,59 +99,6 @@ class MainWindow(QMainWindow):
             self._overlay_widget = Overlay(self)
         return self._overlay_widget
 
-    def get_slide_time_msec(self):
-        return self.tick_interval_msec * self.slide_ticks_count
-
-    def toggle_pause(self):
-        logger.info(f"toggle pause current status({self.status})")
-        if self.status == Status.IN_PROGRESS:
-            self.status = Status.PAUSED
-            self.setWindowTitle(self.main_window_title)
-        elif self.status == Status.PAUSED:
-            self.status = Status.IN_PROGRESS
-            self.setWindowTitle(self.main_window_title)
-        logger.info(f"toggle pause status changed to({self.status})")
-
-    @property
-    def is_paused(self):
-        return self.status == Status.PAUSED
-
-    @property
-    def main_window_title(self):
-        return f"Slideshow({self.status})"
-
-    def create_shortcuts(self):
-        QShortcut(QKeySequence("Ctrl+F"), self, self.toggle_fullscreen)
-
-        QShortcut(QKeySequence.StandardKey.Cancel, self, self.cancel_action)
-
-        # QShortcut(
-        #     QKeySequence.StandardKey.MoveToNextChar, self, self.display_next_slide
-        # )
-
-        # QShortcut(
-        #     QKeySequence.StandardKey.MoveToPreviousChar,
-        #     self,
-        #     self.display_previous_slide,
-        # )
-
-    def enter_fullscreen(self):
-        self.showFullScreen()
-        self.is_fullscreen = True
-
-    def exit_fullscreen(self):
-        self.showMaximized()
-        self.is_fullscreen = False
-
-    def toggle_fullscreen(self):
-        if self.is_fullscreen:
-            self.exit_fullscreen()
-        else:
-            self.enter_fullscreen()
-
-    def cancel_action(self):
-        if self.is_fullscreen:
-            self.exit_fullscreen()
 
     def toggle_listen_hotkeys(self):
         self._listen_hotkeys = not self._listen_hotkeys
@@ -197,6 +141,88 @@ class MainWindow(QMainWindow):
                     slide_id=self.slides[self.current_slide_index], tags=slide_tags
                 )
 
+    # _________________________________________
+
+    def enter_fullscreen(self):
+        self.showFullScreen()
+        self.is_fullscreen = True
+
+    def exit_fullscreen(self):
+        self.showMaximized()
+        self.is_fullscreen = False
+
+    def toggle_fullscreen(self):
+        if self.is_fullscreen:
+            self.exit_fullscreen()
+        else:
+            self.enter_fullscreen()
+
+    def resizeEvent(self, event):
+        logger.info("Resize")
+        self.display.resizeEvent(event)
+
+    def create_shortcuts(self):
+        QShortcut(QKeySequence("Ctrl+F"), self, self.toggle_fullscreen)
+
+        QShortcut(QKeySequence.StandardKey.Cancel, self, self.cancel_action)
+
+        QShortcut(
+            QKeySequence.StandardKey.MoveToNextChar, self, self.display_next_slide
+        )
+
+        QShortcut(
+            QKeySequence.StandardKey.MoveToPreviousChar,
+            self,
+            self.display_previous_slide,
+        )
+
+    def cancel_action(self):
+        if self.is_fullscreen:
+            self.exit_fullscreen()
+
+    @property
+    def display(self):
+        if self._display is None:
+            self._display = Display()
+        return self._display
+
+    def display_slide(self, slide):
+        self.display.display_slide(slide)
+
+    def closeEvent(self, event):
+        self.signal_exit.emit()
+        return super().closeEvent(event)
+
+    def toggle_pause(self):
+        self.signal_toggle_pause.emit()
+
+    def display_next_slide(self):
+        self.signal_display_next_slide.emit()
+
+    def display_previous_slide(self):
+        self.signal_display_previous_slide.emit()
+
+    @property
+    def status(self):
+        return self._status
+
+    @status.setter
+    def status(self, value: Status):
+        if self._status != value:
+            self._status = value
+            self.setWindowTitle()
+
+    @Slot(Status)
+    def update_status(self, value):
+        self.status = value
+
+    @property
+    def main_window_title(self):
+        return f"Slideshow({self.status})"
+
+    def setWindowTitle(self):
+        super().setWindowTitle(self.main_window_title)
+
     @contextmanager
     def pause_on(self):
         was_paused = False
@@ -209,14 +235,3 @@ class MainWindow(QMainWindow):
         finally:
             if was_paused:
                 self.toggle_pause()
-
-    # _________________________________________
-
-    @property
-    def display(self):
-        if self._display is None:
-            self._display = Display()
-        return self._display
-
-    def display_slide(self, slide):
-        self.display.display_slide(slide)

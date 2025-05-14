@@ -22,3 +22,8 @@ class PatternPart:
 
     def __float__(self):
         return float(self.value)
+
+
+__all__ = [
+    "PatternPart",
+]

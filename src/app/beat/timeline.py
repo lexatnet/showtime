@@ -52,3 +52,8 @@ class Timeline(TickReceptor):
     @property
     def current_pattern(self):
         return self._flow[self._flow_position]
+
+
+__all__ = [
+    "Timeline",
+]

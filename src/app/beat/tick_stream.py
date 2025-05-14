@@ -2,14 +2,14 @@ from enum import StrEnum
 import logging
 
 from .tick import Tick
-from .interval import Interval
+from .interval_timer import IntervalTimer
 
 from .tick_receptor import TickReceptor
 
 logger = logging.getLogger(__name__)
 
 
-class BeatStreamStatus(StrEnum):
+class StreamStatus(StrEnum):
     IDLE = "idle"
     STREAMING = "streaming"
     ON_HOLD = "on-hold"
@@ -17,7 +17,7 @@ class BeatStreamStatus(StrEnum):
 
 class TickStream:
     def __init__(self, tick_interval, receptor: TickReceptor):
-        self.status = BeatStreamStatus.IDLE
+        self.status = StreamStatus.IDLE
         self._ticks_count = 0
         self._receptor = receptor
         self._tick_interval = tick_interval
@@ -26,7 +26,9 @@ class TickStream:
     @property
     def timer(self):
         if self._timer is None:
-            self._timer = Interval(interval=self._tick_interval, function=self.tick)
+            self._timer = IntervalTimer(
+                interval=self._tick_interval, function=self.tick
+            )
         return self._timer
 
     def _log_msg(self, message):
@@ -36,24 +38,23 @@ class TickStream:
         logger.info(self._log_msg(message=message))
 
     def tick(self):
-        self.timer.start()
-        if self.status == BeatStreamStatus.STREAMING:
+        if self.status == StreamStatus.STREAMING:
             self._ticks_count += 1
             tick = Tick(number=self._ticks_count, time_delta_sec=self._tick_interval)
             self._receptor.recept_tick(tick=tick)
 
     def start(self):
         self._log_info("start")
-        self.status = BeatStreamStatus.STREAMING
+        self.status = StreamStatus.STREAMING
         self.timer.start()
 
     def hold(self):
         self._log_info("on hold")
-        self.status = BeatStreamStatus.ON_HOLD
+        self.status = StreamStatus.ON_HOLD
 
     def release(self):
         self._log_info("streaming")
-        self.status = BeatStreamStatus.STREAMING
+        self.status = StreamStatus.STREAMING
 
     def stop(self):
         self._log_info("stop")

@@ -2,7 +2,7 @@ from threading import Timer
 from functools import partial
 
 
-class Interval(object):
+class IntervalTimer(object):
 
     def __init__(self, interval, function, args=[], kwargs={}):
         """
@@ -43,7 +43,10 @@ class Interval(object):
         self.running = False
         self._timer = None
 
+    def __del__(self):
+        self.stop()
+
 
 __all__ = [
-    "Interval",
+    "IntervalTimer",
 ]

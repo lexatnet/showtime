@@ -7,3 +7,8 @@ from .beat_per_minute import BeatPerMinute
 class Context:
     bpm: BeatPerMinute
     __slots__ = ["bpm"]
+
+
+__all__ = [
+    "Context",
+]
