@@ -8,9 +8,12 @@ from app.beat.pattern import Pattern
 
 # from app.beat.tick_stream import TickStream
 from app.beat.q_tick_stream import QTickStream
+from app.beat.tap_receptor import TapReceptor
 from app.beat.timeline import Timeline
 from app.core.signal_bus import SignalBus
 from app.core.status import Status
+from app.core.tick_bus import TickBus
+from app.core.timeline_progress_meter import TimelineProgressMeter
 from app.core.ui_slide_receptor import UISlideReceptor
 from app.filter.beat_filter import BeatFilter
 from app.lib import get_files
@@ -46,6 +49,9 @@ class Core:
         self._context = None
         self._status = Status.IDLE
         self._signal_bus = None
+        self._timeline_progress_meter = None
+        self._tick_bus = None
+        self._tap_receptor = None
 
     @property
     def context(self):
@@ -93,6 +99,14 @@ class Core:
         return self._timeline
 
     @property
+    def timeline_progress_meter(self):
+        if self._timeline_progress_meter is None:
+            self._timeline_progress_meter = TimelineProgressMeter(
+                timeline=self.timeline, signal_bus=self.signal_bus
+            )
+        return self._timeline_progress_meter
+
+    @property
     def bpm(self):
         if self._bpm is None:
             self._bpm = BeatPerMinute(
@@ -101,10 +115,18 @@ class Core:
         return self._bpm
 
     @property
+    def tick_bus(self):
+        if self._tick_bus is None:
+            self._tick_bus = TickBus(
+                receptors=[self.timeline, self.timeline_progress_meter]
+            )
+        return self._tick_bus
+
+    @property
     def tick_stream(self):
         if self._tick_stream is None:
             self._tick_stream = QTickStream(
-                receptor=self.timeline, tick_interval=self._config["tick_delta"]
+                receptor=self.tick_bus, tick_interval=self._config["tick_delta"]
             )
         return self._tick_stream
 
@@ -129,9 +151,20 @@ class Core:
             self._main_window.signal_display_previous_slide.connect(
                 self.display_previous_slide
             )
+            self._main_window.signal_tap.connect(self.tap_tempo)
             self.signal_bus.signal_status_changed.connect(
                 self._main_window.update_status
             )
+            self.signal_bus.signal_beat_progress.connect(
+                self._main_window.beat_progress_updated
+            )
+            self.signal_bus.signal_pattern_progress.connect(
+                self._main_window.pattern_progress_updated
+            )
+            self.signal_bus.signal_bpm_changed.connect(
+                self._main_window.bpm_updated
+            )
+
 
         return self._main_window
 
@@ -169,9 +202,27 @@ class Core:
 
     def display_next_slide(self):
         logger.info("display next slide")
+        self.slide_stream.send_next_slide()
 
     def display_previous_slide(self):
         logger.info("display previous slide")
+        self.slide_stream.send_previous_slide()
+
+    @property
+    def tap_receptor(self):
+        if self._tap_receptor is None:
+            self._tap_receptor = TapReceptor()
+        return self._tap_receptor
+
+    def tap_tempo(self):
+        self.tap_receptor.recept_tap()
+        if self.tap_receptor.bpm is not None:
+            self.set_bpm(self.tap_receptor.bpm)
+
+    def set_bpm(self, value:float):
+        self.bpm.value = value
+        self.signal_bus.signal_bpm_changed.emit(self.bpm.value)
+
 
     @contextmanager
     def pause_on(self):

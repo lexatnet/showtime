@@ -72,8 +72,11 @@ class Pattern:
             value=Fraction(numerator=beat_index, denominator=self.length)
         )
 
+    def has_beat(self, beat_index):
+        return beat_index < self.length
+
     def beat(self, beat_index):
-        if beat_index < self.length:
+        if self.has_beat(beat_index):
             return Beat(
                 pattern_id=self.id,
                 pattern_name=self.name,

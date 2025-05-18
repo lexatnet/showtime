@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QWidget,
     QVBoxLayout,
+    QStackedLayout,
     QInputDialog,
     QLineEdit,
 )
@@ -26,6 +27,7 @@ from app.lib.metadata import Metadata, SlideMetadata
 
 from app.lib.utils import tags_to_text, text_to_tags
 from app.ui.display import Display
+from app.ui.grid import Grid
 from app.ui.overlay import Overlay
 
 
@@ -52,14 +54,17 @@ class MainWindow(QMainWindow):
     signal_update_slide_metadata = Signal(SlideMetadata)
     signal_display_next_slide = Signal()
     signal_display_previous_slide = Signal()
+    signal_tap = Signal()
 
     def __init__(self, status):
         super().__init__()
 
         self._main_layout = None
+        self._overlay_layout = None
         self._display = None
         self._central_widget = None
         self._overlay_widget = None
+        self._grid = None
         self.is_fullscreen = False
         self._status = status
 
@@ -73,6 +78,7 @@ class MainWindow(QMainWindow):
 
         self.create_shortcuts()
         self.showMaximized()
+        # self.show()
 
     def init_main_view(self):
         self.main_layout.addWidget(self.display.view)
@@ -81,8 +87,10 @@ class MainWindow(QMainWindow):
     def main_layout(self):
         if self._main_layout is None:
             # Create a QGraphicsView and set it as the central widget
-            self._main_layout = QVBoxLayout(self.central_widget)
+            # self._main_layout = QVBoxLayout(self.central_widget)
+            self._main_layout = QStackedLayout(self.central_widget)
             self._main_layout.setContentsMargins(0, 0, 0, 0)
+            self._main_layout.setStackingMode(QStackedLayout.StackingMode.StackAll)
         return self._main_layout
 
     @property
@@ -92,13 +100,21 @@ class MainWindow(QMainWindow):
             self.setCentralWidget(self._central_widget)
         return self._central_widget
 
+    @property
+    def grid(self):
+        if self._grid is None:
+            self._grid = Grid(self)
+            self.main_layout.addWidget(self._grid)
+            self.main_layout.setCurrentIndex(1)
+        return self._grid
 
     @property
     def overlay_widget(self):
         if self._overlay_widget is None:
             self._overlay_widget = Overlay(self)
+            self.grid.layout.addWidget(self._overlay_widget, 0, 0)
+            self.grid.layout.addWidget(QWidget(self), 4, 4)
         return self._overlay_widget
-
 
     def toggle_listen_hotkeys(self):
         self._listen_hotkeys = not self._listen_hotkeys
@@ -111,6 +127,9 @@ class MainWindow(QMainWindow):
 
         if event.key() == Qt.Key.Key_T:
             self.tag_slide()
+
+        if event.key() == Qt.Key.Key_B:
+            self.tap_tempo()
 
         if event.key() == Qt.Key.Key_Space:
             logger.info("space pressed")
@@ -142,6 +161,9 @@ class MainWindow(QMainWindow):
                 )
 
     # _________________________________________
+
+    def tap_tempo(self):
+        self.signal_tap.emit()
 
     def enter_fullscreen(self):
         self.showFullScreen()
@@ -215,6 +237,18 @@ class MainWindow(QMainWindow):
     @Slot(Status)
     def update_status(self, value):
         self.status = value
+
+    @Slot(int)
+    def beat_progress_updated(self, value: int):
+        self.overlay_widget.beat_progress_updated(value)
+
+    @Slot(int)
+    def pattern_progress_updated(self, value: int):
+        self.overlay_widget.pattern_progress_updated(value)
+
+    @Slot(int)
+    def bpm_updated(self, value: int):
+        self.overlay_widget.bpm_updated(value)
 
     @property
     def main_window_title(self):
