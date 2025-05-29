@@ -18,7 +18,7 @@ load_config() {
     then
         source $SCRIPT_CONFIG
         config_var_names=(
-            "SLIDES_SOURCE_PATH"
+            "CONFIG_FILE_PATH"
             "METADATA_FILE_PATH"
         )
 
@@ -40,13 +40,10 @@ load_config() {
 
 run_app() {
     load_config
-    echo "SLIDES_SOURCE_PATH($SLIDES_SOURCE_PATH)"
+    echo "CONFIG_FILE_PATH($CONFIG_FILE_PATH)"
     echo "METADATA_FILE_PATH($METADATA_FILE_PATH)"
     $PROJECT_DIR/dist/main \
-        --source "$SLIDES_SOURCE_PATH" \
-        --delay 3 \
-        --slide-progress \
-        --slideshow-progress \
+        --config "$CONFIG_FILE_PATH" \
         --metadata "$METADATA_FILE_PATH" \
         --log info
 }

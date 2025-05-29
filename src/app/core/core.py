@@ -10,6 +10,7 @@ from app.beat.pattern import Pattern
 from app.beat.q_tick_stream import QTickStream
 from app.beat.tap_receptor import TapReceptor
 from app.beat.timeline import Timeline
+from app.core.config.config import Config
 from app.core.signal_bus import SignalBus
 from app.core.status import Status
 from app.core.tick_bus import TickBus
@@ -38,7 +39,7 @@ def create_pattern(name: str, sructure: list[int]):
 
 
 class Core:
-    def __init__(self, config):
+    def __init__(self, config: Config):
         self._config = config
         self._slide_stream = None
         self._main_window = None
@@ -65,7 +66,7 @@ class Core:
         if self._filter is None:
             self._filter = BeatFilter(
                 beat_receptor=self.slide_stream,
-                predicate=self._config["filter"]["expression"],
+                predicate=self._config.filter.expression,
                 context=self.context,
             )
         return self._filter
@@ -74,8 +75,8 @@ class Core:
     def slide_stream(self):
         if self._slide_stream is None:
             slides_files = get_files(
-                path=self._config["source"],
-                extensions_filter=self._config["default_extensions"],
+                path=self._config.source,
+                extensions_filter=self._config.default_extensions,
             )
             slides = [Slide(path=path) for path in slides_files]
             self._slide_stream = SlideStream(
@@ -88,9 +89,9 @@ class Core:
         if self._timeline is None:
             flow = []
 
-            for pattern_name in self._config["timeline"]["flow"]:
+            for pattern_name in self._config.timeline.flow:
                 flow.append(
-                    create_pattern(pattern_name, self._config["patterns"][pattern_name])
+                    create_pattern(pattern_name, self._config.get_pattern(pattern_name))
                 )
 
             self._timeline = Timeline(
@@ -110,7 +111,7 @@ class Core:
     def bpm(self):
         if self._bpm is None:
             self._bpm = BeatPerMinute(
-                value=self._config["bpm"], tick_delta=self._config["tick_delta"]
+                value=self._config.bpm, tick_delta=self._config.tick_delta
             )
         return self._bpm
 
@@ -126,7 +127,7 @@ class Core:
     def tick_stream(self):
         if self._tick_stream is None:
             self._tick_stream = QTickStream(
-                receptor=self.tick_bus, tick_interval=self._config["tick_delta"]
+                receptor=self.tick_bus, tick_interval=self._config.tick_delta
             )
         return self._tick_stream
 

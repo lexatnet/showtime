@@ -18,7 +18,7 @@ load_config() {
     then
         source $SCRIPT_CONFIG
         config_var_names=(
-            "SLIDES_SOURCE_PATH"
+            "CONFIG_FILE_PATH"
             "METADATA_FILE_PATH"
         )
 
@@ -42,10 +42,7 @@ run_app() {
     set_working_dir
     load_config
     pipenv run python src/main.py \
-        --source "$SLIDES_SOURCE_PATH" \
-        --delay 3 \
-        --slide-progress \
-        --slideshow-progress \
+        --config "$CONFIG_FILE_PATH" \
         --metadata "$METADATA_FILE_PATH" \
         --log info
     restore_working_dir
