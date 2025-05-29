@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (
     QGraphicsPixmapItem,
     QGraphicsView,
     QGraphicsScene,
+    QFrame
 )
 
 # pylint: disable-next=no-name-in-module
@@ -37,6 +38,7 @@ class Display(QWidget):
             #         """)
             self._view.setBackgroundBrush(background_color)
             self._view.setScene(self.scene)
+            self._view.setFrameStyle(QFrame.Shape.NoFrame);
 
         return self._view
 

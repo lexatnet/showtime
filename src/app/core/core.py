@@ -6,7 +6,6 @@ from app.beat.beat_per_minute import BeatPerMinute
 
 from app.beat.pattern import Pattern
 
-# from app.beat.tick_stream import TickStream
 from app.beat.q_tick_stream import QTickStream
 from app.beat.tap_receptor import TapReceptor
 from app.beat.timeline import Timeline
@@ -19,9 +18,9 @@ from app.core.ui_slide_receptor import UISlideReceptor
 from app.filter.beat_filter import BeatFilter
 from app.lib import get_files
 from app.lib.expressions import Context, ContextValue
+from app.slides.random_slide_stream import RandomSlideStream
 from app.slides.slide import Slide
 
-from app.slides.slide_stream import SlideStream
 from app.ui import MainWindow
 
 
@@ -79,7 +78,7 @@ class Core:
                 extensions_filter=self._config.default_extensions,
             )
             slides = [Slide(path=path) for path in slides_files]
-            self._slide_stream = SlideStream(
+            self._slide_stream = RandomSlideStream(
                 slide_receptor=UISlideReceptor(self.main_window), slides=slides
             )
         return self._slide_stream
