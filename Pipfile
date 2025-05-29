@@ -13,6 +13,7 @@ marshmallow = "*"
 black = "*"
 pylint = "*"
 pyinstaller = "*"
+pywin32-ctypes = "*"
 
 [requires]
 python_version = "3.12.3"
