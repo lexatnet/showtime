@@ -108,9 +108,7 @@ class Overlay(QWidget):
     @property
     def bpm_display(self):
         if self._bpm_display is None:
-            self._bpm_display = LabelText(
-                self, label_text="BPM"
-            )
+            self._bpm_display = LabelText(self, label_text="BPM")
             self.overlay_layout.addWidget(self._bpm_display)
         return self._bpm_display
 

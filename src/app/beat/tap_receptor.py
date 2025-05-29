@@ -6,6 +6,7 @@ from app.beat.tap import Tap
 
 logger = logging.getLogger(__name__)
 
+
 class TapReceptor:
     def __init__(self):
         self._taps = []
@@ -22,7 +23,7 @@ class TapReceptor:
                 self.clear_taps()
 
         self._taps.append(tap)
-        logger.info('Taps %s', self._taps)
+        logger.info("Taps %s", self._taps)
 
     def clear_taps(self):
         self._taps = []
@@ -45,12 +46,18 @@ class TapReceptor:
                     delta_times.append(delta_time)
             previous_tap = tap
 
-        delta_times_in_seconds = [delta_time.seconds+(delta_time.microseconds * 10**-6) for delta_time in delta_times]
-        logger.info('delta seconds %s',delta_times_in_seconds)
+        delta_times_in_seconds = [
+            delta_time.seconds + (delta_time.microseconds * 10**-6)
+            for delta_time in delta_times
+        ]
+        logger.info("delta seconds %s", delta_times_in_seconds)
         bpm_delta_time_in_seconds = median(
-            [delta_time.seconds+(delta_time.microseconds * 10**-6) for delta_time in delta_times]
+            [
+                delta_time.seconds + (delta_time.microseconds * 10**-6)
+                for delta_time in delta_times
+            ]
         )
-        logger.info('mediana %s',bpm_delta_time_in_seconds)
+        logger.info("mediana %s", bpm_delta_time_in_seconds)
 
         _bpm = 60 / bpm_delta_time_in_seconds
         return round(_bpm, 2)

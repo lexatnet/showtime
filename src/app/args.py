@@ -30,7 +30,11 @@ default_extensions = [
 ]
 
 parser.add_argument(
-    "-c", "--config", type=str, dest="config_file_path", help="path to configuration file"
+    "-c",
+    "--config",
+    type=str,
+    dest="config_file_path",
+    help="path to configuration file",
 )
 
 
@@ -56,9 +60,9 @@ parser.add_argument(
     ),
 )
 
+
 def parse_args() -> ArgNamespace:
     return parser.parse_args()
-
 
 
 # ____________________________________________________
@@ -149,7 +153,6 @@ def parse_args() -> ArgNamespace:
 #     type=OrderStrategy,
 #     help=("order," " random - random order"),
 # )
-
 
 
 __all__ = ["parse_args", "parser", "ArgNamespace"]

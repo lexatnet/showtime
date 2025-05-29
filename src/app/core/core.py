@@ -91,7 +91,9 @@ class Core:
 
             for pattern_name in self._config.timeline.flow:
                 flow.append(
-                    create_pattern(pattern_name, self._config.get_pattern(pattern_name))
+                    create_pattern(
+                        pattern_name, self._config.get_pattern(pattern_name).structure
+                    )
                 )
 
             self._timeline = Timeline(
@@ -162,10 +164,7 @@ class Core:
             self.signal_bus.signal_pattern_progress.connect(
                 self._main_window.pattern_progress_updated
             )
-            self.signal_bus.signal_bpm_changed.connect(
-                self._main_window.bpm_updated
-            )
-
+            self.signal_bus.signal_bpm_changed.connect(self._main_window.bpm_updated)
 
         return self._main_window
 
@@ -220,10 +219,9 @@ class Core:
         if self.tap_receptor.bpm is not None:
             self.set_bpm(self.tap_receptor.bpm)
 
-    def set_bpm(self, value:float):
+    def set_bpm(self, value: float):
         self.bpm.value = value
         self.signal_bus.signal_bpm_changed.emit(self.bpm.value)
-
 
     @contextmanager
     def pause_on(self):

@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QApplication,
 )
 
+
 def main(args: ArgNamespace):
     setup_logger(level=args.logging_level.to_logging_level())
     logger = logging.getLogger(__name__)
