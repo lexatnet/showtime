@@ -1,5 +1,6 @@
 import json
 import logging
+from enum import StrEnum
 from dataclasses import dataclass
 from marshmallow import Schema, ValidationError, fields
 
@@ -8,53 +9,144 @@ from app.args import ArgNamespace
 logger = logging.getLogger(__name__)
 
 PatternName = str
+SlidesSourceName = str
+BeatsStreamName = str
+SlidesStreamName = str
+SlidesReceptorName = str
 
 
 @dataclass
-class Pattern:
+class PatternConfig:
     name: PatternName
     structure: list[int]
 
 
+class BeatsStreamType(StrEnum):
+    TIMELINE = "timeline"
+
+
+class SlidesStreamType(StrEnum):
+    GENERAL = "general"
+    RANDOM = "random"
+
+
+class SlidesSourceType(StrEnum):
+    FOLDER = "fs_folder"
+
+
+@dataclass
+class SlidesSource:
+    name: SlidesSourceName
+    type: SlidesSourceType
+    params: dict
+
+
+@dataclass
+class SlidesSourcesRoute:
+    sources: list[SlidesSourceName]
+    targets: list[SlidesStreamName]
+
+
+@dataclass
+class BeatsStreamTimelineParams:
+    tick_delta: float
+    bpm: float
+    patterns: dict[PatternName, PatternConfig]
+    flow: list[PatternName]
+    hooks: dict
+
+
+class BeatsStreamTimelineParamsSchema(Schema):
+    tick_delta = fields.Float()
+    bpm = fields.Float()
+    patterns = fields.Method("dump_patterns", deserialize="load_patterns")
+    flow = fields.List(fields.String())
+    hooks = fields.Dict()
+
+    def dump_patterns(self, obj):
+        pass
+
+    def load_patterns(self, value: dict):
+        return {k: PatternConfig(name=k, structure=v) for k, v in value.items()}
+
+    def load(self, *args, **kwargs) -> BeatsStreamTimelineParams:
+        data = super().load(*args, **kwargs)
+        return BeatsStreamTimelineParams(**data)
+
+
+@dataclass
+class BeatsStream:
+    name: BeatsStreamName
+    type: BeatsStreamType
+    params: dict | BeatsStreamTimelineParams
+
+
+@dataclass
+class BeatsStreamRoute:
+    sources: list[BeatsStreamName]
+    targets: list[SlidesStreamName]
+
+
+@dataclass
+class SlideStream:
+    name: SlidesStreamName
+    type: SlidesStreamType
+    params: dict
+
+
+@dataclass
+class SlidesStreamRoute:
+    sources: list[SlidesStreamName]
+    targets: list[SlidesReceptorName]
+
+
 @dataclass
 class Filter:
-    expression: dict
-
-
-@dataclass
-class Timeline:
-    flow: list[str]
+    expression: str
 
 
 class PatternSchema(Schema):
     name = fields.String()
 
 
+class SlidesSourceSchema(Schema):
+    name = fields.String()
+    params = fields.Dict()
+
+
 @dataclass
 class ConfigData:
-    source: str
-    default_extensions: list[str]
     tick_delta: float
-    bpm: float
-    patterns: dict[PatternName, Pattern]
+    slides_sources: dict[SlidesSourceName, SlidesSource]
+    slides_sources_routes: list[SlidesSourcesRoute]
+    beats_streams: dict[BeatsStreamName, BeatsStream]
+    beats_streams_routes: list[BeatsStreamRoute]
+    slides_streams: dict[SlidesStreamName, SlideStream]
+    slides_streams_routes: list[SlidesStreamRoute]
     filter: Filter
-    timeline: Timeline
 
 
 class ConfigDataSchema(Schema):
-    source = fields.String()
-    default_extensions = fields.List(fields.String())
     tick_delta = fields.Float()
-    bpm = fields.Float()
-    patterns = fields.Method("dump_patterns", deserialize="load_patterns")
     filter = fields.Method("dump_filter", deserialize="load_filter")
-    timeline = fields.Method("dump_timeline", deserialize="load_timeline")
-
-    def dump_patterns(self, obj):
-        pass
-
-    def load_patterns(self, value: dict):
-        return {k: Pattern(name=k, structure=v) for k, v in value.items()}
+    slides_sources = fields.Method(
+        "dump_slides_sources", deserialize="load_slides_sources"
+    )
+    slides_sources_routes = fields.Method(
+        "dump_slides_sources_routes", deserialize="load_slides_sources_routes"
+    )
+    beats_streams = fields.Method(
+        "dump_beats_streams", deserialize="load_beats_streams"
+    )
+    beats_streams_routes = fields.Method(
+        "dump_beats_streams_routes", deserialize="load_beats_streams_routes"
+    )
+    slides_streams = fields.Method(
+        "dump_slides_streams", deserialize="load_slides_streams"
+    )
+    slides_streams_routes = fields.Method(
+        "dump_slides_streams_routes", deserialize="load_slides_streams_routes"
+    )
 
     def dump_filter(self, obj):
         pass
@@ -62,11 +154,69 @@ class ConfigDataSchema(Schema):
     def load_filter(self, value: dict):
         return Filter(expression=value["expression"])
 
-    def dump_timeline(self, obj):
+    def dump_slides_sources(self, obj):
         pass
 
-    def load_timeline(self, value: dict):
-        return Timeline(flow=value)
+    def load_slides_sources(self, value: dict):
+        logger.info("slides_sources value %s", value)
+        return {
+            k: SlidesSource(
+                name=k, type=SlidesSourceType(v["type"]), params=v["params"]
+            )
+            for k, v in value.items()
+        }
+
+    def dump_slides_sources_routes(self, obj):
+        pass
+
+    def load_slides_sources_routes(self, value: list):
+        return [SlidesSourcesRoute(**route_params) for route_params in value]
+
+    def dump_beats_streams(self, obj):
+        pass
+
+    def create_beats_streams_params(
+        self, beats_stream_type: BeatsStreamType, params: dict
+    ):
+        beat_stream_type_map = {
+            BeatsStreamType.TIMELINE: BeatsStreamTimelineParamsSchema
+        }
+        schema = beat_stream_type_map[beats_stream_type]()
+        return schema.load(params)
+
+    def create_beats_stream(self, name: str, value: dict):
+        beats_stream_type = BeatsStreamType(value["type"])
+        return BeatsStream(
+            name=name,
+            type=beats_stream_type,
+            params=self.create_beats_streams_params(
+                beats_stream_type=beats_stream_type, params=value["params"]
+            ),
+        )
+
+    def load_beats_streams(self, value: dict):
+        return {k: self.create_beats_stream(name=k, value=v) for k, v in value.items()}
+
+    def dump_beats_streams_routes(self, obj):
+        pass
+
+    def load_beats_streams_routes(self, value: dict):
+        return [BeatsStreamRoute(**route_params) for route_params in value]
+
+    def dump_slides_streams(self, obj):
+        pass
+
+    def load_slides_streams(self, value: dict):
+        return {
+            k: SlideStream(name=k, type=SlidesStreamType(v["type"]), params=v["params"])
+            for k, v in value.items()
+        }
+
+    def dump_slides_streams_routes(self, obj):
+        pass
+
+    def load_slides_streams_routes(self, value: dict):
+        return [SlidesStreamRoute(**route_params) for route_params in value]
 
     def load(self, *args, **kwargs) -> ConfigData:
         data = super().load(*args, **kwargs)
@@ -78,9 +228,6 @@ class Config:
     def __init__(self, args: ArgNamespace):
         self._config_data = self.parse_config_data(args.config_file_path)
         self.merge_args(args)
-
-    def get_pattern(self, pattern_name):
-        return self._config_data.patterns[pattern_name]
 
     def merge_args(self, args: ArgNamespace):
         pass
@@ -95,12 +242,24 @@ class Config:
             raise error
 
     @property
-    def source(self):
-        return self._config_data.source
+    def slides_sources(self):
+        return self._config_data.slides_sources
 
     @property
-    def bpm(self):
-        return self._config_data.bpm
+    def slides_sources_routes(self):
+        return self._config_data.slides_sources_routes
+
+    @property
+    def beat_streams(self):
+        return self._config_data.beats_streams
+
+    @property
+    def beats_streams_routes(self):
+        return self._config_data.beats_streams_routes
+
+    @property
+    def slide_streams(self):
+        return self._config_data.slides_streams
 
     @property
     def tick_delta(self):
@@ -109,11 +268,3 @@ class Config:
     @property
     def filter(self):
         return self._config_data.filter
-
-    @property
-    def timeline(self):
-        return self._config_data.timeline
-
-    @property
-    def default_extensions(self):
-        return self._config_data.default_extensions

@@ -2,7 +2,7 @@ from abc import ABC, abstractmethod
 from .beat import Beat
 
 
-class BeatReceptor(ABC):
+class BeatsReceptor(ABC):
 
     @abstractmethod
     def recept_beat(self, beat: Beat):
@@ -10,5 +10,5 @@ class BeatReceptor(ABC):
 
 
 __all__ = [
-    "BeatReceptor",
+    "BeatsReceptor",
 ]

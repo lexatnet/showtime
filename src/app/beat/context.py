@@ -1,11 +1,11 @@
 from dataclasses import dataclass
 
-from .beat_per_minute import BeatPerMinute
+from .beats_per_minute import BeatsPerMinute
 
 
 @dataclass
 class Context:
-    bpm: BeatPerMinute
+    bpm: BeatsPerMinute
     __slots__ = ["bpm"]
 
 

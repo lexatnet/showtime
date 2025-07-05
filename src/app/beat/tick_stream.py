@@ -24,6 +24,10 @@ class TickStream:
         self._timer = None
 
     @property
+    def tick_interval(self):
+        return self._tick_interval
+
+    @property
     def timer(self):
         if self._timer is None:
             self._timer = IntervalTimer(

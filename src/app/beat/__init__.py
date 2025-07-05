@@ -1,9 +1,9 @@
 from .beat import Beat
-from .beat_receptor import BeatReceptor
+from .beats_receptor import BeatsReceptor
 from .tick_stream import TickStream
 
 __all__ = [
     "Beat",
     "TickStream",
-    "BeatReceptor",
+    "BeatsReceptor",
 ]

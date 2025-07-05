@@ -4,7 +4,7 @@ MINUTE_IN_SEC = 60
 
 
 @dataclass
-class BeatPerMinute:
+class BeatsPerMinute:
     value: float  # bpm
     tick_delta: float  # in seconds
     __slots__ = ["value", "tick_delta"]
@@ -26,5 +26,5 @@ class BeatPerMinute:
 
 
 __all__ = [
-    "BeatPerMinute",
+    "BeatsPerMinute",
 ]

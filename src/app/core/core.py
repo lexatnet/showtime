@@ -1,46 +1,45 @@
 import logging
-import uuid
+
 from contextlib import contextmanager
 
-from app.beat.beat_per_minute import BeatPerMinute
-
-from app.beat.pattern import Pattern
-
+from app.beat.beats_stream import BeatsStream
 from app.beat.q_tick_stream import QTickStream
 from app.beat.tap_receptor import TapReceptor
-from app.beat.timeline import Timeline
-from app.core.config.config import Config
+from app.beat.timeline_beat_stream import TimelineBeatStream
+from app.core.beats_streams_router import BeatsStreamsRouter
+from app.core.config.config import (
+    BeatsStreamName,
+    BeatsStreamType,
+    Config,
+    SlidesStreamName,
+    SlidesStreamType,
+    SlidesSourceName,
+    SlidesSourceType,
+)
 from app.core.signal_bus import SignalBus
+from app.core.slides_streams_router import SlideStreamsRouter
+from app.core.slides_sources_router import SlidesSourcesRouter
 from app.core.status import Status
 from app.core.tick_bus import TickBus
 from app.core.timeline_progress_meter import TimelineProgressMeter
 from app.core.ui_slide_receptor import UISlideReceptor
 from app.filter.beat_filter import BeatFilter
-from app.lib import get_files
 from app.lib.expressions import Context, ContextValue
-from app.slides.random_slide_stream import RandomSlideStream
-from app.slides.slide import Slide
 
+from app.slides.random_slide_stream import RandomSlideStream
+from app.slides.slide_stream import SlideStream
+from app.slides.sources.base import SlidesSourceBase
+from app.slides.sources.folder import SlidesSourceFolder
 from app.ui import MainWindow
 
 
 logger = logging.getLogger(__name__)
 
 
-def create_pattern(name: str, sructure: list[int]):
-    return Pattern(
-        id=str(uuid.uuid1()),
-        name=name,
-        depth=len(set(sructure)),
-        length=len(sructure),
-        structure=sructure,
-    )
-
-
 class Core:
     def __init__(self, config: Config):
         self._config = config
-        self._slide_stream = None
+        self._slide_streams = None
         self._main_window = None
         self._timeline = None
         self._bpm = None
@@ -52,75 +51,144 @@ class Core:
         self._timeline_progress_meter = None
         self._tick_bus = None
         self._tap_receptor = None
+        self._slides_sources = None
+        self._slides_sources_router = None
+        self._beats_streams = None
+        self._beat_router = None
+        self._slide_router = None
+        self._selected_beat_stream = None
+        self._selected_slide_stream = None
 
     @property
     def context(self):
         if self._context is None:
             self._context = Context()
-            self._context.add("bpm", ContextValue(float, self.bpm))
+            # self._context.add("bpm", ContextValue(float, self.bpm))
         return self._context
 
-    @property
-    def filter(self):
-        if self._filter is None:
-            self._filter = BeatFilter(
-                beat_receptor=self.slide_stream,
-                predicate=self._config.filter.expression,
-                context=self.context,
-            )
-        return self._filter
+    # @property
+    # def filter(self):
+    #     if self._filter is None:
+    #         self._filter = BeatFilter(
+    #             beat_receptor=self.slide_stream,
+    #             predicate=self._config.filter.expression,
+    #             context=self.context,
+    #         )
+    #     return self._filter
 
     @property
-    def slide_stream(self):
-        if self._slide_stream is None:
-            slides_files = get_files(
-                path=self._config.source,
-                extensions_filter=self._config.default_extensions,
-            )
-            slides = [Slide(path=path) for path in slides_files]
-            self._slide_stream = RandomSlideStream(
-                slide_receptor=UISlideReceptor(self.main_window), slides=slides
-            )
-        return self._slide_stream
+    def slides_sources(self) -> dict[SlidesSourceName, SlidesSourceBase]:
+        if self._slides_sources is None:
+            slides_source_type_map = {SlidesSourceType.FOLDER: SlidesSourceFolder}
+            slides_sources = {}
+            for slides_source_config in self._config.slides_sources.values():
+                slides_sources[slides_source_config.name] = slides_source_type_map[
+                    slides_source_config.type
+                ](name=slides_source_config.name, **slides_source_config.params)
+
+            self._slides_sources = slides_sources
+        return self._slides_sources
 
     @property
-    def timeline(self):
-        if self._timeline is None:
-            flow = []
+    def selected_beat_stream(self) -> BeatsStream:
+        if self._selected_beat_stream is None:
+            if len(self.beats_streams) > 0:
+                self._selected_beat_stream = self.beats_streams.values()[0]
+        return self._selected_beat_stream
 
-            for pattern_name in self._config.timeline.flow:
-                flow.append(
-                    create_pattern(
-                        pattern_name, self._config.get_pattern(pattern_name).structure
-                    )
+    @property
+    def beats_streams(self) -> dict[BeatsStreamName, BeatsStream]:
+        if self._beats_streams is None:
+            beat_stream_type_map = {BeatsStreamType.TIMELINE: TimelineBeatStream}
+            beat_streams = {}
+            for beat_stream_config in self._config.beat_streams.values():
+                beat_streams[beat_stream_config.name] = beat_stream_type_map[
+                    beat_stream_config.type
+                ](
+                    name=beat_stream_config.name,
+                    receptor=self.beats_streams_router.get_receptor(
+                        beat_stream_config.name
+                    ),
+                    params=beat_stream_config.params,
                 )
 
-            self._timeline = Timeline(
-                flow=flow, bpm=self.bpm, beat_receptor=self.filter
-            )
-        return self._timeline
+            self._beats_streams = beat_streams
+        return self._beats_streams
 
     @property
-    def timeline_progress_meter(self):
-        if self._timeline_progress_meter is None:
-            self._timeline_progress_meter = TimelineProgressMeter(
-                timeline=self.timeline, signal_bus=self.signal_bus
+    def beats_streams_router(self):
+        if self._beat_router is None:
+            self._beat_router = BeatsStreamsRouter(
+                routes=self._config.beats_streams_routes,
+                slides_streams=self.slide_streams,
             )
-        return self._timeline_progress_meter
+        return self._beat_router
 
     @property
-    def bpm(self):
-        if self._bpm is None:
-            self._bpm = BeatPerMinute(
-                value=self._config.bpm, tick_delta=self._config.tick_delta
+    def slides_sources_router(self):
+        if self._slides_sources_router is None:
+            self._slides_sources_router = SlidesSourcesRouter(
+                slides_sources=self.slides_sources,
+                routes=self._config.slides_sources_routes,
             )
-        return self._bpm
+        return self._slides_sources_router
+
+    @property
+    def slides_streams_router(self):
+        if self._slide_router is None:
+            self._slide_router = SlideStreamsRouter(
+                config=self._config,
+                slide_receptor=UISlideReceptor(self.main_window),
+            )
+        return self._slide_router
+
+    @property
+    def slide_streams(self) -> dict[SlidesStreamName, SlideStream]:
+        if self._slide_streams is None:
+            slide_stream_type_map = {
+                SlidesStreamType.GENERAL: SlideStream,
+                SlidesStreamType.RANDOM: RandomSlideStream,
+            }
+            slide_streams = {}
+            for slide_stream_config in self._config.slide_streams.values():
+                slide_streams[slide_stream_config.name] = slide_stream_type_map[
+                    slide_stream_config.type
+                ](
+                    name=slide_stream_config.name,
+                    receptor=self.slides_streams_router,
+                    slides_source=self.slides_sources_router.get_loader(
+                        slide_stream_config.name
+                    ),
+                    params=slide_stream_config.params,
+                )
+
+            self._slide_streams = slide_streams
+
+        return self._slide_streams
+
+    @property
+    def selected_slide_stream(self) -> BeatsStream:
+        if self._selected_slide_stream is None:
+            if len(self.slide_streams) > 0:
+                self._selected_slide_stream = self.slide_streams.values()[0]
+        return self._selected_slide_stream
+
+    # @property
+    # def timeline_progress_meter(self):
+    #     if self._timeline_progress_meter is None:
+    #         self._timeline_progress_meter = TimelineProgressMeter(
+    #             timeline=self.timeline, signal_bus=self.signal_bus
+    #         )
+    #     return self._timeline_progress_meter
 
     @property
     def tick_bus(self):
         if self._tick_bus is None:
             self._tick_bus = TickBus(
-                receptors=[self.timeline, self.timeline_progress_meter]
+                receptors=[
+                    beat_stream.tick_receptor
+                    for beat_stream in self.beats_streams.values()
+                ]
             )
         return self._tick_bus
 
@@ -140,7 +208,6 @@ class Core:
     def signal_bus(self):
         if self._signal_bus is None:
             self._signal_bus = SignalBus()
-
         return self._signal_bus
 
     @property
@@ -201,11 +268,11 @@ class Core:
 
     def display_next_slide(self):
         logger.info("display next slide")
-        self.slide_stream.send_next_slide()
+        self.selected_slide_stream.send_next_slide()
 
     def display_previous_slide(self):
         logger.info("display previous slide")
-        self.slide_stream.send_previous_slide()
+        self.selected_slide_stream.send_previous_slide()
 
     @property
     def tap_receptor(self):
@@ -219,8 +286,8 @@ class Core:
             self.set_bpm(self.tap_receptor.bpm)
 
     def set_bpm(self, value: float):
-        self.bpm.value = value
-        self.signal_bus.signal_bpm_changed.emit(self.bpm.value)
+        self.selected_beat_stream.bpm.value = value
+        self.signal_bus.signal_bpm_changed.emit(value)
 
     @contextmanager
     def pause_on(self):

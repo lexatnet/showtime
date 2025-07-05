@@ -1,18 +1,33 @@
 from app.beat.beat import Beat
-from app.beat.beat_receptor import BeatReceptor
+from app.beat.beats_receptor import BeatsReceptor
+from app.core.config.config import SlidesStreamName
+from app.slides.sources.base import SlidesSourceBase
 from .slide import Slide
 from .slide_receptor import SlideReceptor
 
 
-class SlideStream(BeatReceptor):
-    def __init__(self, slide_receptor: SlideReceptor, slides: list[Slide]):
+class SlideStream(BeatsReceptor):
+    def __init__(
+        self,
+        name: SlidesStreamName,
+        receptor: SlideReceptor,
+        slides_source: SlidesSourceBase,
+        params: dict,
+    ):
+        self._name = name
         self._current_slide_index = 0
-        self._slide_receptor = slide_receptor
-        self._slides = slides
+        self._slide_receptor = receptor
+        self._slides_source = slides_source
+        self._params = params
+        self._slides = self._slides_source.load()
 
     def recept_beat(self, beat: Beat):
         self._set_next_slide()
         self._slide_receptor.recept_slide(self.current_slide)
+
+    @property
+    def name(self):
+        return self._name
 
     @property
     def current_slide(self):

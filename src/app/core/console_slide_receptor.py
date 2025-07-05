@@ -1,8 +1,8 @@
-from app.beat.beat_receptor import BeatReceptor
+from app.beat.beats_receptor import BeatsReceptor
 from app.beat.beat import Beat
 
 
-class ConsoleBeatReceptor(BeatReceptor):
+class ConsoleBeatReceptor(BeatsReceptor):
 
     def print(self, val):
         # print(val, end="\r")
