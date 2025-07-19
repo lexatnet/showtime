@@ -41,7 +41,7 @@ class TimelineBeatStream(BeatsStream):
         self._timeline = None
 
     @property
-    def tick_receptor(self):
+    def timeline(self):
         if self._timeline is None:
             flow = []
 
@@ -52,6 +52,10 @@ class TimelineBeatStream(BeatsStream):
 
             self._timeline = Timeline(flow=flow, bpm=self.bpm, beat_stream=self)
         return self._timeline
+
+    @property
+    def tick_receptor(self):
+        return self.timeline
 
     @property
     def bpm(self):

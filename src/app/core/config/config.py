@@ -35,10 +35,27 @@ class SlidesSourceType(StrEnum):
 
 
 @dataclass
+class SlidesSourceFSFolderParams:
+    path: str
+    slides_extensions: list[str]
+    hooks: dict
+
+
+class SlidesSourceFSFolderParamsSchema(Schema):
+    path = fields.String()
+    slides_extensions = fields.List(fields.String())
+    hooks = fields.Dict()
+
+    def load(self, *args, **kwargs) -> SlidesSourceFSFolderParams:
+        data = super().load(*args, **kwargs)
+        return SlidesSourceFSFolderParams(**data)
+
+
+@dataclass
 class SlidesSource:
     name: SlidesSourceName
     type: SlidesSourceType
-    params: dict
+    params: SlidesSourceFSFolderParams
 
 
 @dataclass
@@ -88,10 +105,23 @@ class BeatsStreamRoute:
 
 
 @dataclass
-class SlideStream:
+class SlideStreamParams:
+    hooks: dict
+
+
+class SlidesStreamParamsSchema(Schema):
+    hooks = fields.Dict()
+
+    def load(self, *args, **kwargs) -> BeatsStreamTimelineParams:
+        data = super().load(*args, **kwargs)
+        return SlideStreamParams(**data)
+
+
+@dataclass
+class SlidesStream:
     name: SlidesStreamName
     type: SlidesStreamType
-    params: dict
+    params: dict | SlideStreamParams
 
 
 @dataclass
@@ -121,7 +151,7 @@ class ConfigData:
     slides_sources_routes: list[SlidesSourcesRoute]
     beats_streams: dict[BeatsStreamName, BeatsStream]
     beats_streams_routes: list[BeatsStreamRoute]
-    slides_streams: dict[SlidesStreamName, SlideStream]
+    slides_streams: dict[SlidesStreamName, SlidesStream]
     slides_streams_routes: list[SlidesStreamRoute]
     filter: Filter
 
@@ -157,14 +187,26 @@ class ConfigDataSchema(Schema):
     def dump_slides_sources(self, obj):
         pass
 
+    def create_slides_sources_params(
+        self, slides_source_type: SlidesSourceType, params: dict
+    ):
+        map = {SlidesSourceType.FOLDER: SlidesSourceFSFolderParamsSchema}
+        schema = map[slides_source_type]()
+        return schema.load(params)
+
+    def create_slides_source(self, name: str, value: dict):
+        slides_source_type = SlidesSourceType(value["type"])
+        return SlidesSource(
+            name=name,
+            type=slides_source_type,
+            params=self.create_slides_sources_params(
+                slides_source_type=slides_source_type, params=value["params"]
+            ),
+        )
+
     def load_slides_sources(self, value: dict):
         logger.info("slides_sources value %s", value)
-        return {
-            k: SlidesSource(
-                name=k, type=SlidesSourceType(v["type"]), params=v["params"]
-            )
-            for k, v in value.items()
-        }
+        return {k: self.create_slides_source(name=k, value=v) for k, v in value.items()}
 
     def dump_slides_sources_routes(self, obj):
         pass
@@ -206,11 +248,28 @@ class ConfigDataSchema(Schema):
     def dump_slides_streams(self, obj):
         pass
 
-    def load_slides_streams(self, value: dict):
-        return {
-            k: SlideStream(name=k, type=SlidesStreamType(v["type"]), params=v["params"])
-            for k, v in value.items()
+    def create_slides_streams_params(
+        self, slides_stream_type: SlidesStreamType, params: dict
+    ):
+        slides_stream_type_map = {
+            SlidesStreamType.GENERAL: SlidesStreamParamsSchema,
+            SlidesStreamType.RANDOM: SlidesStreamParamsSchema,
         }
+        schema = slides_stream_type_map[slides_stream_type]()
+        return schema.load(params)
+
+    def create_slides_stream(self, name: str, value: dict):
+        slides_stream_type = SlidesStreamType(value["type"])
+        return SlidesStream(
+            name=name,
+            type=slides_stream_type,
+            params=self.create_slides_streams_params(
+                slides_stream_type=slides_stream_type, params=value["params"]
+            ),
+        )
+
+    def load_slides_streams(self, value: dict):
+        return {k: self.create_slides_stream(name=k, value=v) for k, v in value.items()}
 
     def dump_slides_streams_routes(self, obj):
         pass

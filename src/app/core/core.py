@@ -84,7 +84,7 @@ class Core:
             for slides_source_config in self._config.slides_sources.values():
                 slides_sources[slides_source_config.name] = slides_source_type_map[
                     slides_source_config.type
-                ](name=slides_source_config.name, **slides_source_config.params)
+                ](name=slides_source_config.name, params=slides_source_config.params)
 
             self._slides_sources = slides_sources
         return self._slides_sources
@@ -93,7 +93,7 @@ class Core:
     def selected_beat_stream(self) -> BeatsStream:
         if self._selected_beat_stream is None:
             if len(self.beats_streams) > 0:
-                self._selected_beat_stream = self.beats_streams.values()[0]
+                self._selected_beat_stream = list(self.beats_streams.values())[0]
         return self._selected_beat_stream
 
     @property
@@ -170,26 +170,25 @@ class Core:
     def selected_slide_stream(self) -> BeatsStream:
         if self._selected_slide_stream is None:
             if len(self.slide_streams) > 0:
-                self._selected_slide_stream = self.slide_streams.values()[0]
+                self._selected_slide_stream = list(self.slide_streams.values())[0]
         return self._selected_slide_stream
 
-    # @property
-    # def timeline_progress_meter(self):
-    #     if self._timeline_progress_meter is None:
-    #         self._timeline_progress_meter = TimelineProgressMeter(
-    #             timeline=self.timeline, signal_bus=self.signal_bus
-    #         )
-    #     return self._timeline_progress_meter
+    @property
+    def timeline_progress_meter(self):
+        if self._timeline_progress_meter is None:
+            self._timeline_progress_meter = TimelineProgressMeter(
+                timeline=self.selected_beat_stream.timeline, signal_bus=self.signal_bus
+            )
+        return self._timeline_progress_meter
 
     @property
     def tick_bus(self):
         if self._tick_bus is None:
-            self._tick_bus = TickBus(
-                receptors=[
-                    beat_stream.tick_receptor
-                    for beat_stream in self.beats_streams.values()
-                ]
-            )
+            receptors = [
+                beat_stream.tick_receptor for beat_stream in self.beats_streams.values()
+            ]
+            receptors.append(self.timeline_progress_meter)
+            self._tick_bus = TickBus(receptors=receptors)
         return self._tick_bus
 
     @property
