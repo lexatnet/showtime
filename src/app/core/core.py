@@ -267,6 +267,9 @@ class Core:
 
     def display_next_slide(self):
         logger.info("display next slide")
+        if isinstance(self.selected_beat_stream, TimelineBeatStream):
+            self.selected_beat_stream.timeline.reset_beat_progress()
+            self.selected_beat_stream.timeline.reset_pattern_progress()
         self.selected_slide_stream.send_next_slide()
 
     def display_previous_slide(self):
@@ -285,7 +288,10 @@ class Core:
             self.set_bpm(self.tap_receptor.bpm)
 
     def set_bpm(self, value: float):
-        self.selected_beat_stream.bpm.value = value
+        if isinstance(self.selected_beat_stream, TimelineBeatStream): 
+            self.selected_beat_stream.bpm.value = value
+            self.selected_beat_stream.timeline.reset_beat_progress()
+            self.selected_beat_stream.timeline.reset_pattern_progress()
         self.signal_bus.signal_bpm_changed.emit(value)
 
     @contextmanager

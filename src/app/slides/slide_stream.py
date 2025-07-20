@@ -1,9 +1,63 @@
 from app.beat.beat import Beat
 from app.beat.beats_receptor import BeatsReceptor
 from app.core.config.config import SlideStreamParams, SlidesStreamName
+from app.lib.expressions import Context, ContextValue, Expression, Script
 from app.slides.sources.base import SlidesSourceBase
-from .slide import Slide
 from .slide_receptor import SlideReceptor
+import logging
+from functools import wraps
+
+logger = logging.getLogger(__name__)
+
+
+class SlidesStreamAPI:
+
+    def __init__(self, params):
+        logging.warning(
+            f"Params %s",
+            params,
+        )
+        self._params = params
+        self._on_recept_beat_expression_script = None
+
+    @property
+    def on_recept_beat_script(self):
+        if self._on_recept_beat_expression_script is None:
+            self._on_recept_beat_expression_script = Script(
+                self._params["on_recept_beat"]
+            )
+        return self._on_recept_beat_expression_script
+
+    def get_beat_context(self, beat: Beat):
+        context = Context()
+        context.add("beat.pattern_id", beat.pattern_id)
+        context.add("beat.pattern_name", beat.pattern_name)
+        context.add("beat.pattern_part", ContextValue(float, beat.pattern_part))
+        context.add("beat.pattern_accent", ContextValue(float, beat.pattern_accent))
+        return context
+
+    @staticmethod
+    def on_recept_beat(func):
+        @wraps(func)
+        def decorated(slides_stream, beat: Beat):
+            self:SlidesStreamAPI = slides_stream.slides_stream_api
+            context = self.get_beat_context(beat=beat)
+            next_slide = False
+
+            def _next():
+                nonlocal next_slide
+                next_slide = True
+
+            expression_context = {
+                "load_from_context": lambda name: context.get(name),
+                "next": _next,
+            }
+            self.on_recept_beat_script.exec(context=expression_context)
+            if not next_slide:
+                return
+            return func(slides_stream,beat=beat)
+
+        return decorated
 
 
 class SlideStream(BeatsReceptor):
@@ -20,7 +74,9 @@ class SlideStream(BeatsReceptor):
         self._slides_source = slides_source
         self._params = params
         self._slides = self._slides_source.load()
+        self.slides_stream_api = SlidesStreamAPI(params=params.hooks)
 
+    @SlidesStreamAPI.on_recept_beat
     def recept_beat(self, beat: Beat):
         self._set_next_slide()
         self._slide_receptor.recept_slide(self.current_slide)
