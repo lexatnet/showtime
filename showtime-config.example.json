@@ -1,0 +1,73 @@
+{
+  "tick_delta": 0.1,
+  "slides_sources": {
+    "main-ss": {
+      "type": "fs_folder",
+      "params": {
+        "path": "/home/user/photos/",
+        "slides_extensions": [
+          "jpg",
+          "jpeg",
+          "png",
+          "gif",
+          "bmp",
+          "tiff",
+          "tif"
+        ],
+        "hooks": {
+          "on_load": ""
+        }
+      }
+    }
+  },
+  "beats_streams": {
+    "main-bs": {
+      "type": "timeline",
+      "params": {
+        "tick_delta": 0.1,
+        "bpm": 20,
+        "patterns": {
+          "pattern-1": [1, 0, 0, 0],
+          "pattern-2": [1, 0, 0]
+        },
+        "flow": ["pattern-1", "pattern-2", "pattern-1", "pattern-1"],
+        "hooks": {
+          "on_next_beat": "",
+          "on_next_pattern": "",
+          "on_end": ""
+        }
+      }
+    }
+  },
+  "beats_streams_routes": [
+    {
+      "sources": ["main-bs"],
+      "targets": ["main-slide-stream"]
+    }
+  ],
+  "slides_sources_routes": [
+    {
+      "sources": ["main-ss"],
+      "targets": ["main-slide-stream"]
+    }
+  ],
+  "slides_streams": {
+    "main-slide-stream": {
+      "type": "random",
+      "params": {
+        "hooks": {
+          "on_recept_beat": "if load_from_context('beat.pattern_accent') > 0: next()"
+        }
+      }
+    }
+  },
+  "slides_streams_routes": [
+    {
+      "sources": ["main-slide-stream"],
+      "targets": ["main-ui"]
+    }
+  ],
+  "filter": {
+    "expression": "load_from_context('beat.pattern_accent') > 0"
+  }
+}
