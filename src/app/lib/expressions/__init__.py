@@ -68,7 +68,7 @@ class Expression:
                 raise NameError(f"The use of '{name}' is not allowed")
 
         return eval(self._code, {"__builtins__": {}}, context)
-    
+
     def exec(self, context: dict):
         for name in self._code.co_names:
             if name not in context:
@@ -76,11 +76,12 @@ class Expression:
 
         return exec(self._code, {"__builtins__": {}}, context)
 
+
 class Script:
     def __init__(self, definition: str) -> None:
         self._definition = definition
         self._code = compile(self._definition, "<string>", "exec")
-    
+
     def exec(self, context: dict):
         for name in self._code.co_names:
             if name not in context:

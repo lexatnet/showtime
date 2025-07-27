@@ -40,7 +40,7 @@ class SlidesStreamAPI:
     def on_recept_beat(func):
         @wraps(func)
         def decorated(slides_stream, beat: Beat):
-            self:SlidesStreamAPI = slides_stream.slides_stream_api
+            self: SlidesStreamAPI = slides_stream.slides_stream_api
             context = self.get_beat_context(beat=beat)
             next_slide = False
 
@@ -55,7 +55,7 @@ class SlidesStreamAPI:
             self.on_recept_beat_script.exec(context=expression_context)
             if not next_slide:
                 return
-            return func(slides_stream,beat=beat)
+            return func(slides_stream, beat=beat)
 
         return decorated
 

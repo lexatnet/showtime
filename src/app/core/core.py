@@ -220,6 +220,7 @@ class Core:
                 self.display_previous_slide
             )
             self._main_window.signal_tap.connect(self.tap_tempo)
+            self._main_window.signal_reset_tap.connect(self.reset_tap_tempo)
             self.signal_bus.signal_status_changed.connect(
                 self._main_window.update_status
             )
@@ -287,8 +288,11 @@ class Core:
         if self.tap_receptor.bpm is not None:
             self.set_bpm(self.tap_receptor.bpm)
 
+    def reset_tap_tempo(self):
+        self.tap_receptor.clear_taps()
+
     def set_bpm(self, value: float):
-        if isinstance(self.selected_beat_stream, TimelineBeatStream): 
+        if isinstance(self.selected_beat_stream, TimelineBeatStream):
             self.selected_beat_stream.bpm.value = value
             self.selected_beat_stream.timeline.reset_beat_progress()
             self.selected_beat_stream.timeline.reset_pattern_progress()

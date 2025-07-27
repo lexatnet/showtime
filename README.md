@@ -1,32 +1,21 @@
 # Showtime
 
-linux kde screenshot example:
-![linux kde screenshot example](docs/screenshot-1.png "linux kde screenshot example")
+linux kde screenshot example:<br>
+![linux kde screenshot example](docs/images/screenshot-1.png "linux kde screenshot example")
 
 
 ## install slideshow application 
-- download files 
-- enter project folder in command line
-- install dependencies with command `pipenv install`
+- download executable file from [releases](https://gitflic.ru/project/fract4lex/showtime/release) and put it into desirable folder.
 
 ## update slideshow application 
-- download files 
-- enter project folder in command line
-- install dependencies with command `pipenv install`
-
+- download new executable file and override old executable.
 
 # usage
-- enter project folder in command line
-- run command `pipenv run python main.py <arguments>`
-
-## arguments
-
-- `-h, --help` - help description
-- `-s, --source` - folder with images
-- `-d, --delay` - delay between slides in seconds
-- `-p, --slide-progress` - show slide progress
-- `-c, --slideshow-progress` - countdown for of total slides in slideshow are shown
-- `--log` - logging level, `error` - logging errors only, `info` - logging general information, `debug` - logging detailed information for debug application.
+- you should use configuration file for configuration of application
+- run application with command line:
+  - with application folder nested configuration file ```<path-to-application>```
+  - with specific configuration file `<path-to-application> --config <path-to-config-file>`
+  - you can specify more available arguments according to [specification](docs/cmd-args.md): `<path-to-application> --help`
 
 ## hotkeys/shortcuts
 
@@ -34,29 +23,31 @@ linux kde screenshot example:
 - `Esc` - exit fullscreen
 - `right arrow` - next image
 - `left arrow` - previous image
-- `t` - tag image with metatags
-- `space` - toggle Pl
+- `b` - tap tempo for selected beat stream
+- `r` - reset tap tempo
+- `space` - toggle Pause
  
 
 ## windows script 
-you could add paths to python installation folder and python scripts folder to your Path variable
 to use installed utils from command line without any additional preparing 
 but to avoid version conflicts in case if you have few versions installed in your working environment
 we recommend use bat script file which prepare environment only for application
 
 ```bat
-cd <path-to-slideshow-application-folder>
-set "PYTHON_312_PATH=<path-to-python-installation-folder>"
-set "PYTHON_312_SCRIPTS=%PYTHON_312_PATH%\Scripts\"
-set "PATH=%PYTHON_312_PATH%;%PYTHON_312_SCRIPTS%;%PATH%"
-pipenv run python main.py --source "<path-to-images-folder>"
+cd <path-to-showtime-application-folder>
+set "METADATA=<path-to-slideshow-metadata>"
+set "CONFIG_FILE=<path-to-slideshow-config>"
+
+showtime.exe --config "%CONFIG_FILE%" --metadata "%METADATA%" --log info
 ```
 
 example:
 ```bat
-cd \Users\someuser\apps\python-qt-slideshow
-set "PYTHON_312_PATH=C:\Users\someuser\AppData\Local\Programs\Python\Python312\"
-set "PYTHON_312_SCRIPTS=C:\Users\someuser\AppData\Local\Programs\Python\Python312\Scripts\"
-set "PATH=%PYTHON_312_PATH%;%PYTHON_312_SCRIPTS%;%PATH%"
-pipenv run python main.py --source "C:\Users\someuser\photos"
+cd \Users\someuser\apps\showtime
+set "METADATA=C:\Users\someuser\showtime-metadata.json"
+set "CONFIG_FILE=C:\Users\someuser\apps\showtime\showtime-config.json"
+
+showtime.exe --config "%CONFIG_FILE%" --metadata "%METADATA%" --log info
 ```
+
+You could create link or shortcut on corresponding `bat` file to execute configured application by mouse click on it.

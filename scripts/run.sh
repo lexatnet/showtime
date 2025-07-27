@@ -42,7 +42,7 @@ run_app() {
     load_config
     echo "CONFIG_FILE_PATH($CONFIG_FILE_PATH)"
     echo "METADATA_FILE_PATH($METADATA_FILE_PATH)"
-    $PROJECT_DIR/dist/main \
+    $PROJECT_DIR/dist/showtime \
         --config "$CONFIG_FILE_PATH" \
         --metadata "$METADATA_FILE_PATH" \
         --log info

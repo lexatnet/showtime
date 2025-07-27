@@ -55,6 +55,7 @@ class MainWindow(QMainWindow):
     signal_display_next_slide = Signal()
     signal_display_previous_slide = Signal()
     signal_tap = Signal()
+    signal_reset_tap = Signal()
 
     def __init__(self, status):
         super().__init__()
@@ -131,6 +132,9 @@ class MainWindow(QMainWindow):
         if event.key() == Qt.Key.Key_B:
             self.tap_tempo()
 
+        if event.key() == Qt.Key.Key_R:
+            self.reset_tap_tempo()
+
         if event.key() == Qt.Key.Key_Space:
             logger.info("space pressed")
             self.toggle_pause()
@@ -164,6 +168,9 @@ class MainWindow(QMainWindow):
 
     def tap_tempo(self):
         self.signal_tap.emit()
+
+    def reset_tap_tempo(self):
+        self.signal_reset_tap.emit()
 
     def enter_fullscreen(self):
         self.showFullScreen()

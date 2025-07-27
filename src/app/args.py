@@ -1,8 +1,26 @@
+import os
+import sys
 import argparse
 from collections import namedtuple
-
-
 from .log import LoggingLevel
+
+
+application_executable = sys.argv[0]
+application_folder = os.path.dirname(application_executable)
+
+default_config_path = os.path.join(application_folder, "showtime-config.json")
+
+default_metadata_path = os.path.join(application_folder, "showtime-metadata.json")
+
+default_logging_level = "error"
+
+
+class SmartFormatter(argparse.HelpFormatter):
+    def _split_lines(self, text, width):
+        if text.startswith("R|"):
+            return text[2:].splitlines()
+        return argparse.HelpFormatter._split_lines(self, text, width)
+
 
 ArgNamespace = namedtuple(
     "ArgNamespace",
@@ -17,6 +35,7 @@ parser = argparse.ArgumentParser(
     prog="Showtime",
     description="shows images from folders",
     epilog="https://gitflic.ru/project/fract4lex/showtime",
+    formatter_class=SmartFormatter,
 )
 
 default_extensions = [
@@ -34,7 +53,8 @@ parser.add_argument(
     "--config",
     type=str,
     dest="config_file_path",
-    help="path to configuration file",
+    help=(f"R|(default value: {default_config_path})\n" "path to configuration file"),
+    default=default_config_path,
 )
 
 
@@ -43,20 +63,25 @@ parser.add_argument(
     "--metadata",
     type=str,
     dest="metadata",
-    help="path to json file to store/load slides metadata",
+    help=(
+        f"R|(default value: {default_metadata_path})\n"
+        "path to json file to store/load slides metadata"
+    ),
+    default=default_metadata_path,
 )
 
 parser.add_argument(
     "--log",
     dest="logging_level",
-    default="error",
+    default=default_logging_level,
     choices=[i.value for i in LoggingLevel],
     type=LoggingLevel,
     help=(
-        "logging level,"
-        " error - logging errors only,"
-        " info - logging general information"
-        " debug - logging detailed information for debug application"
+        f"R|(default value: {default_logging_level})\n"
+        "logging level:\n"
+        " error - logging errors only,\n"
+        " info - logging general information\n"
+        " debug - logging detailed information for debug application\n"
     ),
 )
 
