@@ -66,8 +66,5 @@
       "sources": ["main-slide-stream"],
       "targets": ["main-ui"]
     }
-  ],
-  "filter": {
-    "expression": "load_from_context('beat.pattern_accent') > 0"
-  }
+  ]
 }
