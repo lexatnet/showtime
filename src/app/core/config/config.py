@@ -129,12 +129,6 @@ class SlidesStreamRoute:
     sources: list[SlidesStreamName]
     targets: list[SlidesReceptorName]
 
-
-@dataclass
-class Filter:
-    expression: str
-
-
 class PatternSchema(Schema):
     name = fields.String()
 
@@ -153,12 +147,10 @@ class ConfigData:
     beats_streams_routes: list[BeatsStreamRoute]
     slides_streams: dict[SlidesStreamName, SlidesStream]
     slides_streams_routes: list[SlidesStreamRoute]
-    filter: Filter
 
 
 class ConfigDataSchema(Schema):
     tick_delta = fields.Float()
-    filter = fields.Method("dump_filter", deserialize="load_filter")
     slides_sources = fields.Method(
         "dump_slides_sources", deserialize="load_slides_sources"
     )
@@ -177,12 +169,6 @@ class ConfigDataSchema(Schema):
     slides_streams_routes = fields.Method(
         "dump_slides_streams_routes", deserialize="load_slides_streams_routes"
     )
-
-    def dump_filter(self, obj):
-        pass
-
-    def load_filter(self, value: dict):
-        return Filter(expression=value["expression"])
 
     def dump_slides_sources(self, obj):
         pass

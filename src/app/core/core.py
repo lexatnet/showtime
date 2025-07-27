@@ -23,9 +23,7 @@ from app.core.status import Status
 from app.core.tick_bus import TickBus
 from app.core.timeline_progress_meter import TimelineProgressMeter
 from app.core.ui_slide_receptor import UISlideReceptor
-from app.filter.beat_filter import BeatFilter
-from app.lib.expressions import Context, ContextValue
-
+from app.lib.expressions import Context
 from app.slides.random_slide_stream import RandomSlideStream
 from app.slides.slide_stream import SlideStream
 from app.slides.sources.base import SlidesSourceBase
