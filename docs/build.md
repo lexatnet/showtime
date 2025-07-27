@@ -6,7 +6,7 @@
 ### For linux
 
 ```bash
-scripts/build.sh
+./scripts/build-for-linux.sh
 ```
 
 

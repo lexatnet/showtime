@@ -12,6 +12,7 @@ linux kde screenshot example:<br>
 
 # usage
 - you should use configuration file for configuration of application
+- you should create configuration file based on [example](./showtime-config.example.json) more details [here](./docs/configuration.md)
 - run application with command line:
   - with application folder nested configuration file ```<path-to-application>```
   - with specific configuration file `<path-to-application> --config <path-to-config-file>`
@@ -29,9 +30,9 @@ linux kde screenshot example:<br>
  
 
 ## windows script 
-to use installed utils from command line without any additional preparing 
+To use installed utils from command line without any additional preparing 
 but to avoid version conflicts in case if you have few versions installed in your working environment
-we recommend use bat script file which prepare environment only for application
+we recommend use `bat` script file which prepare environment only for application.
 
 ```bat
 cd <path-to-showtime-application-folder>
