@@ -9,11 +9,16 @@ from .connectors import Connectors
 
 C = TypeVar("ConfigType")
 
+
 class Component(QObject, Generic[C]):
     def __init__(self, *, parent=..., name=..., config: C = ...):
         super().__init__(parent, objectName=name)
         self._config = config
         self._connectors = None
+
+    @property
+    def name(self):
+        return self.objectName()
 
     @property
     def connectors(self):
@@ -24,6 +29,12 @@ class Component(QObject, Generic[C]):
     @abstractmethod
     def create_connectors(self) -> Connectors:
         pass
+
+    def __str__(self):
+        return f"Component(name{self.name})"
+
+    def __repr__(self):
+        return str(self)
 
 
 __all__ = [

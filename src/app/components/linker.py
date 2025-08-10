@@ -8,6 +8,7 @@ from .componens import Components
 
 logger = logging.getLogger(__name__)
 
+
 class LinkStatus(StrEnum):
     IDLE = auto()
     CONNECTED = auto()
@@ -27,10 +28,12 @@ class Linker:
         for connection in connections:
             for source in connection.sources:
                 for target in connection.targets:
-                    self._links.append(Link(source=source, target=target, status=LinkStatus.IDLE))
+                    self._links.append(
+                        Link(source=source, target=target, status=LinkStatus.IDLE)
+                    )
 
     def connect_link(self, link: Link):
-        logger.info('connect %s to %s', link.source, link.target)
+        logger.info("connect %s to %s", link.source, link.target)
         source = self._compotents.get_by_name(link.source)
         source_connectors = source.connectors.get_by_type(ConnectorType.OUTPUT)
         target = self._compotents.get_by_name(link.target)
@@ -40,20 +43,20 @@ class Linker:
             self.connect(source_connector, target_connector)
 
     def linking(self):
-        logger.info('linking...')
+        logger.info("linking...")
         for link in self._links:
             self.connect_link(link)
 
     def connect(self, connector_source: Connector, connector_target: Connector):
 
         if (
-            connector_source.type == ConnectorType.INPUT
-            and connector_target.type == ConnectorType.OUTPUT
+            connector_source.type == ConnectorType.OUTPUT
+            and connector_target.type == ConnectorType.INPUT
         ):
             signals = connector_source.signals
-            slots = connector_source.slots
+            slots = connector_target.slots
             for signal in signals:
-                signal.connect(slots.get_by_name(signal.name))
+                signal.connect(slots.get_by_name(signal.name).handler)
 
 
 __all__ = [

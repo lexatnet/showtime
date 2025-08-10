@@ -14,14 +14,15 @@ from app.config.components.slides_stream.random.params import (
 
 logger = logging.getLogger(__name__)
 
+
 class RandomSlidesStream(Component[Params]):
 
     def __init__(self, *, parent=..., name=..., config: Params = ...):
         super().__init__(parent=parent, name=name, config=config)
         self._beats_stream_connector = None
 
-    def signal_beat_handler(self, beat:Beat):
-        logger.info('beat: %s', beat)
+    def signal_beat_handler(self, beat: Beat):
+        logger.info("beat: %s", beat)
 
     @property
     def beats_stream_connector(self):
@@ -29,7 +30,8 @@ class RandomSlidesStream(Component[Params]):
             self._beats_stream_connector = Connector(
                 name=ConnectorName.BEATS_STREAM,
                 connector_type=ConnectorType.INPUT,
-                signals=[
+                signals=[],
+                slots=[
                     ComponentSlot(
                         name=ComponentSignalName.BEAT, handler=self.signal_beat_handler
                     )

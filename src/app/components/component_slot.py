@@ -14,7 +14,13 @@ class ComponentSlot:
 
     @property
     def handler(self, *args, **kwargs):
-        return self.handler
+        return self._handler
+
+    def __str__(self):
+        return f"ComponentSlot(name={self.name}, handler={self.handler})"
+
+    def __repr__(self):
+        return str(self)
 
 
 __all__ = [

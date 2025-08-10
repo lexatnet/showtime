@@ -21,6 +21,12 @@ class ComponentSlots:
     def get_by_name(self, name: ComponentSignalName) -> ComponentSlot:
         return self.slot_by_name[name]
 
+    def __str__(self):
+        return f"ComponentSlots({self._slots})"
+
+    def __repr__(self):
+        return str(self)
+
 
 __all__ = [
     "ComponentSlots",

@@ -21,7 +21,7 @@ class FolderSlidesSource(Component[Params]):
             extensions_filter=self._slides_extensions,
         )
         return [Slide(path=path) for path in slides_files]
-    
+
     def create_connectors(self) -> Connectors:
         return Connectors([])
 

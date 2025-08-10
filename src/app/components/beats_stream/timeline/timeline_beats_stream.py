@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 TICKS_IN_BEAT = 10
 
+
 def create_pattern(name: str, pattern_config: PatternConfig):
     structure = pattern_config.structure
     return Pattern(
@@ -57,6 +58,7 @@ class TimelineBeatsStream(Component[Params]):
     def tick(self):
         beat = self.timeline.tick()
         if beat:
+            logger.debug("beat")
             self.signal_beat.emit(beat)
 
     def start(self):
@@ -74,7 +76,7 @@ class TimelineBeatsStream(Component[Params]):
 
             for pattern_name in self._config.flow:
                 flow.append(
-                    create_pattern(pattern_name, self._patterns_conf[pattern_name])
+                    create_pattern(pattern_name, self._config.patterns[pattern_name])
                 )
 
             self._timeline = Timeline(flow=flow, bpm=self.bpm)
@@ -99,6 +101,7 @@ class TimelineBeatsStream(Component[Params]):
                         name=ComponentSignalName.BEAT, signal=self.signal_beat
                     )
                 ],
+                slots=[],
             )
         return self._beats_stream_connector
 

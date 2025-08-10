@@ -16,10 +16,14 @@ class ComponentBuilder(ABC, Generic[C]):
     def types_map(self) -> dict[T, B]:
         pass
 
-    def create_component(self, *,parent=..., name: str = ..., config: C = ...) -> Component:
+    def create_component(
+        self, *, parent=..., name: str = ..., config: C = ...
+    ) -> Component:
         logger.info("creation component %s", name)
         logger.debug("component %s config %s", name, config)
-        return self.types_map()[config.type](parent=parent,name=name, config=config.params)
+        return self.types_map()[config.type](
+            parent=parent, name=name, config=config.params
+        )
 
 
 __all__ = [

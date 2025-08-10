@@ -20,9 +20,9 @@ class Timeline:
         self._ticks_count += 1
         if self._bpm.next_beat(self._ticks_count):
             return self.get_next_beat()
-        logger.info("_ticks_count = %s", self._ticks_count)
-        logger.info("beat_progress = %s", self.beat_progress)
-        logger.info("pattern_progress = %s", self.pattern_progress)
+        # logger.info("_ticks_count = %s", self._ticks_count)
+        # logger.info("beat_progress = %s", self.beat_progress)
+        # logger.info("pattern_progress = %s", self.pattern_progress)
 
     def get_next_beat(self) -> Beat:
         next_beat_index = self._current_pattern_beat_index + 1

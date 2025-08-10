@@ -17,7 +17,7 @@ class MonitorLogger(Component[Params]):
         self._beats_stream_connector = None
 
     def handler(self, data):
-        logger.info(data)
+        logger.info("MonitorLogger %s", data)
 
     @property
     def monitor_connectors(self):
@@ -29,6 +29,7 @@ class MonitorLogger(Component[Params]):
                     Connector(
                         name=connector_name,
                         connector_type=ConnectorType.INPUT,
+                        signals=[],
                         slots=[ComponentSlot(name=slot_name, handler=self.handler)],
                     )
                 )

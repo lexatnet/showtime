@@ -36,8 +36,8 @@ class TimeInterval:
         return timedelta(*kwargs)
 
     @property
-    def milliseconds(self):
-        return self._value.microseconds * 1000
+    def milliseconds(self) -> int:
+        return int(self._value.microseconds / 1000)
 
 
 __all__ = [

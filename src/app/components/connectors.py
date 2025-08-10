@@ -7,6 +7,7 @@ from .connector import Connector
 
 logger = logging.getLogger(__name__)
 
+
 class Connectors:
     def __init__(self, connectors: list[Connector]):
         self._connectors = connectors
@@ -19,7 +20,6 @@ class Connectors:
         connector_types = [connector_type]
         if connector_type != ConnectorType.INPUT_OUTPUT:
             connector_types.append(ConnectorType.INPUT_OUTPUT)
-        logger.debug('connectors %s', self._connectors)
         return Connectors(
             [
                 connector
@@ -38,6 +38,12 @@ class Connectors:
 
     def get_by_name(self, name: ConnectorName) -> Connector:
         return self.connectors_by_name[name]
+
+    def __str__(self):
+        return f"Connectors({self._connectors})"
+
+    def __repr__(self):
+        return str(self)
 
 
 __all__ = [

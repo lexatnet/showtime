@@ -20,7 +20,7 @@ class Components:
         self._components: dict[str, Component] = {}
         for component_config in config:
             component = self.create_component(component_config)
-            self._components[component.objectName()] = component
+            self._components[component.name] = component
 
     def create_component(self, config: ComponentConfig) -> Component:
         _map: dict[ComponentType, ComponentBuilder] = {
@@ -31,12 +31,20 @@ class Components:
             ComponentType.UI: UIBuilder,
         }
         builder = _map[config.type]()
-        component = builder.create_component(parent=None, name=config.name, config=config.params)
+        component = builder.create_component(
+            parent=None, name=config.name, config=config.params
+        )
         logger.info("component %s created.", config.name)
         return component
 
     def get_by_name(self, name: str):
         return self._components[name]
+
+    def __str__(self):
+        return f"Components({self._components.values})"
+
+    def __repr__(self):
+        return str(self)
 
 
 __all__ = [

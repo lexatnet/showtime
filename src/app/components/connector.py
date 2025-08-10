@@ -13,7 +13,7 @@ class Connector:
         connector_type: ConnectorType = ...,
         name: ConnectorName = ...,
         signals: list[ComponentSignal] = ...,
-        slots: list[ComponentSlot] = ...
+        slots: list[ComponentSlot] = ...,
     ):
         self._connector_type = connector_type
         self._name = name
@@ -45,6 +45,12 @@ class Connector:
     @property
     def name(self):
         return self._name
+
+    def __str__(self):
+        return f"Connector(type={self.type}, name={self.name}, signals={self.signals}, slots={self.slots})"
+
+    def __repr__(self):
+        return str(self)
 
 
 __all__ = [
