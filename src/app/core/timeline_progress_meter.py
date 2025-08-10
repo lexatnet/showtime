@@ -1,5 +1,5 @@
 from app.beat.tick_receptor import TickReceptor
-from app.beat.timeline import Timeline
+from app.components.beats_stream.timeline.timeline import Timeline
 from app.core.signal_bus import SignalBus
 
 

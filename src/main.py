@@ -1,15 +1,16 @@
-from app.args import ArgNamespace, parse_args
-from app.core import Core
 import sys
-from app.core.config.config import Config
-from app.log import setup_logger
-from wakepy import keep
 import logging
+from wakepy import keep
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import (
     QApplication,
 )
+
+from app.args import ArgNamespace, parse_args
+from app.core import Core
+from app.config.config import Config
+from app.log import setup_logger
 
 
 def main(args: ArgNamespace):
@@ -18,8 +19,13 @@ def main(args: ArgNamespace):
     config = Config(args)
     app = QApplication(sys.argv)
     core = Core(config=config)
-    core.start()
-    sys.exit(app.exec())
+    try:
+        core.run()
+        sys.exit(app.exec())
+    except KeyboardInterrupt:
+        print("KeyboardInterrupt caught! Exiting gracefully.")
+        # Perform any necessary cleanup here before exiting
+        sys.exit(0)
 
 
 if __name__ == "__main__":

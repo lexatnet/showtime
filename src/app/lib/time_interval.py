@@ -1,4 +1,5 @@
 from datetime import timedelta
+from typing import Self
 
 
 suffix_mapping = {
@@ -13,15 +14,18 @@ suffix_mapping = {
 
 
 class TimeInterval:
-    def __init__(self, value):
+    def __init__(self, value: timedelta | str):
         if isinstance(value, timedelta):
             self._value = value
         if isinstance(value, str):
             self._value = self.str_to_timedelta(value)
-        self._value = value
 
     @staticmethod
-    def str_to_timedelta(value: str):
+    def from_milliseconds(value: float) -> Self:
+        return TimeInterval(timedelta(**{"milliseconds": value}))
+
+    @staticmethod
+    def str_to_timedelta(value: str) -> timedelta:
         kwargs = {}
         for data in value.split():
             for data_key, suffixes_list in suffix_mapping.items():
@@ -32,7 +36,7 @@ class TimeInterval:
         return timedelta(*kwargs)
 
     @property
-    def miliseconds(self):
+    def milliseconds(self):
         return self._value.microseconds * 1000
 
 

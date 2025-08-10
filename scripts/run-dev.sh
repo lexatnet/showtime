@@ -44,7 +44,7 @@ run_app() {
     pipenv run python src/main.py \
         --config "$CONFIG_FILE_PATH" \
         --metadata "$METADATA_FILE_PATH" \
-        --log info
+        --log debug
     restore_working_dir
 }
 
