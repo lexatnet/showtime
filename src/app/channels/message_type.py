@@ -1,10 +1,10 @@
 from enum import StrEnum, auto
 
 
-class ComponentSignalName(StrEnum):
+class MessageType(StrEnum):
     BEAT = auto()
 
 
 __all__ = [
-    "ComponentSignalName",
+    "MessageType",
 ]

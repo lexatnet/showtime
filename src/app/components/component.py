@@ -1,40 +1,41 @@
 from abc import abstractmethod
+from multiprocessing import Process
 from typing import TypeVar, Generic
 
-# pylint: disable-next=no-name-in-module
-from PySide6.QtCore import QObject
-
-
-from .connectors import Connectors
+from app.channels.channels import Channels
 
 C = TypeVar("ConfigType")
 
 
-class Component(QObject, Generic[C]):
-    def __init__(self, *, parent=..., name=..., config: C = ...):
-        super().__init__(parent, objectName=name)
+class Component(Process, Generic[C]):
+    def __init__(self, *, name=..., config: C = ...):
+        super().__init__()
+        self._name = name
         self._config = config
-        self._connectors = None
+        self._channels = None
 
     @property
     def name(self):
-        return self.objectName()
+        return self._name()
 
     @property
-    def connectors(self):
-        if self._connectors is None:
-            self._connectors = self.create_connectors()
-        return self._connectors
+    def channels(self):
+        if self._channels is None:
+            self._channels = self.create_channels()
+        return self._channels
 
     @abstractmethod
-    def create_connectors(self) -> Connectors:
+    def create_channels(self) -> Channels:
         pass
 
     def __str__(self):
-        return f"Component(name{self.name})"
+        return f"Component(name={self.name})"
 
     def __repr__(self):
         return str(self)
+
+    def run(self):
+        """Код, выполняемый в отдельном процессе."""
 
 
 __all__ = [

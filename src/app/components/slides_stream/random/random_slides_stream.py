@@ -2,8 +2,8 @@ import logging
 
 from app.beat.beat import Beat
 from app.components.component import Component
-from app.components.component_signal_name import ComponentSignalName
-from app.components.component_slot import ComponentSlot
+from app.channels.message_type import MessageType
+from app.components.connector_input import ConnectorInput
 from app.components.connector import Connector
 from app.components.connector_name import ConnectorName
 from app.components.connector_type import ConnectorType
@@ -32,14 +32,14 @@ class RandomSlidesStream(Component[Params]):
                 connector_type=ConnectorType.INPUT,
                 signals=[],
                 slots=[
-                    ComponentSlot(
-                        name=ComponentSignalName.BEAT, handler=self.signal_beat_handler
+                    ConnectorInput(
+                        name=MessageType.BEAT, handler=self.signal_beat_handler
                     )
                 ],
             )
         return self._beats_stream_connector
 
-    def create_connectors(self) -> Connectors:
+    def create_channels(self) -> Connectors:
         return Connectors([self.beats_stream_connector])
 
 

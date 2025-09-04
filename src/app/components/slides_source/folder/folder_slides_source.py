@@ -22,7 +22,7 @@ class FolderSlidesSource(Component[Params]):
         )
         return [Slide(path=path) for path in slides_files]
 
-    def create_connectors(self) -> Connectors:
+    def create_channels(self) -> Connectors:
         return Connectors([])
 
 

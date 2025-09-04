@@ -1,7 +1,7 @@
 import logging
 
 from app.components.component import Component
-from app.components.component_slot import ComponentSlot
+from app.components.connector_input import ConnectorInput
 from app.components.connector import Connector, ConnectorType
 from app.components.connector_name import ConnectorName
 from app.components.connectors import Connectors
@@ -30,12 +30,12 @@ class MonitorLogger(Component[Params]):
                         name=connector_name,
                         connector_type=ConnectorType.INPUT,
                         signals=[],
-                        slots=[ComponentSlot(name=slot_name, handler=self.handler)],
+                        slots=[ConnectorInput(name=slot_name, handler=self.handler)],
                     )
                 )
         return connectors
 
-    def create_connectors(self) -> Connectors:
+    def create_channels(self) -> Connectors:
         return Connectors(self.monitor_connectors)
 
 

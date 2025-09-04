@@ -3,15 +3,13 @@ import logging
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import SignalInstance
 
-from app.components.component_signal_name import ComponentSignalName
+from app.channels.message_type import MessageType
 
 logger = logging.getLogger(__name__)
 
 
-class ComponentSignal:
-    def __init__(
-        self, *, name: ComponentSignalName = ..., signal: SignalInstance = ...
-    ):
+class Output:
+    def __init__(self, *, name: MessageType = ..., signal: SignalInstance = ...):
         self._name = name
         self._signal = signal
 
@@ -23,12 +21,12 @@ class ComponentSignal:
         return self._signal.connect(*args, **kwargs)
 
     def __str__(self):
-        return f"ComponentSignal(name={self.name}, signal={self._signal})"
+        return f"Output(name={self.name}, signal={self._signal})"
 
     def __repr__(self):
         return str(self)
 
 
 __all__ = [
-    "ComponentSignal",
+    "Output",
 ]

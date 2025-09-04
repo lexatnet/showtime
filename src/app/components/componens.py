@@ -14,6 +14,14 @@ from .ui.ui_builder import UIBuilder
 
 logger = logging.getLogger(__name__)
 
+component_builders_map: dict[ComponentType, ComponentBuilder] = {
+    ComponentType.SLIDES_SOURCE: SlidesSourceBuilder,
+    ComponentType.BEATS_STREAM: BeatsStreamBuilder,
+    ComponentType.SLIDES_STREAM: SlidesStreamBuilder,
+    ComponentType.MONITOR: MonitorBuilder,
+    ComponentType.UI: UIBuilder,
+}
+
 
 class Components:
     def __init__(self, config: list[ComponentConfig]):
@@ -23,14 +31,7 @@ class Components:
             self._components[component.name] = component
 
     def create_component(self, config: ComponentConfig) -> Component:
-        _map: dict[ComponentType, ComponentBuilder] = {
-            ComponentType.SLIDES_SOURCE: SlidesSourceBuilder,
-            ComponentType.BEATS_STREAM: BeatsStreamBuilder,
-            ComponentType.SLIDES_STREAM: SlidesStreamBuilder,
-            ComponentType.MONITOR: MonitorBuilder,
-            ComponentType.UI: UIBuilder,
-        }
-        builder = _map[config.type]()
+        builder = component_builders_map[config.type]()
         component = builder.create_component(
             parent=None, name=config.name, config=config.params
         )

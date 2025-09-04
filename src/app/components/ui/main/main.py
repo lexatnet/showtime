@@ -13,7 +13,7 @@ class MainUI(Component[Params]):
         super().__init__(parent=parent, name=name, config=config)
         self._beats_stream_connector = None
 
-    def create_connectors(self) -> Connectors:
+    def create_channels(self) -> Connectors:
         return Connectors([])
 
 

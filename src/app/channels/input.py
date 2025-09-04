@@ -1,10 +1,10 @@
 from collections.abc import Callable
 
-from app.components.component_signal_name import ComponentSignalName
+from app.channels.message_type import MessageType
 
 
-class ComponentSlot:
-    def __init__(self, *, name: ComponentSignalName = ..., handler: Callable = ...):
+class Input:
+    def __init__(self, *, name: MessageType = ..., handler: Callable = ...):
         self._name = name
         self._handler = handler
 
@@ -17,12 +17,12 @@ class ComponentSlot:
         return self._handler
 
     def __str__(self):
-        return f"ComponentSlot(name={self.name}, handler={self.handler})"
+        return f"Input(name={self.name}, handler={self.handler})"
 
     def __repr__(self):
         return str(self)
 
 
 __all__ = [
-    "ComponentSlot",
+    "Input",
 ]

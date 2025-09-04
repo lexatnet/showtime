@@ -5,11 +5,14 @@ import uuid
 from PySide6.QtCore import Signal, QTimer
 
 from app.components.component import Component
-from app.components.component_signal import ComponentSignal
-from app.components.component_signal_name import ComponentSignalName
-from app.components.connector import Connector, ConnectorType
-from app.components.connector_name import ConnectorName
-from app.components.connectors import Connectors
+from app.channels import (
+    Output,
+    MessageType,
+    Channel,
+    ChannelType,
+    ChannelName,
+    Channels,
+)
 from app.config.components.beats_stream.timeline.params import Params, PatternConfig
 from app.beat.beat import Beat
 from app.lib.time_interval import TimeInterval
@@ -36,10 +39,10 @@ def create_pattern(name: str, pattern_config: PatternConfig):
 class TimelineBeatsStream(Component[Params]):
     signal_beat = Signal(Beat)
 
-    def __init__(self, *, parent=..., name=..., config: Params = ...):
-        super().__init__(parent=parent, name=name, config=config)
+    def __init__(self, *, name=..., config: Params = ...):
+        super().__init__(name=name, config=config)
         self._timer = None
-        self._beats_stream_connector = None
+        self._beats_channel = None
         self._bpm = None
         self._timeline = None
         self.start()
@@ -91,22 +94,20 @@ class TimelineBeatsStream(Component[Params]):
         return self._bpm
 
     @property
-    def beats_stream_connector(self):
-        if self._beats_stream_connector is None:
-            self._beats_stream_connector = Connector(
-                name=ConnectorName.BEATS_STREAM,
-                connector_type=ConnectorType.OUTPUT,
+    def beats_channel(self):
+        if self._beats_channel is None:
+            self._beats_channel = Channel(
+                name=ChannelName.BEATS_STREAM,
+                connector_type=ChannelType.OUTPUT,
                 signals=[
-                    ComponentSignal(
-                        name=ComponentSignalName.BEAT, signal=self.signal_beat
-                    )
+                    ComponentSignal(name=MessageType.BEAT, signal=self.signal_beat)
                 ],
                 slots=[],
             )
-        return self._beats_stream_connector
+        return self._beats_channel
 
-    def create_connectors(self) -> Connectors:
-        return Connectors([self.beats_stream_connector])
+    def create_channels(self) -> Channels:
+        return Channels([self.beats_channel])
 
 
 __all__ = [

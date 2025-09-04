@@ -10,7 +10,7 @@ class GeneralSlidesStream(Component[Params]):
     def __init__(self, *, parent=..., name=..., config: Params = ...):
         super().__init__(parent=parent, name=name, config=config)
 
-    def create_connectors(self) -> Connectors:
+    def create_channels(self) -> Connectors:
         return Connectors([])
 
 
