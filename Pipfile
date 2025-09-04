@@ -15,6 +15,7 @@ pylint = "*"
 pyinstaller = "*"
 pywin32-ctypes = "*"
 pydeps = "*"
+pre-commit = "*"
 
 [requires]
 python_version = "3.12.3"

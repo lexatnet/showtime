@@ -113,7 +113,7 @@ class Host(AsyncProcess):
             logger.info("external message sent.")
             return True
         return False
-    
+
     async def exit_components(self):
         for component in self.components.values():
             await component.exit()

@@ -9,6 +9,7 @@ import time
 from lib.component.component_type import ComponentType
 from lib.message import Message, MessageType
 from lib.constants import CORE_COMPONENT_NAME, CORE_HOST_NAME
+from lib.config.config import Config
 
 from .host import Host
 
@@ -28,8 +29,9 @@ core_config = ComponentType.CORE.config_type(
 
 
 class Core(Host):
-    def __init__(self):
+    def __init__(self, config: Config = ...):
         super().__init__(name=CORE_HOST_NAME)
+        self._config = config
         self._hosts = None
         self._cpu_count = None
 

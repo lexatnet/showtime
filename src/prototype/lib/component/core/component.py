@@ -41,4 +41,3 @@ class CoreComponent(BaseComponent[CoreComponentConfig]):
 
     def register_component(self, message: Message):
         logger.info("component %s register_component message = %s", self.name, message)
-        

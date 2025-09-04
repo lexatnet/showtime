@@ -5,12 +5,19 @@ import sys
 from threading import Thread
 
 import PySide6.QtAsyncio as QtAsyncio
-# pylint: disable-next=no-name-in-module
-from PySide6.QtCore import (Qt, Signal, Slot)
-# pylint: disable-next=no-name-in-module
-from PySide6.QtWidgets import (QApplication, QLabel, QMainWindow, QPushButton, QVBoxLayout, QWidget)
 
+# pylint: disable-next=no-name-in-module
+from PySide6.QtCore import Qt, Signal, Slot
 
+# pylint: disable-next=no-name-in-module
+from PySide6.QtWidgets import (
+    QApplication,
+    QLabel,
+    QMainWindow,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
 
 
 from lib.message.message import Message
@@ -21,6 +28,7 @@ from lib.component.base.component import SendSignature
 
 logger = logging.getLogger(__name__)
 
+
 class MainWindow(QMainWindow):
     signal_exit = Signal()
 
@@ -28,7 +36,7 @@ class MainWindow(QMainWindow):
     def on_exit(self):
         self.app.quit()
 
-    def __init__(self, app:QApplication= ..., send_message:SendSignature=...):
+    def __init__(self, app: QApplication = ..., send_message: SendSignature = ...):
         super().__init__()
         self.app = app
         self.send_message = send_message
@@ -44,7 +52,6 @@ class MainWindow(QMainWindow):
         async_trigger.clicked.connect(lambda: asyncio.ensure_future(self.set_text()))
         layout.addWidget(async_trigger, alignment=Qt.AlignmentFlag.AlignCenter)
         self.signal_exit.connect(self.on_exit)
-        
 
     async def set_text(self):
         await asyncio.sleep(1)
@@ -53,25 +60,25 @@ class MainWindow(QMainWindow):
 
 class UIComponent(BaseComponent[SomeComponentConfig]):
 
-    def __init__(self, *, name = ..., send_message = ..., config = None):
+    def __init__(self, *, name=..., send_message=..., config=None):
         super().__init__(name=name, send_message=send_message, config=config)
         self._ui_main = None
-        self._app: QApplication | None  = None
+        self._app: QApplication | None = None
         self._main_window: MainWindow | None = None
         self._app_events_loop = None
         self.ui_th = Thread(target=self.ui_main, args=(), kwargs={})
         self.ui_th.start()
         logger.info("UIComponent %s constructor", self.name)
 
-
     @property
     def ui_main(self):
         if self._ui_main is None:
 
-
             def main():
                 self._app = QApplication(sys.argv)
-                self._main_window = MainWindow(app=self._app,send_message=self.send_message)
+                self._main_window = MainWindow(
+                    app=self._app, send_message=self.send_message
+                )
                 self._main_window.show()
 
                 QtAsyncio.run()
@@ -93,4 +100,3 @@ class UIComponent(BaseComponent[SomeComponentConfig]):
             logger.info("Component %s ui exit.", self.name)
         self.ui_th.join()
         logger.info("Component %s thread exit.", self.name)
-
