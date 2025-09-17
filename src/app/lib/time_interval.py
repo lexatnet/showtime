@@ -39,6 +39,10 @@ class TimeInterval:
     def milliseconds(self) -> int:
         return int(self._value.microseconds / 1000)
 
+    @property
+    def seconds(self) -> float:
+        return self.milliseconds / 1000
+
 
 __all__ = [
     "TimeInterval",

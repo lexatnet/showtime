@@ -41,7 +41,7 @@ load_config() {
 run_app() {
     set_working_dir
     load_config
-    pipenv run python src/main.py \
+    pipenv run python src/app/main.py \
         --config "$CONFIG_FILE_PATH" \
         --metadata "$METADATA_FILE_PATH" \
         --log debug

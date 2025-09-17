@@ -1,2 +1,0 @@
-CORE_HOST_NAME = "core"
-CORE_COMPONENT_NAME = "core"
