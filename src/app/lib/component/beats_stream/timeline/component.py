@@ -3,11 +3,7 @@ import uuid
 
 from lib.channel.channels import Channels
 from lib.component.connectable.component import ConnectableComponent
-from lib.dto.message.data.slide_source import (
-    SlideSourceReadyData,
-    SlideSourceSlidesResponseData,
-    SlideSourceSlidesRequestData,
-)
+
 from lib.dto.message.data.beat import BeatData
 from lib.channel.channel import Channel
 from lib.channel.channel_type import ChannelType
@@ -16,7 +12,6 @@ from lib.dto.component.beats_stream.timeline.config import (
     PatternConfig,
     TimelineBeatsStreamComponentConfig,
 )
-from lib.dto.message.message import Message
 from lib.dto.message.message_type import MessageType
 
 from lib.time_interval import TimeInterval
@@ -62,10 +57,6 @@ class TimelineBeatsStreamComponent(
     @property
     def timer(self):
         if self._timer is None:
-            logger.info(
-                "self.timer_interval.milliseconds = %s",
-                self.timer_interval.milliseconds,
-            )
             self._timer = IntervalTimer(
                 interval=self.timer_interval.seconds, function=self.tick
             )
@@ -86,7 +77,7 @@ class TimelineBeatsStreamComponent(
 
     def stop(self):
         logger.info("stop")
-        self.timer.stop()
+        self.timer.cancel()
 
     @property
     def timeline(self):

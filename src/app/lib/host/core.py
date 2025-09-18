@@ -1,4 +1,3 @@
-# import signal
 import asyncio
 import logging
 
@@ -15,8 +14,6 @@ from lib.constants import CORE_COMPONENT_NAME, CORE_HOST_NAME
 from lib.config.config import Config
 
 from .host import Host
-
-logger = logging.getLogger(__name__)
 
 
 Hosts = dict[str, Host]
@@ -59,18 +56,18 @@ class Core(Host):
         try:
             yield
         except KeyboardInterrupt:
-            logger.info("Ctrl-C detected. Initiating graceful shutdown...")
+            self.logger.info("Ctrl-C detected. Initiating graceful shutdown...")
         except Exception as e:
-            logger.exception("An unexpected error occurred: %s", e)
+            self.logger.exception("An unexpected error occurred: %s", e)
         finally:
             self.send_stop_to_hosts()
             for host in self.hosts.values():
                 host.join()
             asyncio.run(self.exit())
-            logger.info("Program terminated gracefully.")
+            self.logger.info("Program terminated gracefully.")
 
     def create_core_component(self):
-        logger.debug("create_core_component")
+        self.logger.debug("create_core_component")
         self.create_component(
             message=Message[CreateComponentData](
                 target=CORE_HOST_NAME,
@@ -82,7 +79,7 @@ class Core(Host):
         )
 
     def run_hosts(self):
-        logger.info("core run_hosts")
+        self.logger.info("core run_hosts")
         core_outputs = {host.name: host.input for host in self.hosts.values()}
         self.set_outputs(outputs=core_outputs)
 
@@ -104,26 +101,28 @@ class Core(Host):
 
             while not host.is_alive():
                 time.sleep(1)
-                logger.info("core run_hosts waiting for host %s", host.name)
+                self.logger.info("core run_hosts waiting for host %s", host.name)
 
     def run(self):
-        logger.info("core run")
+        self.logger.info("core run")
         with self.interruptable():
             self.run_hosts()
             self.create_core_component()
             asyncio.run(self.events_loop)
 
-    def send_stop_to_hosts(self):
-        logger.info("core %s exit", self.name)
+    def send_stop_to_hosts(self) -> bool:
+        self.logger.info("core %s exit", self.name)
         for host in self.hosts.values():
-            self.send_message(
+            sent = self.send_message(
                 Message[StopProcessData](
                     target=host.name,
                     type=MessageType.STOP_PROCESS,
                     data=StopProcessData(message="int"),
                 )
             )
+            if not sent:
+                return sent
 
     async def exit(self):
-        logger.info("core %s exit", self.name)
+        self.logger.info("exit")
         await super().exit()

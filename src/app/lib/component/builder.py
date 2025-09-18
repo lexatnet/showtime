@@ -8,6 +8,8 @@ from .core import CoreComponent
 from .beats_stream import TimelineBeatsStreamComponent
 from .stub import StubComponent
 from .monitor import LoggerMonitorComponent
+from .slides_source import FolderSlidesSourceComponent
+from .slides_stream import RandomSlidesStreamComponent
 from .ui import UIComponent
 
 logger = logging.getLogger(__name__)
@@ -16,8 +18,8 @@ logger = logging.getLogger(__name__)
 _map: dict[ComponentType, BaseComponent] = {
     ComponentType.CORE: CoreComponent,
     ComponentType.BEATS_STREAM_TIMELINE: TimelineBeatsStreamComponent,
-    ComponentType.SLIDES_SOURCE_FOLDER: StubComponent,
-    ComponentType.SLIDES_STREAM_RANDOM: StubComponent,
+    ComponentType.SLIDES_SOURCE_FOLDER: FolderSlidesSourceComponent,
+    ComponentType.SLIDES_STREAM_RANDOM: RandomSlidesStreamComponent,
     ComponentType.MONITOR_LOGGER: LoggerMonitorComponent,
     ComponentType.UI_MAIN: UIComponent,
 }

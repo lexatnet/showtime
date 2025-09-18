@@ -1,54 +1,15 @@
 import logging
 from threading import Timer
-from functools import partial
 
 logger = logging.getLogger(__name__)
 
 
-class IntervalTimer(object):
+class IntervalTimer(Timer):
 
-    def __init__(self, interval, function, args=[], kwargs={}):
-        """
-        Runs the function at a specified interval with given arguments.
-        """
-        self.interval = interval
-        self.function = partial(function, *args, **kwargs)
-        self.running = False
-        self._timer = None
-
-    def __call__(self):
-        """
-        Handler function for calling the partial and continuting.
-        """
-        self.running = False  # mark not running
-        self.start()  # reset the timer for the next go
-        self.function()  # call the partial function
-
-    def start(self):
-        """
-        Starts the interval and lets it run.
-        """
-        if self.running:
-            # Don't start if we're running!
-            return
-
-        # Create the timer object, start and set state.
-        self._timer = Timer(self.interval, self)
-        self._timer.start()
-        self.running = True
-
-    def stop(self):
-        """
-        Cancel the interval (no more function calls).
-        """
-        if self._timer:
-            self._timer.cancel()
-            self._timer.join()
-        self.running = False
-        self._timer = None
-
-    def __del__(self):
-        self.stop()
+    def run(self):
+        while not self.finished.is_set():
+            self.finished.wait(self.interval)
+            self.function(*self.args, **self.kwargs)
 
 
 __all__ = [

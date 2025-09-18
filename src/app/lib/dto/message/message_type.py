@@ -8,6 +8,7 @@ class MessageType(StrEnum):
     REGISTER_COMPONENT = auto()
     CONNECT = auto()
     REDIRECT = auto()
+    SEND_RETRY = auto()
     PRINT = auto()
     BEAT = auto()
     SLIDE_SOURCE_READY = auto()

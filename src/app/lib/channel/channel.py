@@ -63,9 +63,12 @@ class Channel:
 
         return processed
 
-    def send(self, *, type: MessageType, data: MessageData):
+    def send(self, *, type: MessageType, data: MessageData) -> bool:
         for target in self.targets:
-            self._send_message(Message(target=target, type=type, data=data))
+            sent = self._send_message(Message(target=target, type=type, data=data))
+            if not sent:
+                return False
+        return True
 
     def __str__(self):
         return f"Channel(type={self.type}, protocol={self.protocol})"

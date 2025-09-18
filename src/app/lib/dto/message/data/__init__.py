@@ -13,6 +13,7 @@ from .slide_source import (
     SlideSourceSlidesResponseData,
 )
 from .slide import SlideData
+from .send_retry import SendRetryData
 
 MessageData = (
     StopProcessData
@@ -27,6 +28,7 @@ MessageData = (
     | SlideSourceSlidesRequestData
     | SlideSourceSlidesResponseData
     | SlideData
+    | SendRetryData
 )
 
 __all__ = [
@@ -42,5 +44,6 @@ __all__ = [
     "SlideSourceSlidesRequestData",
     "SlideSourceSlidesResponseData",
     "SlideData",
+    "SendRetryData",
     "MessageData",
 ]

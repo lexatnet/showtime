@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TypeVar
 
 from .message_type import MessageType
@@ -16,6 +16,7 @@ from .data import (
     SlideSourceSlidesRequestData,
     SlideSourceSlidesResponseData,
     SlideData,
+    SendRetryData,
     MessageData,
 )
 
@@ -25,6 +26,7 @@ MESSAGE_TYPE_TO_MESSAGE_DATA_MAP: dict[MessageType, MessageData] = {
     MessageType.HOST_READY: HostReadyData,
     MessageType.CREATE_COMPONENT: CreateComponentData,
     MessageType.REGISTER_COMPONENT: RegisterComponentData,
+    MessageType.SEND_RETRY: SendRetryData,
     MessageType.CONNECT: ConnectData,
     MessageType.REDIRECT: RedirectData,
     MessageType.PRINT: PrintData,
@@ -43,6 +45,7 @@ class Message[T: MessageData]:
     target: str
     type: MessageType
     data: T
+    attempts: int = 0
 
     def __post_init__(self):
         message_data = MESSAGE_TYPE_TO_MESSAGE_DATA_MAP[self.type]
