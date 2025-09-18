@@ -67,11 +67,13 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](
         return self._beats_stream_channel
 
     async def beats_stream_beat(self, message: Message[BeatData]) -> bool:
-        self._set_next_slide()
-        self.slides_stream_channel.send(
-            type=MessageType.SLIDE, data=SlideData(slide=self.current_slide)
-        )
-        return self.send_message(message)
+        if len(self._slides) > 0:
+            self._set_next_slide()
+            self.slides_stream_channel.send(
+                type=MessageType.SLIDE, data=SlideData(slide=self.current_slide)
+            )
+            return self.send_message(message)
+        return True
 
     @property
     def slides_source_channel(self):
@@ -123,6 +125,9 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](
 
     def _set_previous_slide(self):
         self._current_slide_index = self.previous_slide_index
+
+    async def exit(self) -> bool:
+        pass
 
 
 __all__ = [

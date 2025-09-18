@@ -14,7 +14,7 @@ from lib.component.base import BaseComponent
 from lib.component.builder import Builder
 from lib.dto.message.message import Message
 from lib.dto.message.message_type import MessageType
-from lib.constants import CORE_COMPONENT_NAME
+from lib.constants import CORE_HOST_NAME, CORE_COMPONENT_NAME
 
 
 logger = logging.getLogger(__name__)
@@ -164,18 +164,20 @@ class Host(Process):
         )
         if component:
             self.logger.info(
-                "Component %(component)s created.", extra={"component": component}
+                "Component {component} created.", extra={"component": component}
             )
             self.components[component.name] = component
-            self.send_message(
+            return self.send_message(
                 Message[RegisterComponentData](
-                    target=CORE_COMPONENT_NAME,
+                    target=CORE_HOST_NAME,
                     type=MessageType.REGISTER_COMPONENT,
                     data=RegisterComponentData(
                         host=self.name, component=component.name
                     ),
                 )
             )
+        self.logger.info("Cant create component. {_msg}", extra={"_msg": message})
+        return False
 
     def register_component(self, message: Message[RegisterComponentData]) -> bool:
         try:
@@ -222,7 +224,7 @@ class Host(Process):
 
         self.logger.warning(
             (
-                "Message no sent. target not found."
+                "Message no sent. target not found. "
                 "{_msg}, {local_components}, {external_components}, {outputs}"
             ),
             extra={

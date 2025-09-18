@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from multiprocessing import cpu_count
 import time
 
+from lib.dto.message.data.register_component import RegisterComponentData
 from lib.dto.message.data.stop_process import StopProcessData
 from lib.dto.message.data.create_component import CreateComponentData
 from lib.dto.component.component_type import ComponentType
@@ -75,6 +76,18 @@ class Core(Host):
                 data=CreateComponentData(
                     type=ComponentType.CORE, config=self.core_component_config
                 ),
+            )
+        )
+
+    def register_component(self, message: Message[RegisterComponentData]) -> bool:
+        if not super().register_component(message=message):
+            return False
+
+        return self.send_message(
+            Message[RegisterComponentData](
+                target=CORE_COMPONENT_NAME,
+                type=MessageType.REGISTER_COMPONENT,
+                data=message.data,
             )
         )
 

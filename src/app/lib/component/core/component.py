@@ -1,5 +1,7 @@
 import logging
 
+from lib.log import log_fin
+from lib.dto.message.data.host_ready import HostReadyData
 from lib.constants import CORE_HOST_NAME
 from lib.dto.message.data.connect import ConnectData
 from lib.dto.message.data.create_component import CreateComponentData
@@ -9,6 +11,7 @@ from lib.dto.message import MessageType, Message
 from lib.component.base import BaseComponent
 from .connections_registry import ConnectionStatus, ConnectionsRegistry
 from .components_registry import ComponentsRegistry
+import random
 
 logger = logging.getLogger(__name__)
 
@@ -50,18 +53,19 @@ class CoreComponent(BaseComponent[CoreComponentConfig]):
         if message.type == MessageType.REGISTER_COMPONENT:
             return self.register_component(message=message)
 
-    def host_ready(self, message: Message) -> bool:
-        try:
-            self._hosts.append(message.data.host)
-            if len(self._hosts) == 2:
-                return self.create_components()
+    def host_ready(self, message: Message[HostReadyData]) -> bool:
+        self._hosts.append(message.data.host)
+        if len(self._hosts) < 3:
+            self.logger.info("hosts ready {hosts}")
             return True
-        except:
-            return False
+
+        self.logger.info("all hosts ready {hosts}")
+        return self.create_components()
 
     def create_components(self) -> bool:
-        for index, component_config in enumerate(self.config.components):
-            target = self._hosts[index % 2]
+        self.logger.info("Creating components...")
+        for component_config in self.config.components:
+            target = random.choice(self._hosts)
             sent = self.send_message(
                 Message[CreateComponentData](
                     target=target,
@@ -80,15 +84,6 @@ class CoreComponent(BaseComponent[CoreComponentConfig]):
             self.components_registry.register_component(
                 host=message.data.host, component=message.data.component
             )
-            sent = self.send_message(
-                Message[RegisterComponentData](
-                    target=CORE_HOST_NAME,
-                    type=MessageType.REGISTER_COMPONENT,
-                    data=message.data,
-                )
-            )
-            if not sent:
-                return False
             self.refresh_connections(
                 component=message.data.component, host=message.data.host
             )

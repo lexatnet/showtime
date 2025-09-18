@@ -78,6 +78,9 @@ class FolderSlidesSourceComponent(
         )
         return [Slide(path=path) for path in slides_files]
 
+    async def exit(self) -> bool:
+        pass
+
 
 __all__ = [
     "FolderSlidesSourceComponent",
