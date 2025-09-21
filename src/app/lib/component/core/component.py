@@ -1,8 +1,7 @@
 import logging
 
-from lib.log import log_fin
+from lib.dto.connection.protocol import ProtocolType
 from lib.dto.message.data.host_ready import HostReadyData
-from lib.constants import CORE_HOST_NAME
 from lib.dto.message.data.connect import ConnectData
 from lib.dto.message.data.create_component import CreateComponentData
 from lib.dto.message.data.register_component import RegisterComponentData
@@ -16,15 +15,6 @@ import random
 logger = logging.getLogger(__name__)
 
 
-class CoreComponentLoggerAdapter(logging.LoggerAdapter):
-    def process(self, msg, kwargs):
-        kwargs["extra"] = kwargs.get("extra", {})
-        kwargs["extra"].update(self.extra)
-        msg = f"({{component}}): {msg}"
-        msg = msg.format_map(kwargs["extra"])
-        return msg, kwargs
-
-
 class CoreComponent(BaseComponent[CoreComponentConfig]):
 
     def __init__(self, *, name=..., send_message=..., config=None):
@@ -32,10 +22,8 @@ class CoreComponent(BaseComponent[CoreComponentConfig]):
         self.connections_registry = ConnectionsRegistry(config=self.config.connections)
         self.components_registry = ComponentsRegistry()
         self._hosts: list[str] = []
-        self.logger = CoreComponentLoggerAdapter(
-            logger=logger,
-            extra={
-                "component": self.name,
+        self.logger.extra.update(
+            {
                 "hosts": self._hosts,
                 "components_registry": self.components_registry,
                 "connections_registry": self.connections_registry,
@@ -77,6 +65,7 @@ class CoreComponent(BaseComponent[CoreComponentConfig]):
             )
             if not sent:
                 return False
+        return True
 
     def register_component(self, message: Message[RegisterComponentData]) -> bool:
         try:
@@ -105,6 +94,7 @@ class CoreComponent(BaseComponent[CoreComponentConfig]):
             for connection in connections:
                 if connection.status != ConnectionStatus.IDLE:
                     continue
+
                 source_host = self.components_registry.get_component_host(
                     connection.source
                 )
@@ -114,8 +104,10 @@ class CoreComponent(BaseComponent[CoreComponentConfig]):
                 if source_host is None or target_host is None:
                     continue
 
+                messages: list[Message] = []
+
                 if source_host != target_host:
-                    sent = self.send_message(
+                    messages.append(
                         Message[RegisterComponentData](
                             target=source_host,
                             type=MessageType.REGISTER_COMPONENT,
@@ -124,10 +116,24 @@ class CoreComponent(BaseComponent[CoreComponentConfig]):
                             ),
                         )
                     )
-                    if not sent:
-                        return False
 
-                sent = self.send_message(
+                    if any(
+                        (
+                            protocol.type == ProtocolType.DUPLEX
+                            for protocol in connection.protocols
+                        )
+                    ):
+                        messages.append(
+                            Message[RegisterComponentData](
+                                target=target_host,
+                                type=MessageType.REGISTER_COMPONENT,
+                                data=RegisterComponentData(
+                                    host=source_host, component=connection.source
+                                ),
+                            )
+                        )
+
+                messages.append(
                     Message[ConnectData](
                         target=connection.source,
                         type=MessageType.CONNECT,
@@ -137,8 +143,13 @@ class CoreComponent(BaseComponent[CoreComponentConfig]):
                         ),
                     )
                 )
-                if not sent:
-                    return False
+
+                for message in messages:
+                    sent = self.send_message(message)
+                    if not sent:
+                        return False
+
+                connection.status = ConnectionStatus.ACTIVE
 
             return True
 

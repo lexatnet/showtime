@@ -1,7 +1,10 @@
+from dataclasses import field, dataclass
 import logging
-from typing import Iterator, NamedTuple, Self
+from typing import Iterator, Self
 from enum import StrEnum, auto
+from lib.frozen_fileds import FrozenFields
 from lib.dto.connection.config import ConnectionConfig
+from lib.dto.connection.protocol import Protocol
 
 logger = logging.getLogger(__name__)
 
@@ -11,11 +14,32 @@ class ConnectionStatus(StrEnum):
     ACTIVE = auto()
 
 
-class ConnectionRegistryRec(NamedTuple):
-    source: str
-    target: str
-    protocols: list[str]
+# import dataclasses
+
+# _original_create_fn = dataclasses._create_fn
+
+# def _new_create_fn(name, args, body, **kwargs):
+#     args_str = ', '.join(args)
+#     body_str = '\n'.join('  ' + l for l in body)
+#     print(f'def {name}({args_str}):\n{body_str}\n')
+#     return _original_create_fn(name, args, body, **kwargs)
+
+# dataclasses._create_fn = _new_create_fn
+
+
+@dataclass
+class ConnectionRegistryRec(FrozenFields):
+    source: str = field(init=True, metadata={"frozen": True})
+    target: str = field(init=True, metadata={"frozen": True})
+    protocols: list[Protocol] = field(init=True, metadata={"frozen": True})
     status: ConnectionStatus = ConnectionStatus.IDLE
+
+
+# import inspect
+
+# class_source_code = inspect.getsource(ConnectionRegistryRec)
+# print(class_source_code)
+# raise Exception("!!!!!!!!!!!!!!!!!")
 
 
 class Connections:
@@ -24,13 +48,9 @@ class Connections:
         self.connections_by_source: dict[str, list[ConnectionRegistryRec]] = {}
         self.connections_by_target: dict[str, list[ConnectionRegistryRec]] = {}
         self.connections_by_component: dict[str, list[ConnectionRegistryRec]] = {}
-        logger.info("self._connections = %s", self._connections)
-        logger.info("self.connections_by_source = %s", self.connections_by_source)
-        logger.info("self.connections_by_source = %s", self.connections_by_source)
         self.components = set()
         for connection in connections:
             self.components.update([connection.source, connection.target])
-            logger.info("connection = %s", connection)
             by_source = self.connections_by_source.get(connection.source, [])
             by_source.append(connection)
             self.connections_by_source[connection.source] = by_source
@@ -84,17 +104,19 @@ class ConnectionsRegistry:
     @property
     def connections(self):
         if self._connections is None:
-            connections = []
+            connections: list[ConnectionRegistryRec] = []
             for connection_config in self.config:
                 for source in connection_config.sources:
                     for target in connection_config.targets:
-                        connections.append(
-                            ConnectionRegistryRec(
-                                source=source,
-                                target=target,
-                                protocols=connection_config.protocols,
-                            )
+                        rec = ConnectionRegistryRec(
+                            source=source,
+                            target=target,
+                            protocols=connection_config.protocols,
                         )
+                        if rec in connections:
+                            logger.warning("Duplicate connection found %s", rec)
+                            continue
+                        connections.append(rec)
 
             self._connections = Connections(connections=connections)
         return self._connections

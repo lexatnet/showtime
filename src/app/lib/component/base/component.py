@@ -12,6 +12,16 @@ logger = logging.getLogger(__name__)
 T = TypeVar("T", bound=BaseComponentConfig)
 
 
+class BaseComponentLoggerAdapter(logging.LoggerAdapter):
+
+    def process(self, msg, kwargs):
+        kwargs["extra"] = kwargs.get("extra", {})
+        kwargs["extra"].update(self.extra)
+        msg = f"({{component}}): {msg}"
+        msg = msg.format_map(kwargs["extra"])
+        return msg, kwargs
+
+
 class BaseComponent(ABC, Generic[T]):
     def __init__(
         self, *, name: str = ..., send_message: SendSignature = ..., config: T = None
@@ -19,7 +29,12 @@ class BaseComponent(ABC, Generic[T]):
         self.name = name
         self.send_message = send_message
         self.config = config
-        logger.info("Component %s created", self.name)
+        self.logger = BaseComponentLoggerAdapter(
+            logger=logger,
+            extra={
+                "component": self.name,
+            },
+        )
 
     @abstractmethod
     async def process_message(self, message: Message) -> bool:

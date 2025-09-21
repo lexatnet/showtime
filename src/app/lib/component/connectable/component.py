@@ -6,7 +6,7 @@ from lib.dto.message.message import Message
 from lib.component.base import BaseComponent
 from lib.dto.message.message_type import MessageType
 from lib.dto.message.data.connect import ConnectData
-from lib.dto.connection.protocol import Protocol
+from lib.dto.connection.protocol import Protocol, ProtocolType
 from lib.channel.channel_type import ChannelType
 from lib.channel.channel import Channel
 
@@ -27,17 +27,17 @@ class ConnectableComponent[T: BaseComponentConfig](BaseComponent[T]):
         return self._channels
 
     async def process_message(self, message: Message) -> bool:
-        logger.info("component %s process_message = %s", self.name, message)
+        self.logger.info("process_message = %s", message)
         return await self.channels.dispatch(message=message)
 
     async def connect_component(self, message: Message[ConnectData]) -> bool:
-        logger.info("component %s connect_component = %s", self.name, message)
+        self.logger.info("connect_component = %s", message)
         try:
             self.channels.connect(
                 protocols=message.data.protocols, targets=message.data.targets
             )
         except ProtocolError as err:
-            logger.warning("Cant connect component due to %s , %s", err, message)
+            self.logger.warning("Cant connect component due to %s , %s", err, message)
             return False
 
         return True
@@ -49,6 +49,7 @@ class ConnectableComponent[T: BaseComponentConfig](BaseComponent[T]):
                 send_message=self.send_message,
                 type=ChannelType.INPUT,
                 protocol=Protocol.CONNECT,
+                logger=self.logger,
             )
             channel.subscribe(
                 message_type=MessageType.CONNECT, handler=self.connect_component

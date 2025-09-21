@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TypeVar
 
 from .message_type import MessageType
@@ -12,11 +12,18 @@ from .data import (
     RedirectData,
     PrintData,
     BeatData,
-    SlideSourceReadyData,
-    SlideSourceSlidesRequestData,
-    SlideSourceSlidesResponseData,
+    SlidesSourceReadyData,
+    SlidesSourceSlidesRequestData,
+    SlidesSourceSlidesResponseData,
     SlideData,
     SendRetryData,
+    BeatsStreamControlStatusUpdatedData,
+    BeatsStreamControlActionData,
+    BeatsStreamControlSetBpmData,
+    BeatsStreamControlBpmUpdatedData,
+    BeatsStreamControlGetStateData,
+    BeatsStreamControlStateData,
+    SlideStreamControlActionData,
     MessageData,
 )
 
@@ -31,10 +38,17 @@ MESSAGE_TYPE_TO_MESSAGE_DATA_MAP: dict[MessageType, MessageData] = {
     MessageType.REDIRECT: RedirectData,
     MessageType.PRINT: PrintData,
     MessageType.BEAT: BeatData,
-    MessageType.SLIDE_SOURCE_READY: SlideSourceReadyData,
-    MessageType.SLIDE_SOURCE_SLIDES_REQUEST: SlideSourceSlidesRequestData,
-    MessageType.SLIDE_SOURCE_SLIDES_RESPONSE: SlideSourceSlidesResponseData,
+    MessageType.SLIDES_SOURCE_READY: SlidesSourceReadyData,
+    MessageType.SLIDES_SOURCE_SLIDES_REQUEST: SlidesSourceSlidesRequestData,
+    MessageType.SLIDES_SOURCE_SLIDES_RESPONSE: SlidesSourceSlidesResponseData,
     MessageType.SLIDE: SlideData,
+    MessageType.BEATS_STREAM_GET_STATE: BeatsStreamControlGetStateData,
+    MessageType.BEATS_STREAM_STATE: BeatsStreamControlStateData,
+    MessageType.BEATS_STREAM_STATUS_UPDATED: BeatsStreamControlStatusUpdatedData,
+    MessageType.BEATS_STREAM_ACTION: BeatsStreamControlActionData,
+    MessageType.BEATS_STREAM_SET_BPM: BeatsStreamControlSetBpmData,
+    MessageType.BEATS_STREAM_BPM_UPDATED: BeatsStreamControlBpmUpdatedData,
+    MessageType.SLIDES_STREAM_ACTION: SlideStreamControlActionData,
 }
 
 T = TypeVar("T")

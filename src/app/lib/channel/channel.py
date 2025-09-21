@@ -11,8 +11,6 @@ from .channel_type import ChannelType
 
 MessageHandlerSignature = Callable[[Message], Awaitable[bool]]
 
-logger = logging.getLogger(__name__)
-
 
 class Channel:
     def __init__(
@@ -21,12 +19,14 @@ class Channel:
         send_message: SendSignature = ...,
         type: ChannelType = ...,
         protocol: Protocol = ...,
+        logger: logging.Logger = logging.getLogger(__name__),
     ):
         self._type = type
         self._protocol = protocol
         self._send_message = send_message
         self._subscriptions = None
         self.targets: list[str] = []
+        self.logger: logging.Logger = logger
 
     @property
     def type(self):
@@ -58,7 +58,7 @@ class Channel:
             for handler in self.subscriptions[message.type]:
                 processed = await handler(message)
                 if not processed:
-                    logger.warning("Message not processed. %s", message)
+                    self.logger.warning("Message not processed. %s", message)
                     break
 
         return processed

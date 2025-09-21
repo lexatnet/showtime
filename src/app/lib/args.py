@@ -80,6 +80,7 @@ parser.add_argument(
         f"R|(default value: {default_logging_level})\n"
         "logging level:\n"
         " error - logging errors only,\n"
+        " warning - logging errors and warnings only,\n"
         " info - logging general information\n"
         " debug - logging detailed information for debug application\n"
     ),

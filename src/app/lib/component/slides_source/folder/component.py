@@ -2,10 +2,10 @@ import logging
 from lib.channel.channels import Channels
 from lib.component.connectable.component import ConnectableComponent
 from lib.dto.message.data.connect import ConnectData
-from lib.dto.message.data.slide_source import (
-    SlideSourceReadyData,
-    SlideSourceSlidesRequestData,
-    SlideSourceSlidesResponseData,
+from lib.dto.message.data.slides_source import (
+    SlidesSourceReadyData,
+    SlidesSourceSlidesRequestData,
+    SlidesSourceSlidesResponseData,
 )
 from lib.dto.component.slides_source.folder.config import (
     FolderSlidesSourceComponentConfig,
@@ -34,18 +34,19 @@ class FolderSlidesSourceComponent(
 
     async def slides_source_connect(self, message: Message[ConnectData]) -> bool:
         if Protocol.SLIDES_SOURCE in message.data.protocols:
-            self.slides_source_channel.send(
-                type=MessageType.SLIDE_SOURCE_READY,
-                data=SlideSourceReadyData(source=self.name),
+            return self.slides_source_channel.send(
+                type=MessageType.SLIDES_SOURCE_READY,
+                data=SlidesSourceReadyData(source=self.name),
             )
+        return False
 
     async def slides_source_user_request(
-        self, message: Message[SlideSourceSlidesRequestData]
+        self, message: Message[SlidesSourceSlidesRequestData]
     ) -> bool:
-        message = Message[SlideSourceSlidesResponseData](
+        message = Message[SlidesSourceSlidesResponseData](
             target=message.data.target,
-            type=MessageType.SLIDE_SOURCE_SLIDES_RESPONSE,
-            data=SlideSourceSlidesResponseData(source=self.name, slides=self.load()),
+            type=MessageType.SLIDES_SOURCE_SLIDES_RESPONSE,
+            data=SlidesSourceSlidesResponseData(source=self.name, slides=self.load()),
         )
         return self.send_message(message)
 
@@ -56,12 +57,13 @@ class FolderSlidesSourceComponent(
                 send_message=self.send_message,
                 type=ChannelType.INPUT_OUTPUT,
                 protocol=Protocol.SLIDES_SOURCE,
+                logger=self.logger,
             )
             channel.subscribe(
                 message_type=MessageType.CONNECT, handler=self.slides_source_connect
             )
             channel.subscribe(
-                message_type=MessageType.SLIDE_SOURCE_SLIDES_REQUEST,
+                message_type=MessageType.SLIDES_SOURCE_SLIDES_REQUEST,
                 handler=self.slides_source_user_request,
             )
             self._slides_source_channel = channel

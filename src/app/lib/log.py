@@ -7,6 +7,7 @@ from functools import partial
 
 class LoggingLevel(StrEnum):
     ERROR = "error"
+    WARNING = "warning"
     INFO = "info"
     DEBUG = "debug"
 
@@ -15,6 +16,7 @@ class LoggingLevel(StrEnum):
             "error": logging.ERROR,
             "info": logging.INFO,
             "debug": logging.DEBUG,
+            "warning": logging.WARNING,
         }
         return mapping[self.value]
 

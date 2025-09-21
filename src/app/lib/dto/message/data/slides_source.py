@@ -4,23 +4,23 @@ from lib.dto.component.slides_source.slide import Slide
 
 
 @dataclass
-class SlideSourceReadyData:
+class SlidesSourceReadyData:
     source: str
 
 
 @dataclass
-class SlideSourceSlidesRequestData:
+class SlidesSourceSlidesRequestData:
     target: str
 
 
 @dataclass
-class SlideSourceSlidesResponseData:
+class SlidesSourceSlidesResponseData:
     source: str
     slides: list[Slide]
 
 
 __all__ = [
-    "SlideSourceReadyData",
-    "SlideSourceSlidesRequestData",
-    "SlideSourceSlidesResponseData",
+    "SlidesSourceReadyData",
+    "SlidesSourceSlidesRequestData",
+    "SlidesSourceSlidesResponseData",
 ]

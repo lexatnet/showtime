@@ -17,4 +17,4 @@ class BaseMonitorComponent[T: BaseMonitorComponentConfig](BaseComponent[T]):
         pass
 
     async def process_message(self, message: Message) -> bool:
-        logger.info("Component %s process message %s", self.name, message)
+        self.logger.info("Process message %s", self.name, message)

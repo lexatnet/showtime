@@ -6,11 +6,12 @@ from lib.dto.component.component_type import ComponentType
 from .base import BaseComponent, SendSignature
 from .core import CoreComponent
 from .beats_stream import TimelineBeatsStreamComponent
-from .stub import StubComponent
+
+# from .stub import StubComponent
 from .monitor import LoggerMonitorComponent
 from .slides_source import FolderSlidesSourceComponent
 from .slides_stream import RandomSlidesStreamComponent
-from .ui import UIComponent
+from .ui import MainUIComponent
 
 logger = logging.getLogger(__name__)
 
@@ -21,7 +22,7 @@ _map: dict[ComponentType, BaseComponent] = {
     ComponentType.SLIDES_SOURCE_FOLDER: FolderSlidesSourceComponent,
     ComponentType.SLIDES_STREAM_RANDOM: RandomSlidesStreamComponent,
     ComponentType.MONITOR_LOGGER: LoggerMonitorComponent,
-    ComponentType.UI_MAIN: UIComponent,
+    ComponentType.UI_MAIN: MainUIComponent,
 }
 
 

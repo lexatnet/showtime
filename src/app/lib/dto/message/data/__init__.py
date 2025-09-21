@@ -7,13 +7,25 @@ from .connect import ConnectData
 from .redirect import RedirectData
 from .print import PrintData
 from .beat import BeatData
-from .slide_source import (
-    SlideSourceReadyData,
-    SlideSourceSlidesRequestData,
-    SlideSourceSlidesResponseData,
+from .slides_source import (
+    SlidesSourceReadyData,
+    SlidesSourceSlidesRequestData,
+    SlidesSourceSlidesResponseData,
 )
 from .slide import SlideData
 from .send_retry import SendRetryData
+
+from .beats_stream_control import (
+    BeatsStreamControlStatusUpdatedData,
+    BeatsStreamControlActionData,
+    BeatsStreamControlSetBpmData,
+    BeatsStreamControlBpmUpdatedData,
+    BeatsStreamControlGetStateData,
+    BeatsStreamControlStateData,
+)
+from .slides_stream_control import (
+    SlideStreamControlActionData,
+)
 
 MessageData = (
     StopProcessData
@@ -24,11 +36,18 @@ MessageData = (
     | RedirectData
     | PrintData
     | BeatData
-    | SlideSourceReadyData
-    | SlideSourceSlidesRequestData
-    | SlideSourceSlidesResponseData
+    | SlidesSourceReadyData
+    | SlidesSourceSlidesRequestData
+    | SlidesSourceSlidesResponseData
     | SlideData
     | SendRetryData
+    | BeatsStreamControlStatusUpdatedData
+    | BeatsStreamControlActionData
+    | BeatsStreamControlSetBpmData
+    | BeatsStreamControlBpmUpdatedData
+    | BeatsStreamControlGetStateData
+    | BeatsStreamControlStateData
+    | SlideStreamControlActionData
 )
 
 __all__ = [
@@ -40,10 +59,17 @@ __all__ = [
     "RedirectData",
     "PrintData",
     "BeatData",
-    "SlideSourceReadyData",
-    "SlideSourceSlidesRequestData",
-    "SlideSourceSlidesResponseData",
+    "SlidesSourceReadyData",
+    "SlidesSourceSlidesRequestData",
+    "SlidesSourceSlidesResponseData",
     "SlideData",
     "SendRetryData",
     "MessageData",
+    "BeatsStreamControlStatusUpdatedData",
+    "BeatsStreamControlActionData",
+    "BeatsStreamControlSetBpmData",
+    "BeatsStreamControlBpmUpdatedData",
+    "BeatsStreamControlGetStateData",
+    "BeatsStreamControlStateData",
+    "SlideStreamControlActionData",
 ]

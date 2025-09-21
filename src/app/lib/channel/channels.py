@@ -35,7 +35,7 @@ class Channels:
                 channels.append(channel)
         return self._channels_by_protocol
 
-    def connect(self, protocols: list[Protocol], targets: list[str]) -> Channel:
+    def connect(self, protocols: list[Protocol], targets: list[str]):
         for protocol in protocols:
             channels = self.channels_by_protocol.get(protocol)
             if channels is None:

@@ -11,7 +11,18 @@ class MessageType(StrEnum):
     SEND_RETRY = auto()
     PRINT = auto()
     BEAT = auto()
-    SLIDE_SOURCE_READY = auto()
-    SLIDE_SOURCE_SLIDES_REQUEST = auto()
-    SLIDE_SOURCE_SLIDES_RESPONSE = auto()
+
+    SLIDES_SOURCE_READY = auto()
+    SLIDES_SOURCE_SLIDES_REQUEST = auto()
+    SLIDES_SOURCE_SLIDES_RESPONSE = auto()
+
     SLIDE = auto()
+
+    BEATS_STREAM_ACTION = auto()
+    BEATS_STREAM_STATUS_UPDATED = auto()
+    BEATS_STREAM_SET_BPM = auto()
+    BEATS_STREAM_BPM_UPDATED = auto()
+    BEATS_STREAM_GET_STATE = auto()
+    BEATS_STREAM_STATE = auto()
+
+    SLIDES_STREAM_ACTION = auto()
