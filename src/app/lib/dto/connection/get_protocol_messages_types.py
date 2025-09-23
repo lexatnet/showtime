@@ -22,6 +22,8 @@ def get_protocol_messages_types(protocol: Protocol) -> list[MessageType]:
         Protocol.SLIDES_STREAM_CONTROL: [
             MessageType.CONNECT,
             MessageType.SLIDES_STREAM_ACTION,
+            MessageType.SLIDES_STREAM_GET_STATE,
+            MessageType.SLIDES_STREAM_STATE,
         ],
     }
     return mapping[protocol]

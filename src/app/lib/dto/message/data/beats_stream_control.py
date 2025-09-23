@@ -31,9 +31,10 @@ class BeatsStreamControlBpmUpdatedData:
 
 @dataclass
 class BeatsStreamControlGetStateData:
-    pass
+    target: str
 
 
+@dataclass
 class BeatsStreamControlStateData:
     status: Status
     bpm: float

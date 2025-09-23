@@ -99,7 +99,7 @@ class TimelineBeatsStreamComponent(
         return self._status
 
     @status.setter
-    def value(self, status: Status):
+    def status(self, status: Status):
         self._status = status
         self.beats_stream_control_channel.send(
             type=MessageType.BEATS_STREAM_STATUS_UPDATED,
@@ -189,10 +189,12 @@ class TimelineBeatsStreamComponent(
     async def beats_stream_control_get_state(
         self, message: Message[BeatsStreamControlGetStateData]
     ) -> bool:
-        return self.beats_stream_control_channel.send(
+        message = Message[BeatsStreamControlStateData](
+            target=message.data.target,
             type=MessageType.BEATS_STREAM_STATE,
             data=BeatsStreamControlStateData(status=self.status, bpm=self.bpm.value),
         )
+        return self.send_message(message)
 
     def create_channels(self) -> Channels:
         return Channels(

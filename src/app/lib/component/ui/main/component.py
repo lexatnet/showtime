@@ -1,20 +1,26 @@
 import logging
 
-import sys
+# import sys
 
-import PySide6.QtAsyncio as QtAsyncio
+# import PySide6.QtAsyncio as QtAsyncio
 
-# pylint: disable-next=no-name-in-module
-from PySide6.QtWidgets import (
-    QApplication,
+# # pylint: disable-next=no-name-in-module
+# from PySide6.QtWidgets import (
+#     QApplication,
+# )
+
+
+from lib.dto.message.data.slides_stream_control import (
+    SlidesStreamControlStateData,
+    SlidesStreamControlGetStateData,
 )
-
-
+from lib.dto.component.beats_stream.timeline.status import Status as TimelineStatus
 from lib.dto.message.data.connect import ConnectData
 from lib.dto.message.data.beats_stream_control import (
     BeatsStreamControlBpmUpdatedData,
     BeatsStreamControlStatusUpdatedData,
     BeatsStreamControlGetStateData,
+    BeatsStreamControlStateData,
 )
 from lib.dto.message.message import Message
 from lib.dto.message.message_type import MessageType
@@ -27,6 +33,7 @@ from lib.dto.component.ui.main.config import MainUIComponentConfig
 from lib.component.ui.base.component import BaseUIComponent
 from lib.component.base.component import SendSignature
 from .main_window import MainWindow
+from .status import Status as MainUIStatus
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +65,8 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
             channels=[
                 self.connect_channel,
                 self.slides_stream_channel,
+                self.beats_stream_control_channel,
+                self.slides_stream_control_channel,
             ]
         )
 
@@ -89,11 +98,34 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
                 send_message=self.send_message,
                 logger=self.logger,
             )
-            # ch.subscribe(
-            #     message_type=MessageType., handler=self.slides_stream_slide
-            # )
+            ch.subscribe(
+                message_type=MessageType.CONNECT,
+                handler=self.slides_stream_control_connect,
+            )
+            ch.subscribe(
+                message_type=MessageType.SLIDES_STREAM_STATE,
+                handler=self.slides_stream_control_state,
+            )
             self._slides_stream_control_channel = ch
         return self._slides_stream_control_channel
+
+    async def slides_stream_control_connect(
+        self, message: Message[ConnectData]
+    ) -> bool:
+        self.logger.warning(
+            "slides_stream_control_connect {_msg}", extra={"_msg": message}
+        )
+        if Protocol.SLIDES_STREAM_CONTROL in message.data.protocols:
+            return self.slides_stream_control_channel.send(
+                type=MessageType.SLIDES_STREAM_GET_STATE,
+                data=SlidesStreamControlGetStateData(target=self.name),
+            )
+        return True
+
+    async def slides_stream_control_state(
+        self, message: Message[SlidesStreamControlStateData]
+    ) -> bool:
+        return True
 
     @property
     def beats_stream_control_channel(self):
@@ -127,23 +159,38 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
         if Protocol.BEATS_STREAM_CONTROL in message.data.protocols:
             return self.beats_stream_control_channel.send(
                 type=MessageType.BEATS_STREAM_GET_STATE,
-                data=BeatsStreamControlGetStateData(),
+                data=BeatsStreamControlGetStateData(target=self.name),
             )
-        return False
+        return True
 
-    async def beats_stream_control_state(self, message: Message[ConnectData]) -> bool:
-        if Protocol.BEATS_STREAM_CONTROL in message.data.protocols:
-            return self.beats_stream_control_channel.send(
-                type=MessageType.BEATS_STREAM_GET_STATE,
-                data=BeatsStreamControlGetStateData(),
-            )
-        return False
+    def timeline_status_to_main_ui_status(
+        self, status: TimelineStatus
+    ) -> MainUIStatus | None:
+        _map: dict[TimelineStatus:MainUIStatus] = {
+            TimelineStatus.PAUSED: MainUIStatus.PAUSED,
+            TimelineStatus.STARTED: MainUIStatus.IN_PROGRESS,
+        }
+        return _map.get(status)
+
+    async def beats_stream_control_state(
+        self, message: Message[BeatsStreamControlStateData]
+    ) -> bool:
+        status = self.timeline_status_to_main_ui_status(status=message.data.status)
+        processed = False
+        if status is not None:
+            self.ui_main_window.status = status
+            processed = True
+        return processed
 
     async def beats_stream_status_updated(
         self, message: Message[BeatsStreamControlStatusUpdatedData]
     ) -> bool:
-        self.ui_main_window.display_slide(message.data.slide.path)
-        return True
+        status = self.timeline_status_to_main_ui_status(status=message.data.status)
+        processed = False
+        if status is not None:
+            self.ui_main_window.status = status
+            processed = True
+        return processed
 
     async def beats_stream_bpm_updated(
         self, message: Message[BeatsStreamControlBpmUpdatedData]

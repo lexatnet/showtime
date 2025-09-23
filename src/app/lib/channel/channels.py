@@ -17,7 +17,7 @@ class ProtocolError(Exception):
 class Channels:
     def __init__(self, channels: list[Channel] = ...):
         self._channels = channels
-        self._channels_by_protocol = None
+        self._channels_by_protocol: dict[Protocol, list[Channel]] = None
 
     def __iter__(self):
         return iter(self._channels)
@@ -38,6 +38,11 @@ class Channels:
     def connect(self, protocols: list[Protocol], targets: list[str]):
         for protocol in protocols:
             channels = self.channels_by_protocol.get(protocol)
+            # logger.warning((
+            #     'connect '
+            #     'protocol %s,'
+            #     'targets %s,'
+            # ),protocol, targets)
             if channels is None:
                 raise ProtocolError("Undefined protocol usage")
             for channel in channels:
@@ -50,6 +55,9 @@ class Channels:
                 processed = await channel.dispatch(message=message)
                 if not processed:
                     break
+
+            # else:
+            #     logger.warning('no message type in channel subscriptions %s, %s',channel.subscriptions, message)
         return processed
 
     def __str__(self):

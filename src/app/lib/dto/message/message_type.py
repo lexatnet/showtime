@@ -26,3 +26,5 @@ class MessageType(StrEnum):
     BEATS_STREAM_STATE = auto()
 
     SLIDES_STREAM_ACTION = auto()
+    SLIDES_STREAM_GET_STATE = auto()
+    SLIDES_STREAM_STATE = auto()

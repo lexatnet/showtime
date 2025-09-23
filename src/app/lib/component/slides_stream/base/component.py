@@ -1,7 +1,7 @@
 from typing import TypeVar
 from lib.dto.message.data.slides_stream_control import (
-    SlideStreamControlAction,
-    SlideStreamControlActionData,
+    SlidesStreamControlAction,
+    SlidesStreamControlActionData,
 )
 from lib.dto.message.data.connect import ConnectData
 from lib.dto.message.data.slide import SlideData
@@ -149,15 +149,15 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](
     #     return False
 
     async def slides_source_control_action(
-        self, message: Message[SlideStreamControlActionData]
+        self, message: Message[SlidesStreamControlActionData]
     ) -> bool:
         processed = False
-        if message.data.action == SlideStreamControlAction.NEXT_SLIDE:
+        if message.data.action == SlidesStreamControlAction.NEXT_SLIDE:
             self._set_next_slide()
             processed = self.slides_stream_channel.send(
                 type=MessageType.SLIDE, data=SlideData(slide=self.current_slide)
             )
-        if message.data.action == SlideStreamControlAction.PREV_SLIDE:
+        if message.data.action == SlidesStreamControlAction.PREV_SLIDE:
             self._set_previous_slide()
             processed = self.slides_stream_channel.send(
                 type=MessageType.SLIDE, data=SlideData(slide=self.current_slide)

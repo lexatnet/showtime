@@ -23,7 +23,9 @@ from .data import (
     BeatsStreamControlBpmUpdatedData,
     BeatsStreamControlGetStateData,
     BeatsStreamControlStateData,
-    SlideStreamControlActionData,
+    SlidesStreamControlActionData,
+    SlidesStreamControlGetStateData,
+    SlidesStreamControlStateData,
     MessageData,
 )
 
@@ -48,7 +50,9 @@ MESSAGE_TYPE_TO_MESSAGE_DATA_MAP: dict[MessageType, MessageData] = {
     MessageType.BEATS_STREAM_ACTION: BeatsStreamControlActionData,
     MessageType.BEATS_STREAM_SET_BPM: BeatsStreamControlSetBpmData,
     MessageType.BEATS_STREAM_BPM_UPDATED: BeatsStreamControlBpmUpdatedData,
-    MessageType.SLIDES_STREAM_ACTION: SlideStreamControlActionData,
+    MessageType.SLIDES_STREAM_ACTION: SlidesStreamControlActionData,
+    MessageType.SLIDES_STREAM_GET_STATE: SlidesStreamControlGetStateData,
+    MessageType.SLIDES_STREAM_STATE: SlidesStreamControlStateData,
 }
 
 T = TypeVar("T")
@@ -65,7 +69,10 @@ class Message[T: MessageData]:
         message_data = MESSAGE_TYPE_TO_MESSAGE_DATA_MAP[self.type]
         if not isinstance(self.data, message_data):
             raise ValueError(
-                f"message of {self.type} should be instance of {message_data.__class__.__name__}"
+                (
+                    f"message of {self.type} should be instance of {message_data.__name__}"
+                    f" but {type(self.data).__name__} received"
+                )
             )
 
     def __str__(self):

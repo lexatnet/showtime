@@ -20,11 +20,12 @@ from lib.component.ui.base.main_window import MainWindow as BaseMainWindow
 from .overlay import Overlay
 from .display import Display
 from .grid import Grid
+from .status import Status
 
 
 class MainWindow(BaseMainWindow):
     signal_toggle_pause = Signal()
-    signal_update_slide_metadata = Signal(SlideMetadata)
+    # signal_update_slide_metadata = Signal(SlideMetadata)
     signal_display_next_slide = Signal()
     signal_display_previous_slide = Signal()
     signal_tap = Signal()
@@ -44,7 +45,7 @@ class MainWindow(BaseMainWindow):
         self._overlay_widget = None
         self._grid = None
         self.is_fullscreen = False
-        self._status = None
+        self._status = Status.IDLE
 
         self._listen_hotkeys = True
 
@@ -128,18 +129,18 @@ class MainWindow(BaseMainWindow):
                 slide_id=self.slides[self.current_slide_index]
             )
 
-            text, ok = QInputDialog.getText(
-                self,
-                "slide tags",
-                "tags:",
-                QLineEdit.Normal,
-                tags_to_text(slide_tags),
-            )
-            if ok:
-                slide_tags = text_to_tags(text)
-                self.metadata.set_slide_tags(
-                    slide_id=self.slides[self.current_slide_index], tags=slide_tags
-                )
+            # text, ok = QInputDialog.getText(
+            #     self,
+            #     "slide tags",
+            #     "tags:",
+            #     QLineEdit.Normal,
+            #     tags_to_text(slide_tags),
+            # )
+            # if ok:
+            #     slide_tags = text_to_tags(text)
+            #     self.metadata.set_slide_tags(
+            #         slide_id=self.slides[self.current_slide_index], tags=slide_tags
+            #     )
 
     # _________________________________________
 

@@ -38,7 +38,7 @@ class FolderSlidesSourceComponent(
                 type=MessageType.SLIDES_SOURCE_READY,
                 data=SlidesSourceReadyData(source=self.name),
             )
-        return False
+        return True
 
     async def slides_source_user_request(
         self, message: Message[SlidesSourceSlidesRequestData]

@@ -24,7 +24,9 @@ from .beats_stream_control import (
     BeatsStreamControlStateData,
 )
 from .slides_stream_control import (
-    SlideStreamControlActionData,
+    SlidesStreamControlActionData,
+    SlidesStreamControlGetStateData,
+    SlidesStreamControlStateData,
 )
 
 MessageData = (
@@ -47,7 +49,9 @@ MessageData = (
     | BeatsStreamControlBpmUpdatedData
     | BeatsStreamControlGetStateData
     | BeatsStreamControlStateData
-    | SlideStreamControlActionData
+    | SlidesStreamControlActionData
+    | SlidesStreamControlGetStateData
+    | SlidesStreamControlStateData
 )
 
 __all__ = [
@@ -71,5 +75,7 @@ __all__ = [
     "BeatsStreamControlBpmUpdatedData",
     "BeatsStreamControlGetStateData",
     "BeatsStreamControlStateData",
-    "SlideStreamControlActionData",
+    "SlidesStreamControlActionData",
+    "SlidesStreamControlGetStateData",
+    "SlidesStreamControlStateData",
 ]
