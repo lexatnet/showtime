@@ -1,16 +1,8 @@
-import logging
-
-from lib.component.monitor.base.component import BaseMonitorComponent
-from lib.dto.component.monitor.logger.config import LoggerMonitorComponentConfig
-from lib.dto.message.message import Message
-
-logger = logging.getLogger(__name__)
+from lib.component.monitor.base import BaseMonitorComponent
 
 
-class LoggerMonitorComponent(BaseMonitorComponent[LoggerMonitorComponentConfig]):
+class LoggerMonitorComponent(BaseMonitorComponent):
+    pass
 
-    async def exit(self) -> bool:
-        pass
 
-    async def process_message(self, message: Message) -> bool:
-        self.logger.info("process message %s", message)
+__all__ = ["LoggerMonitorComponent"]

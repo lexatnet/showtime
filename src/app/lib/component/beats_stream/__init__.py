@@ -1,5 +1,3 @@
 from .timeline import TimelineBeatsStreamComponent
 
-__all__ = [
-    "TimelineBeatsStreamComponent",
-]
+__all__ = ["TimelineBeatsStreamComponent"]

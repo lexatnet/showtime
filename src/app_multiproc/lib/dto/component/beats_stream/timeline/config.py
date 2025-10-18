@@ -1,0 +1,19 @@
+from dataclasses import dataclass
+
+from lib.dto.component.base import BaseComponentConfig
+
+PatternName = str
+
+
+@dataclass
+class PatternConfig:
+    name: PatternName
+    structure: list[int]
+
+
+@dataclass
+class TimelineBeatsStreamComponentConfig(BaseComponentConfig):
+    bpm: float
+    patterns: dict[PatternName, PatternConfig]
+    flow: list[PatternName]
+    hooks: dict

@@ -1,11 +1,9 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from fractions import Fraction
-from typing import Optional
-import uuid
-from lib.beat.beat import Beat
+from lib.dto.component.beats_stream.beat import Beat
 
-from lib.beat.pattern_accent import PatternAccent
-from lib.beat.pattern_part import PatternPart
+from lib.dto.component.beats_stream.pattern_accent import PatternAccent
+from lib.dto.component.beats_stream.pattern_part import PatternPart
 
 
 @dataclass

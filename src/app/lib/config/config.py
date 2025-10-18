@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from marshmallow import ValidationError
 
 from lib.args import ArgNamespace
+from lib.dto.connection.config import ConnectionConfig
 from .data import ConfigDataSchema
 
 logger = logging.getLogger(__name__)
@@ -16,7 +17,7 @@ class Config:
         self.merge_args(args)
 
     def merge_args(self, args: ArgNamespace):
-        pass
+        self._config_data.port = args.port
 
     def parse_config_data(self, path):
         schema = ConfigDataSchema()
@@ -28,6 +29,10 @@ class Config:
             raise error
 
     @property
+    def port(self) -> int:
+        return self._config_data.port
+
+    @property
     def tick_delta(self):
         return self._config_data.tick_delta
 
@@ -36,7 +41,7 @@ class Config:
         return self._config_data.components
 
     @property
-    def connections(self):
+    def connections(self) -> list[ConnectionConfig]:
         return self._config_data.connections
 
 

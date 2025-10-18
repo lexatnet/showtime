@@ -1,191 +1,104 @@
-from typing import TypeVar
-from lib.dto.message.data.slides_stream_control import (
-    SlidesStreamControlAction,
-    SlidesStreamControlActionData,
-)
-from lib.dto.message.data.connect import ConnectData
-from lib.dto.message.data.slide import SlideData
-from lib.channel.channels import Channels
-from lib.component.connectable.component import ConnectableComponent
-from lib.channel.channel import Channel
-from lib.channel.channel_type import ChannelType
-from lib.dto.component.slides_stream.base.config import (
-    BaseSlidesStreamComponentConfig,
-)
-from lib.dto.message.data.slides_source import (
-    SlidesSourceReadyData,
-    SlidesSourceSlidesRequestData,
-    SlidesSourceSlidesResponseData,
-)
-from lib.dto.message.data.beat import BeatData
-from lib.dto.message.message import Message
-from lib.dto.message.message_type import MessageType
+from abc import abstractmethod
+from lib.channel.slides_source import SlidesSourceChannel
+from lib.channel.beats_stream import BeatsStreamChannel
+from lib.component.base import BaseComponent
+from lib.channel.slides_stream import SlidesStreamChannel
+from lib.channel.slides_stream_control import SlidesStreamControlChannel
+from lib.dto.component.slides_stream.base.config import BaseSlidesStreamComponentConfig
+from lib.dto.component.beats_stream.beat import Beat
 from lib.dto.connection.protocol import Protocol
-from lib.dto.component.slides_source.slide import Slide
 
 
-# T = TypeVar("T",bound= BaseSlidesStreamComponentConfig)
+from typing import TypeVar
+
+T = TypeVar("T")
 
 
-class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](
-    ConnectableComponent[T]
-):
-    def __init__(self, *, name=..., send_message=..., config=None):
-        super().__init__(name=name, send_message=send_message, config=config)
-        self._slides_source_channel = None
-        self._slides_source_control_channel = None
+class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponent[T]):
+
+    def __init__(self, /, parent=..., *, config=...):
+        super().__init__(parent, config=config)
         self._beats_stream_channel = None
+        self._slides_source_channel = None
         self._slides_stream_channel = None
-        self._slides: list[Slide] = []
-        self._current_slide_index = 0
+        self._slides_stream_control_channel = None
 
-    def create_channels(self) -> Channels:
-        return Channels(
-            channels=[
-                self.connect_channel,
-                self.beats_stream_channel,
-                self.slides_source_channel,
-                self.slides_stream_channel,
-            ]
-        )
+    def connect_channel(self, role, channel):
+        if isinstance(channel, BeatsStreamChannel):
+            self.connect_beats_stream_channel(channel=channel)
+        if isinstance(channel, SlidesSourceChannel):
+            self.connect_slides_source_channel(channel=channel)
+        if isinstance(channel, SlidesStreamChannel):
+            self.connect_slides_stream_channel(channel=channel)
+        if isinstance(channel, SlidesStreamControlChannel):
+            self.connect_slides_stream_control_channel(channel=channel)
 
-    @property
-    def slides_stream_channel(self):
-        if self._slides_stream_channel is None:
-            ch = Channel(
-                protocol=Protocol.SLIDES_STREAM,
-                type=ChannelType.OUTPUT,
-                send_message=self.send_message,
-                logger=self.logger,
-            )
-            self._slides_stream_channel = ch
-        return self._slides_stream_channel
+    def connect_beats_stream_channel(self, channel: BeatsStreamChannel):
+        comp_ch = self.beats_stream_channel
+        comp_ch.signal_beat.connect(channel.signal_beat)
 
-    @property
-    def beats_stream_channel(self):
-        if self._beats_stream_channel is None:
-            ch = Channel(
-                protocol=Protocol.BEATS_STREAM,
-                type=ChannelType.INPUT,
-                send_message=self.send_message,
-                logger=self.logger,
-            )
-            ch.subscribe(message_type=MessageType.BEAT, handler=self.beats_stream_beat)
-            self._beats_stream_channel = ch
-        return self._beats_stream_channel
+    def connect_slides_source_channel(self, channel: SlidesSourceChannel):
+        comp_ch = self.slides_source_channel
+        comp_ch.signal_get_slides.connect(channel.signal_get_slides)
+        channel.signal_ready.connect(comp_ch.signal_ready)
+        channel.signal_slides.connect(comp_ch.signal_slides)
 
-    async def beats_stream_beat(self, message: Message[BeatData]) -> bool:
-        if len(self._slides) > 0:
-            self._set_next_slide()
-            self.slides_stream_channel.send(
-                type=MessageType.SLIDE, data=SlideData(slide=self.current_slide)
-            )
-        return True
+    def connect_slides_stream_channel(self, channel: SlidesStreamChannel):
+        comp_ch = self.slides_stream_channel
+        comp_ch.signal_slide.connect(channel.signal_slide)
+
+    def connect_slides_stream_control_channel(
+        self, channel: SlidesStreamControlChannel
+    ):
+        comp_ch = self.slides_stream_control_channel
+        comp_ch.signal_beat.connect(channel.signal_beat)
 
     @property
-    def slides_source_channel(self):
+    def slides_source_channel(self) -> SlidesSourceChannel:
         if self._slides_source_channel is None:
-            channel = Channel(
-                send_message=self.send_message,
-                type=ChannelType.INPUT_OUTPUT,
-                protocol=Protocol.SLIDES_SOURCE,
-                logger=self.logger,
-            )
-            channel.subscribe(
-                message_type=MessageType.SLIDES_SOURCE_READY,
-                handler=self.slides_source_ready,
-            )
-            channel.subscribe(
-                message_type=MessageType.SLIDES_SOURCE_SLIDES_RESPONSE,
-                handler=self.slides_source_response,
-            )
+            channel_name = f"{self.objectName}/{Protocol.SLIDES_SOURCE}"
+            channel = SlidesSourceChannel(parent=self, objectName=channel_name)
+            channel.signal_ready.connect(self.on_signal_slides_source_ready)
+            channel.signal_slides.connect(self.on_signal_slides_source_slides)
             self._slides_source_channel = channel
         return self._slides_source_channel
 
-    async def slides_source_ready(
-        self, message: Message[SlidesSourceReadyData]
-    ) -> bool:
-        message = Message[SlidesSourceSlidesRequestData](
-            target=message.data.source,
-            type=MessageType.SLIDES_SOURCE_SLIDES_REQUEST,
-            data=SlidesSourceSlidesRequestData(target=self.name),
-        )
-        return self.send_message(message)
-
-    async def slides_source_response(
-        self, message: Message[SlidesSourceSlidesResponseData]
-    ) -> bool:
-        self._slides = message.data.slides
-        return True
+    @property
+    def beats_stream_channel(self) -> BeatsStreamChannel:
+        if self._beats_stream_channel is None:
+            channel_name = f"{self.objectName}/{Protocol.BEATS_STREAM}"
+            channel = BeatsStreamChannel(parent=self, objectName=channel_name)
+            channel.signal_beat.connect(self.on_signal_beats_stream_beat)
+            self._beats_stream_channel = channel
+        return self._beats_stream_channel
 
     @property
-    def slides_source_control_channel(self):
-        if self._slides_source_control_channel is None:
-            channel = Channel(
-                send_message=self.send_message,
-                type=ChannelType.INPUT_OUTPUT,
-                protocol=Protocol.SLIDES_STREAM_CONTROL,
-                logger=self.logger,
-            )
-            # channel.subscribe(
-            #     message_type=MessageType.CONNECT,
-            #     handler=self.slides_source_control_connect,
-            # )
-            channel.subscribe(
-                message_type=MessageType.SLIDES_STREAM_ACTION,
-                handler=self.slides_source_control_action,
-            )
-            self._slides_source_control_channel = channel
-        return self._slides_source_control_channel
-
-    # async def slides_source_control_connect(
-    #     self, message: Message[ConnectData]
-    # ) -> bool:
-    #     if Protocol.SLIDES_STREAM_CONTROL in message.data.protocols:
-    #         return self.slides_source_control_channel.send(
-    #             type=MessageType.BEATS_STREAM_STATUS_UPDATED,
-    #             data=BeatsStreamControlStatusUpdatedData(status=self.status),
-    #         )
-    #     return False
-
-    async def slides_source_control_action(
-        self, message: Message[SlidesStreamControlActionData]
-    ) -> bool:
-        processed = False
-        if message.data.action == SlidesStreamControlAction.NEXT_SLIDE:
-            self._set_next_slide()
-            processed = self.slides_stream_channel.send(
-                type=MessageType.SLIDE, data=SlideData(slide=self.current_slide)
-            )
-        if message.data.action == SlidesStreamControlAction.PREV_SLIDE:
-            self._set_previous_slide()
-            processed = self.slides_stream_channel.send(
-                type=MessageType.SLIDE, data=SlideData(slide=self.current_slide)
-            )
-        return processed
+    def slides_stream_channel(self) -> SlidesStreamChannel:
+        if self._slides_stream_channel is None:
+            channel_name = f"{self.objectName}/{Protocol.SLIDES_STREAM}"
+            channel = SlidesStreamChannel(parent=self, objectName=channel_name)
+            self._slides_stream_channel = channel
+        return self._slides_stream_channel
 
     @property
-    def current_slide(self):
-        return self._slides[self._current_slide_index]
+    def slides_stream_control_channel(self) -> SlidesStreamControlChannel:
+        if self._slides_stream_control_channel is None:
+            channel_name = f"{self.objectName}/{Protocol.SLIDES_STREAM_CONTROL}"
+            channel = SlidesStreamControlChannel(parent=self, objectName=channel_name)
+            self._slides_stream_control_channel = channel
+        return self._slides_stream_control_channel
 
-    @property
-    def next_slide_index(self):
-        return (self._current_slide_index + 1) % len(self._slides)
+    @abstractmethod
+    def on_signal_beats_stream_beat(self, beat: Beat):
+        pass
 
-    @property
-    def previous_slide_index(self):
-        return (len(self._slides) + self._current_slide_index - 1) % len(self._slides)
+    @abstractmethod
+    def on_signal_slides_source_ready(self):
+        pass
 
-    def _set_next_slide(self):
-        self._current_slide_index = self.next_slide_index
-
-    def _set_previous_slide(self):
-        self._current_slide_index = self.previous_slide_index
-
-    async def exit(self) -> bool:
+    @abstractmethod
+    def on_signal_slides_source_slides(self):
         pass
 
 
-__all__ = [
-    "BaseSlidesStreamComponent",
-]
+__all__ = ["BaseSlidesStreamComponent"]

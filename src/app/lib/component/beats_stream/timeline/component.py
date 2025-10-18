@@ -1,38 +1,23 @@
-import logging
 import uuid
-
-from lib.channel.channels import Channels
-from lib.component.connectable.component import ConnectableComponent
-
-from lib.dto.message.message import Message
-from lib.dto.message.data.beat import BeatData
-from lib.dto.message.data.connect import ConnectData
-from lib.dto.message.data.beats_stream_control import (
-    BeatsStreamControlActionData,
-    BeatsStreamControlSetBpmData,
+from lib.channel.beats_stream_control import (
     BeatsStreamControlAction,
-    BeatsStreamControlStatusUpdatedData,
-    BeatsStreamControlBpmUpdatedData,
-    BeatsStreamControlGetStateData,
+    BeatsStreamControlActionData,
     BeatsStreamControlStateData,
 )
-from lib.channel.channel import Channel
-from lib.channel.channel_type import ChannelType
-from lib.dto.connection.protocol import Protocol
+from lib.time_interval import TimeInterval
+from lib.component.beats_stream.base import BaseBeatsStreamComponent
+from lib.dto.component.beats_stream.timeline.status import Status
+
+# pylint: disable-next=no-name-in-module
+from PySide6.QtCore import QTimer
 from lib.dto.component.beats_stream.timeline.config import (
     PatternConfig,
     TimelineBeatsStreamComponentConfig,
 )
-from lib.dto.message.message_type import MessageType
 
-from lib.time_interval import TimeInterval
 from .pattern import Pattern
 from .timeline import Timeline
 from .beats_per_minute import BeatsPerMinute
-from .interval_timer import IntervalTimer
-from lib.dto.component.beats_stream.timeline.status import Status
-
-logger = logging.getLogger(__name__)
 
 TICKS_IN_BEAT = 10
 
@@ -49,18 +34,13 @@ def create_pattern(name: str, pattern_config: PatternConfig):
 
 
 class TimelineBeatsStreamComponent(
-    ConnectableComponent[TimelineBeatsStreamComponentConfig]
+    BaseBeatsStreamComponent[TimelineBeatsStreamComponentConfig]
 ):
-
-    def __init__(self, *, name=..., send_message=..., config=None):
-        super().__init__(name=name, send_message=send_message, config=config)
+    def __init__(self, /, parent=..., *, config=...):
+        super().__init__(parent, config=config)
         self._timer = None
-        self._beats_stream_channel = None
-        self._beats_stream_control_channel = None
         self._bpm = None
         self._timeline = None
-        self._channels = None
-        self._main = None
         self._status = Status.PAUSED
 
     @property
@@ -70,9 +50,9 @@ class TimelineBeatsStreamComponent(
     @property
     def timer(self):
         if self._timer is None:
-            self._timer = IntervalTimer(
-                interval=self.timer_interval.seconds, function=self.tick
-            )
+            timer = QTimer()
+            timer.connect(self.tick)
+            self._timer = timer
         return self._timer
 
     def tick(self):
@@ -80,13 +60,11 @@ class TimelineBeatsStreamComponent(
         beat = self.timeline.tick()
         if beat:
             self.logger.debug("beat")
-            self.beats_stream_channel.send(
-                type=MessageType.BEAT, data=BeatData(beat=beat)
-            )
+            self.beats_stream_channel.signal_beat.emit(beat)
 
     def start(self):
         self.logger.info("start")
-        self.timer.start()
+        self.timer.start(self.timer_interval.milliseconds)
         self.status = Status.STARTED
 
     def stop(self):
@@ -101,10 +79,7 @@ class TimelineBeatsStreamComponent(
     @status.setter
     def status(self, status: Status):
         self._status = status
-        self.beats_stream_control_channel.send(
-            type=MessageType.BEATS_STREAM_STATUS_UPDATED,
-            data=BeatsStreamControlStatusUpdatedData(status=status),
-        )
+        self.beats_stream_control_channel.signal_status_updated(status)
 
     @property
     def timeline(self):
@@ -129,87 +104,23 @@ class TimelineBeatsStreamComponent(
 
     def set_bpm(self, bpm: float):
         self.bpm.value = bpm
-        return self.beats_stream_control_channel.send(
-            type=MessageType.BEATS_STREAM_BPM_UPDATED,
-            data=BeatsStreamControlBpmUpdatedData(bpm=bpm),
-        )
+        return self.beats_stream_control_channel.signal_bpm_updated.emit(bpm)
 
-    @property
-    def beats_stream_channel(self):
-        if self._beats_stream_channel is None:
-            self._beats_stream_channel = Channel(
-                protocol=Protocol.BEATS_STREAM,
-                type=ChannelType.OUTPUT,
-                send_message=self.send_message,
-                logger=self.logger,
-            )
-        return self._beats_stream_channel
-
-    @property
-    def beats_stream_control_channel(self):
-        if self._beats_stream_control_channel is None:
-            ch = Channel(
-                protocol=Protocol.BEATS_STREAM_CONTROL,
-                type=ChannelType.INPUT_OUTPUT,
-                send_message=self.send_message,
-                logger=self.logger,
-            )
-            ch.subscribe(
-                message_type=MessageType.BEATS_STREAM_GET_STATE,
-                handler=self.beats_stream_control_get_state,
-            )
-            ch.subscribe(
-                message_type=MessageType.BEATS_STREAM_ACTION,
-                handler=self.beats_stream_control_action,
-            )
-            ch.subscribe(
-                message_type=MessageType.BEATS_STREAM_SET_BPM,
-                handler=self.beats_stream_control_set_bpm,
-            )
-            self._beats_stream_control_channel = ch
-        return self._beats_stream_control_channel
-
-    async def beats_stream_control_action(
-        self, message: Message[BeatsStreamControlActionData]
-    ) -> bool:
-        processed = False
-        if message.data.action == BeatsStreamControlAction.START:
+    def on_signal_beats_stream_control_action(
+        self, action: BeatsStreamControlActionData
+    ):
+        if action.action == BeatsStreamControlAction.START:
             self.start()
-            processed = True
-        elif message.data.action == BeatsStreamControlAction.STOP:
+        elif action.action == BeatsStreamControlAction.STOP:
             self.stop()
-            processed = True
-        return processed
 
-    async def beats_stream_control_set_bpm(
-        self, message: Message[BeatsStreamControlSetBpmData]
-    ) -> bool:
-        return self.set_bpm(bpm=message.data.bpm)
+    def on_signal_beats_stream_control_set_bpm(self, bpm):
+        return self.set_bpm(bpm=bpm)
 
-    async def beats_stream_control_get_state(
-        self, message: Message[BeatsStreamControlGetStateData]
-    ) -> bool:
-        message = Message[BeatsStreamControlStateData](
-            target=message.data.target,
-            type=MessageType.BEATS_STREAM_STATE,
-            data=BeatsStreamControlStateData(status=self.status, bpm=self.bpm.value),
-        )
-        return self.send_message(message)
-
-    def create_channels(self) -> Channels:
-        return Channels(
-            channels=[
-                self.connect_channel,
-                self.beats_stream_channel,
-                self.beats_stream_control_channel,
-            ]
+    def on_signal_beats_stream_control_get_state(self):
+        return self.beats_stream_control_channel.emit(
+            BeatsStreamControlStateData(status=self.status, bpm=self.bpm.value)
         )
 
-    async def exit(self) -> bool:
-        self.logger.info("exit.")
-        self.stop()
 
-
-__all__ = [
-    "TimelineBeatsStreamComponent",
-]
+__all__ = ["TimelineBeatsStreamComponent"]

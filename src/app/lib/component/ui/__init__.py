@@ -1,2 +1,3 @@
-from .base.component import BaseUIComponent
-from .main.component import MainUIComponent
+from .main import MainUIComponent
+
+__all__ = ["MainUIComponent"]

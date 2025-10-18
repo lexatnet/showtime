@@ -1,4 +1,3 @@
-from .component import BaseComponent, SendSignature
+from .component import BaseComponent
 
-
-__all__ = ["BaseComponent", "SendSignature"]
+__all__ = ["BaseComponent"]

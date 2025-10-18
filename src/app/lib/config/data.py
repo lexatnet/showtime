@@ -13,6 +13,7 @@ class ConfigData:
     tick_delta: float
     components: list[ComponentConfigSchema]
     connections: list[ConnectionConfigSchema]
+    port: int | None = None
 
 
 class ConfigDataSchema(Schema):

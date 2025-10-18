@@ -1,5 +1,3 @@
 from .component import FolderSlidesSourceComponent
 
-__all__ = [
-    "FolderSlidesSourceComponent",
-]
+__all = ["FolderSlidesSourceComponent"]

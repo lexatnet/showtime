@@ -33,6 +33,8 @@ class MainWindow(BaseMainWindow):
 
     def __init__(
         self,
+        display_next_slide,
+        display_prev_slide,
         app: QApplication = ...,
         send_message: SendSignature = ...,
         logger: Logger = getLogger(__name__),
@@ -48,6 +50,9 @@ class MainWindow(BaseMainWindow):
         self._status = Status.IDLE
 
         self._listen_hotkeys = True
+
+        self.signal_display_next_slide.connect(display_next_slide)
+        self.signal_display_previous_slide.connect(display_prev_slide)
 
         self.initUI()
 
@@ -120,6 +125,7 @@ class MainWindow(BaseMainWindow):
         return super().keyPressEvent(event)
 
     def tag_slide(self):
+        self.logger.warning("TTTTTTTTTTT")
         if self.metadata is None:
             self.logger.info("tagging not available without metadata option")
             return

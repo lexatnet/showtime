@@ -1,15 +1,21 @@
+from abc import ABC, abstractmethod, ABCMeta
 import logging
-from typing import Callable, Generic, TypeVar
-from abc import ABC, abstractmethod
+
+# pylint: disable-next=no-name-in-module
+from PySide6.QtCore import QObject
+
+from lib.channel.connection_role import ConnectionRole
+from typing import Generic, TypeVar
 from lib.dto.component.base import BaseComponentConfig
-
-from lib.dto.message import Message
-
-SendSignature = Callable[[Message], bool]
 
 logger = logging.getLogger(__name__)
 
 T = TypeVar("T", bound=BaseComponentConfig)
+
+QObjectMeta = type(QObject)
+
+
+class _ABCQObjectMeta(QObjectMeta, ABCMeta): ...
 
 
 class BaseComponentLoggerAdapter(logging.LoggerAdapter):
@@ -22,13 +28,11 @@ class BaseComponentLoggerAdapter(logging.LoggerAdapter):
         return msg, kwargs
 
 
-class BaseComponent(ABC, Generic[T]):
-    def __init__(
-        self, *, name: str = ..., send_message: SendSignature = ..., config: T = None
-    ):
-        self.name = name
-        self.send_message = send_message
+class BaseComponent(QObject, ABC, Generic[T], metaclass=_ABCQObjectMeta):
+    def __init__(self, /, parent=..., *, config: T = ...):
+        super().__init__(parent, objectName=config.name)
         self.config = config
+        self.name = config.name
         self.logger = BaseComponentLoggerAdapter(
             logger=logger,
             extra={
@@ -37,15 +41,8 @@ class BaseComponent(ABC, Generic[T]):
         )
 
     @abstractmethod
-    async def process_message(self, message: Message) -> bool:
+    def connect_channel(self, role: ConnectionRole, channel):
         pass
 
-    @abstractmethod
-    async def exit(self) -> bool:
-        pass
 
-    def __str__(self):
-        return f"Component(name={self.name})"
-
-    def __repr__(self):
-        return str(self)
+__all__ = ["BaseComponent"]

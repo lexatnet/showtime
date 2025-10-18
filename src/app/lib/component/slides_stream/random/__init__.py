@@ -1,5 +1,3 @@
 from .component import RandomSlidesStreamComponent
 
-__all__ = [
-    "RandomSlidesStreamComponent",
-]
+__all__ = ["RandomSlidesStreamComponent"]

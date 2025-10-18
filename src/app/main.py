@@ -1,10 +1,56 @@
+import sys
 import logging
 from wakepy import keep
 from lib.save_pid import save_pid
 from lib.args import ArgNamespace, parse_args
 from lib.config.config import Config
 from lib.log import setup_logger
-from lib.host.core import Core
+from lib.host import Host
+
+
+# pylint: disable-next=no-name-in-module
+from PySide6.QtWidgets import QApplication
+
+# pylint: disable-next=no-name-in-module
+from PySide6.QtCore import QCoreApplication
+
+import signal
+
+# class MainWindow(QMainWindow):
+
+#     def __init__(self):
+#         super().__init__()
+
+#         widget = QWidget()
+#         self.setCentralWidget(widget)
+
+#         layout = QVBoxLayout(widget)
+
+#         self.text = QLabel("The answer is 42.")
+#         layout.addWidget(self.text, alignment=Qt.AlignmentFlag.AlignCenter)
+
+#         async_trigger = QPushButton(text="What is the question?")
+#         async_trigger.clicked.connect(lambda: asyncio.ensure_future(self.set_text()))
+#         layout.addWidget(async_trigger, alignment=Qt.AlignmentFlag.AlignCenter)
+
+#     async def set_text(self):
+#         await asyncio.sleep(1)
+#         self.text.setText("What do you get if you multiply six by nine?")
+
+
+def create_app(gui: bool = True):
+    if gui:
+        # return QApplication(sys.argv)
+        return QApplication()
+    return QCoreApplication()
+
+
+def get_sigint_handler(app: QCoreApplication, logger):
+    def sigint_handler(signum, frame):
+        logger.info("SIGINT received. Shutting down application.")
+        app.quit()  # Gracefully quit the Qt application
+
+    return sigint_handler
 
 
 def main(args: ArgNamespace):
@@ -12,8 +58,13 @@ def main(args: ArgNamespace):
     save_pid()
     logger = logging.getLogger(__name__)
     config = Config(args)
-    core = Core(config=config)
-    core.run()
+
+    app = create_app(args.gui)
+    # Register the SIGINT handler
+    signal.signal(signal.SIGINT, get_sigint_handler(app=app, logger=logger))
+    host = Host(config=config)
+    host.run()
+    sys.exit(app.exec())
 
 
 if __name__ == "__main__":
