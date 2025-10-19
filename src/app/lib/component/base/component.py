@@ -1,21 +1,16 @@
-from abc import ABC, abstractmethod, ABCMeta
+from abc import ABC
 import logging
+from typing import Generic, TypeVar
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import QObject
 
-from lib.channel.connection_role import ConnectionRole
-from typing import Generic, TypeVar
+from lib.channel.connectable import Connectable, ConnectableQObjectMeta
 from lib.dto.component.base import BaseComponentConfig
 
 logger = logging.getLogger(__name__)
 
 T = TypeVar("T", bound=BaseComponentConfig)
-
-QObjectMeta = type(QObject)
-
-
-class _ABCQObjectMeta(QObjectMeta, ABCMeta): ...
 
 
 class BaseComponentLoggerAdapter(logging.LoggerAdapter):
@@ -28,7 +23,9 @@ class BaseComponentLoggerAdapter(logging.LoggerAdapter):
         return msg, kwargs
 
 
-class BaseComponent(QObject, ABC, Generic[T], metaclass=_ABCQObjectMeta):
+class BaseComponent(
+    QObject, Connectable, ABC, Generic[T], metaclass=ConnectableQObjectMeta
+):
     def __init__(self, /, parent=..., *, config: T = ...):
         super().__init__(parent, objectName=config.name)
         self.config = config
@@ -39,10 +36,6 @@ class BaseComponent(QObject, ABC, Generic[T], metaclass=_ABCQObjectMeta):
                 "component": self.name,
             },
         )
-
-    @abstractmethod
-    def connect_channel(self, role: ConnectionRole, channel):
-        pass
 
 
 __all__ = ["BaseComponent"]

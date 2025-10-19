@@ -1,9 +1,11 @@
 from typing import TypeVar
 from abc import abstractmethod
+from lib.channel.base import ExceptionConnectSourceAsTarget
 from lib.dto.component.slides_source.base.config import BaseSlidesSourceComponentConfig
 from lib.component.base import BaseComponent
 from lib.channel.slides_source import SlidesSourceChannel
 from lib.dto.connection.protocol import Protocol
+from lib.channel.connection_role import ConnectionRole
 
 
 T = TypeVar("T")
@@ -15,15 +17,17 @@ class BaseSlidesSourceComponent[T: BaseSlidesSourceComponentConfig](BaseComponen
         super().__init__(parent, config=config)
         self._slides_source_channel = None
 
-    def connect_channel(self, role, channel):
+    def connect_channel(self, role: ConnectionRole, channel):
         if isinstance(channel, SlidesSourceChannel):
-            self.connect_slides_source_channel(channel=channel)
+            self.connect_slides_source_channel(role=role, channel=channel)
 
-    def connect_slides_source_channel(self, channel: SlidesSourceChannel):
-        comp_ch = self.slides_source_channel
-        comp_ch.signal_slides.connect(channel.signal_slides)
-        comp_ch.signal_ready.connect(channel.signal_ready)
-        channel.signal_get_slides.connect(comp_ch.signal_get_slides)
+    def connect_slides_source_channel(
+        self, role: ConnectionRole, channel: SlidesSourceChannel
+    ):
+        if role == ConnectionRole.SOURCE:
+            channel.connect_source_channel(self.slides_source_channel)
+            return
+        raise ExceptionConnectSourceAsTarget(channel=channel)
 
     @property
     def slides_source_channel(self) -> SlidesSourceChannel:
@@ -36,7 +40,7 @@ class BaseSlidesSourceComponent[T: BaseSlidesSourceComponentConfig](BaseComponen
 
     @abstractmethod
     def on_signal_slides_source_get_slides(self):
-        pass
+        raise NotImplementedError("Subclasses must implement this method")
 
 
 __all__ = ["BaseSlidesSourceComponent"]

@@ -1,7 +1,13 @@
 from lib.component.base import BaseComponent
+from lib.dto.component.ui.base.config import BaseUIComponentConfig
 
 
-class BaseUIComponent(BaseComponent):
+from typing import TypeVar
+
+T = TypeVar("T")
+
+
+class BaseUIComponent[T: BaseUIComponentConfig](BaseComponent[T]):
     pass
 
 

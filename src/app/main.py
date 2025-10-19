@@ -62,7 +62,7 @@ def main(args: ArgNamespace):
     app = create_app(args.gui)
     # Register the SIGINT handler
     signal.signal(signal.SIGINT, get_sigint_handler(app=app, logger=logger))
-    host = Host(config=config)
+    host = Host(config=config, app=app)
     host.run()
     sys.exit(app.exec())
 

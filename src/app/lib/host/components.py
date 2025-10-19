@@ -1,5 +1,6 @@
 import logging
-from typing import Any
+from typing import Any, Iterator
+from lib.component.base.component import BaseComponent
 from lib.dto.component.component_type import ComponentType
 from lib.dto.component import ComponentConfig
 
@@ -34,6 +35,9 @@ class Components:
         component = klass(parent=self.host, config=config)
         logger.info("component %s created.", config.name)
         return component
+
+    def __iter__(self) -> Iterator[BaseComponent]:
+        return iter(self._components.values())
 
     def get_by_name(self, name: str):
         return self._components[name]

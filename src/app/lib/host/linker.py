@@ -2,8 +2,12 @@ from dataclasses import dataclass
 from enum import StrEnum, auto
 import logging
 
+# pylint: disable-next=no-name-in-module
+from PySide6.QtCore import QObject
+
 from lib.dto.connection.config import ConnectionConfig
 from lib.dto.connection.protocol import Protocol
+from lib.channel.host import HostChannel
 from lib.channel.beats_stream import BeatsStreamChannel
 from lib.channel.beats_stream_control import BeatsStreamControlChannel
 from lib.channel.slides_source import SlidesSourceChannel
@@ -22,12 +26,13 @@ class LinkStatus(StrEnum):
 @dataclass
 class Link:
     protocol: Protocol
-    source: str
-    target: str
+    source: QObject
+    target: QObject
     status: LinkStatus
 
 
 protocol_to_channels_map = {
+    Protocol.HOST: HostChannel,
     Protocol.BEATS_STREAM: BeatsStreamChannel,
     Protocol.BEATS_STREAM_CONTROL: BeatsStreamControlChannel,
     Protocol.SLIDES_SOURCE: SlidesSourceChannel,
@@ -46,23 +51,36 @@ class Linker:
         self.host = host
         self._compotents = components
         self._links: list[Link] = []
+        for component in components:
+            self._links.append(
+                Link(
+                    protocol=Protocol.HOST,
+                    source=host,
+                    target=component,
+                    status=LinkStatus.IDLE,
+                )
+            )
+
         for connection in connections:
             for protocol in connection.protocols:
                 for source in connection.sources:
+                    source_obj = self._compotents.get_by_name(source)
                     for target in connection.targets:
+                        target_obj = self._compotents.get_by_name(target)
                         self._links.append(
                             Link(
                                 protocol=protocol,
-                                source=source,
-                                target=target,
+                                source=source_obj,
+                                target=target_obj,
                                 status=LinkStatus.IDLE,
                             )
                         )
 
     def connect(self, link: Link):
-        logger.info("connect %s to %s", link.source, link.target)
-        source = self._compotents.get_by_name(link.source)
-        target = self._compotents.get_by_name(link.target)
+        source = link.source
+        target = link.target
+        logger.info("connect %s to %s", source.name, target.name)
+
         channel_name = (
             f"{self.host.objectName}/{link.protocol}/{source.name}-{target.name}"
         )

@@ -1,4 +1,8 @@
 from abc import abstractmethod
+from lib.channel.base import (
+    ExceptionConnectSourceAsTarget,
+    ExceptionConnectTargetAsSource,
+)
 from lib.dto.component.beats_stream.timeline.config import (
     TimelineBeatsStreamComponentConfig,
 )
@@ -9,6 +13,7 @@ from lib.channel.beats_stream_control import (
     BeatsStreamControlChannel,
 )
 from lib.dto.connection.protocol import Protocol
+from lib.channel.connection_role import ConnectionRole
 
 from typing import TypeVar
 
@@ -21,25 +26,27 @@ class BaseBeatsStreamComponent[T: TimelineBeatsStreamComponentConfig](BaseCompon
         self._beats_stream_channel = None
         self._beats_stream_control_channel = None
 
-    def connect_channel(self, role, channel):
+    def connect_channel(self, role: ConnectionRole, channel):
         if isinstance(channel, BeatsStreamChannel):
-            self.connect_beats_stream_channel(channel=channel)
+            self.connect_beats_stream_channel(channel=channel, role=role)
         elif isinstance(channel, BeatsStreamControlChannel):
-            self.connect_beats_stream_control_channel(channel=channel)
+            self.connect_beats_stream_control_channel(channel=channel, role=role)
 
-    def connect_beats_stream_channel(self, channel: BeatsStreamChannel):
-        comp_ch = self.beats_stream_channel
-        comp_ch.signal_beat.connect(channel.signal_beat)
+    def connect_beats_stream_channel(
+        self, role: ConnectionRole, channel: BeatsStreamChannel
+    ):
+        if role == ConnectionRole.SOURCE:
+            channel.connect_source_channel(self.beats_stream_channel)
+            return
+        raise ExceptionConnectSourceAsTarget(channel=channel)
 
-    def connect_beats_stream_control_channel(self, channel: BeatsStreamControlChannel):
-        comp_ch = self.beats_stream_control_channel
-
-        channel.signal_action.connect(comp_ch.signal_action)
-        channel.signal_get_state.connect(comp_ch.signal_get_state)
-        channel.signal_status_updated.connect(comp_ch.signal_status_updated)
-        channel.signal_set_bpm.connect(comp_ch.signal_set_bpm)
-
-        comp_ch.signal_bpm_updated.connect(channel.signal_bpm_updated)
+    def connect_beats_stream_control_channel(
+        self, role: ConnectionRole, channel: BeatsStreamControlChannel
+    ):
+        if role == ConnectionRole.TARGET:
+            channel.connect_target_channel(self.beats_stream_control_channel)
+            return
+        raise ExceptionConnectTargetAsSource(channel=channel)
 
     @property
     def beats_stream_channel(self) -> BeatsStreamChannel:
@@ -72,23 +79,23 @@ class BaseBeatsStreamComponent[T: TimelineBeatsStreamComponentConfig](BaseCompon
     def on_signal_beats_stream_control_action(
         self, action: BeatsStreamControlActionData
     ):
-        pass
+        raise NotImplementedError("Subclasses must implement this method")
 
     @abstractmethod
     def on_signal_beats_stream_control_get_state(self):
-        pass
+        raise NotImplementedError("Subclasses must implement this method")
 
     @abstractmethod
     def on_signal_beats_stream_control_status_updated(self):
-        pass
+        raise NotImplementedError("Subclasses must implement this method")
 
     @abstractmethod
     def on_signal_beats_stream_control_set_bpm(self, bpm):
-        pass
+        raise NotImplementedError("Subclasses must implement this method")
 
     @abstractmethod
     def on_signal_beats_stream_control_bpm_updated(self, bpm):
-        pass
+        raise NotImplementedError("Subclasses must implement this method")
 
 
 __all__ = ["BaseBeatsStreamComponent"]

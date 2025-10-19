@@ -1,3 +1,5 @@
+from typing import Self
+
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import Signal
 
@@ -17,6 +19,12 @@ class BeatsStreamChannel(BaseChannel):
         objectName=...,
     ):
         super().__init__(parent, objectName=objectName, protocol=Protocol.BEATS_STREAM)
+
+    def connect_source_channel(self, channel: Self):
+        channel.signal_beat.connect(self.signal_beat)
+
+    def connect_target_channel(self, channel: Self):
+        self.signal_beat.connect(channel.signal_beat)
 
 
 __all__ = ["BeatsStreamChannel"]

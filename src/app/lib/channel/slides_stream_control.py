@@ -1,13 +1,33 @@
+from dataclasses import dataclass
+from enum import StrEnum, auto
+from typing import Self
+
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import Signal
 
 from lib.channel.base import BaseChannel
-from lib.dto.component.beats_stream.beat import Beat
 from lib.dto.connection.protocol import Protocol
 
 
+class SlidesStreamControlAction(StrEnum):
+    NEXT_SLIDE = auto()
+    PREV_SLIDE = auto()
+
+
+@dataclass
+class SlidesStreamControlActionData:
+    action: SlidesStreamControlAction
+
+
+@dataclass
+class SlidesStreamControlStateData:
+    pass
+
+
 class SlidesStreamControlChannel(BaseChannel):
-    signal_beat = Signal(Beat)
+    signal_get_state = Signal()
+    signal_state = Signal(SlidesStreamControlStateData)
+    signal_action = Signal(SlidesStreamControlActionData)
 
     def __init__(
         self,
@@ -19,6 +39,18 @@ class SlidesStreamControlChannel(BaseChannel):
         super().__init__(
             parent, objectName=objectName, protocol=Protocol.SLIDES_STREAM_CONTROL
         )
+
+    def connect_source_channel(self, channel: Self):
+        channel.signal_get_state.connect(self.signal_get_state)
+        channel.signal_action.connect(self.signal_action)
+
+        self.signal_state.connect(channel.signal_state)
+
+    def connect_target_channel(self, channel: Self):
+        self.signal_get_state.connect(channel.signal_get_state)
+        self.signal_action.connect(channel.signal_action)
+
+        channel.signal_state.connect(self.signal_state)
 
 
 __all__ = ["SlidesStreamControlChannel"]

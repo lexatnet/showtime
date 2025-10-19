@@ -1,27 +1,34 @@
 import logging
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtCore import QObject, QTimer, Slot
+from PySide6.QtCore import QObject, QTimer, Slot, QCoreApplication
 
 
+from lib.channel.base import ExceptionConnectSourceAsTarget
+from lib.channel.connection_role import ConnectionRole
+from lib.dto.connection.protocol import Protocol
+from lib.channel.host import HostChannel
 from lib.constants import CORE_HOST_NAME
 from lib.config import Config
 from .components import Components
 from .linker import Linker
+from lib.channel.connectable import Connectable, ConnectableQObjectMeta
 
 logger = logging.getLogger(__name__)
 
 
-class Host(QObject):
-    def __init__(self, *, config: Config = ...):
+class Host(QObject, Connectable, metaclass=ConnectableQObjectMeta):
+    def __init__(self, *, app: QCoreApplication = ..., config: Config = ...):
         super().__init__(parent=None, objectName=CORE_HOST_NAME)
-
+        self.name = CORE_HOST_NAME
+        self.app = app
         self.config = config
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.on_event_loop_iteration)
         self.timer.start(0)  # Start with 0ms interval for near-continuous execution
         self._components = None
         self._linker = None
+        self._host_channel = None
 
     def on_event_loop_iteration(self):
         # This function will be called on each timer timeout, effectively
@@ -49,3 +56,26 @@ class Host(QObject):
                 connections=self.config.connections,
             )
         return self._linker
+
+    def connect_channel(self, role: ConnectionRole, channel):
+        if isinstance(channel, HostChannel):
+            self.connect_host_channel(channel=channel, role=role)
+
+    def connect_host_channel(self, role: ConnectionRole, channel: HostChannel):
+        if role == ConnectionRole.SOURCE:
+            channel.connect_source_channel(self.host_channel)
+            return
+        raise ExceptionConnectSourceAsTarget(channel=channel)
+
+    @property
+    def host_channel(self) -> HostChannel:
+        if self._host_channel is None:
+            channel_name = f"{self.objectName}/{Protocol.HOST}"
+            channel = HostChannel(parent=self, objectName=channel_name)
+            channel.signal_exit.connect(self.on_exit)
+            self._host_channel = channel
+        return self._host_channel
+
+    @Slot()
+    def on_exit(self):
+        self.app.quit()

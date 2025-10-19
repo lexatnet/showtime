@@ -1,12 +1,8 @@
 from enum import StrEnum, auto
 
 
-class ProtocolType(StrEnum):
-    SIMPLEX = auto()
-    DUPLEX = auto()
-
-
 class Protocol(StrEnum):
+    HOST = auto()
     BEATS_STREAM = auto()
     BEATS_STREAM_CONTROL = auto()
     SLIDES_SOURCE = auto()

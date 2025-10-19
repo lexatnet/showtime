@@ -51,7 +51,7 @@ class TimelineBeatsStreamComponent(
     def timer(self):
         if self._timer is None:
             timer = QTimer()
-            timer.connect(self.tick)
+            timer.timeout.connect(self.tick)
             self._timer = timer
         return self._timer
 

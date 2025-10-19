@@ -7,6 +7,11 @@ from lib.channel.slides_stream_control import SlidesStreamControlChannel
 from lib.dto.component.slides_stream.base.config import BaseSlidesStreamComponentConfig
 from lib.dto.component.beats_stream.beat import Beat
 from lib.dto.connection.protocol import Protocol
+from lib.channel.connection_role import ConnectionRole
+from lib.channel.base import (
+    ExceptionConnectSourceAsTarget,
+    ExceptionConnectTargetAsSource,
+)
 
 
 from typing import TypeVar
@@ -23,35 +28,47 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
         self._slides_stream_channel = None
         self._slides_stream_control_channel = None
 
-    def connect_channel(self, role, channel):
+    def connect_channel(self, role: ConnectionRole, channel):
         if isinstance(channel, BeatsStreamChannel):
-            self.connect_beats_stream_channel(channel=channel)
-        if isinstance(channel, SlidesSourceChannel):
-            self.connect_slides_source_channel(channel=channel)
-        if isinstance(channel, SlidesStreamChannel):
-            self.connect_slides_stream_channel(channel=channel)
-        if isinstance(channel, SlidesStreamControlChannel):
-            self.connect_slides_stream_control_channel(channel=channel)
+            self.connect_beats_stream_channel(role=role, channel=channel)
+        elif isinstance(channel, SlidesSourceChannel):
+            self.connect_slides_source_channel(role=role, channel=channel)
+        elif isinstance(channel, SlidesStreamChannel):
+            self.connect_slides_stream_channel(role=role, channel=channel)
+        elif isinstance(channel, SlidesStreamControlChannel):
+            self.connect_slides_stream_control_channel(role=role, channel=channel)
 
-    def connect_beats_stream_channel(self, channel: BeatsStreamChannel):
-        comp_ch = self.beats_stream_channel
-        comp_ch.signal_beat.connect(channel.signal_beat)
+    def connect_beats_stream_channel(
+        self, role: ConnectionRole, channel: BeatsStreamChannel
+    ):
+        if role == ConnectionRole.TARGET:
+            channel.connect_target_channel(self.beats_stream_channel)
+            return
+        raise ExceptionConnectTargetAsSource(channel=channel)
 
-    def connect_slides_source_channel(self, channel: SlidesSourceChannel):
-        comp_ch = self.slides_source_channel
-        comp_ch.signal_get_slides.connect(channel.signal_get_slides)
-        channel.signal_ready.connect(comp_ch.signal_ready)
-        channel.signal_slides.connect(comp_ch.signal_slides)
+    def connect_slides_source_channel(
+        self, role: ConnectionRole, channel: SlidesSourceChannel
+    ):
+        if role == ConnectionRole.TARGET:
+            channel.connect_target_channel(self.slides_source_channel)
+            return
+        raise ExceptionConnectTargetAsSource(channel=channel)
 
-    def connect_slides_stream_channel(self, channel: SlidesStreamChannel):
-        comp_ch = self.slides_stream_channel
-        comp_ch.signal_slide.connect(channel.signal_slide)
+    def connect_slides_stream_channel(
+        self, role: ConnectionRole, channel: SlidesStreamChannel
+    ):
+        if role == ConnectionRole.SOURCE:
+            channel.connect_source_channel(self.slides_stream_channel)
+            return
+        raise ExceptionConnectSourceAsTarget(channel=channel)
 
     def connect_slides_stream_control_channel(
-        self, channel: SlidesStreamControlChannel
+        self, role: ConnectionRole, channel: SlidesStreamControlChannel
     ):
-        comp_ch = self.slides_stream_control_channel
-        comp_ch.signal_beat.connect(channel.signal_beat)
+        if role == ConnectionRole.TARGET:
+            channel.connect_target_channel(self.slides_stream_control_channel)
+            return
+        raise ExceptionConnectTargetAsSource(channel=channel)
 
     @property
     def slides_source_channel(self) -> SlidesSourceChannel:
@@ -90,15 +107,15 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
 
     @abstractmethod
     def on_signal_beats_stream_beat(self, beat: Beat):
-        pass
+        raise NotImplementedError("Subclasses must implement this method")
 
     @abstractmethod
     def on_signal_slides_source_ready(self):
-        pass
+        raise NotImplementedError("Subclasses must implement this method")
 
     @abstractmethod
     def on_signal_slides_source_slides(self):
-        pass
+        raise NotImplementedError("Subclasses must implement this method")
 
 
 __all__ = ["BaseSlidesStreamComponent"]

@@ -10,7 +10,7 @@ class FolderSlidesSourceComponent(
     BaseSlidesSourceComponent[FolderSlidesSourceComponentConfig]
 ):
     def __init__(self, /, parent=..., *, config=...):
-        super().__init__(parent, config=config)
+        super().__init__(parent=parent, config=config)
 
     # TODO: implement async load
     def load(self) -> list[Slide]:
