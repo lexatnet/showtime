@@ -1,8 +1,14 @@
+import random
+from lib.channel.slides_source import SlidesData
 from lib.component.slides_stream.base import BaseSlidesStreamComponent
+from lib.dto.component.slides_source.slide import Slide
 
 
 class RandomSlidesStreamComponent(BaseSlidesStreamComponent):
-    pass
+
+    def on_signal_slides_source_slides(self, data: SlidesData):
+        slides = data.slides
+        self._slides = random.sample(slides, k=len(slides))
 
 
 __all__ = ["RandomSlidesStreamComponent"]

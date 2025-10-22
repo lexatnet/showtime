@@ -23,6 +23,7 @@ class BaseMonitorComponent[T: BaseMonitorComponentConfig](BaseComponent[T]):
         self._slides_stream_control_channel = None
 
     def connect_channel(self, role: ConnectionRole, channel):
+        super().connect_channel(role, channel)
         if isinstance(channel, BeatsStreamChannel):
             self.connect_beats_stream_channel(role=role, channel=channel)
         elif isinstance(channel, SlidesSourceChannel):
@@ -35,7 +36,7 @@ class BaseMonitorComponent[T: BaseMonitorComponentConfig](BaseComponent[T]):
     @property
     def beats_stream_channel(self) -> BeatsStreamChannel:
         if self._beats_stream_channel is None:
-            channel_name = f"{self.objectName}/{Protocol.BEATS_STREAM}"
+            channel_name = f"{self.objectName()}/{Protocol.BEATS_STREAM}"
             channel = BeatsStreamChannel(parent=self, objectName=channel_name)
             channel.signal_beat.connect(self.on_signal)
             self._beats_stream_channel = channel
@@ -44,9 +45,10 @@ class BaseMonitorComponent[T: BaseMonitorComponentConfig](BaseComponent[T]):
     @property
     def slides_source_channel(self) -> SlidesSourceChannel:
         if self._slides_source_channel is None:
-            channel_name = f"{self.objectName}/{Protocol.SLIDES_SOURCE}"
+            channel_name = f"{self.objectName()}/{Protocol.SLIDES_SOURCE}"
             channel = SlidesSourceChannel(parent=self, objectName=channel_name)
-            channel.signal_ready.connect(self.on_signal)
+            channel.signal_get_state.connect(self.on_signal)
+            channel.signal_state.connect(self.on_signal)
             channel.signal_get_slides.connect(self.on_signal)
             channel.signal_slides.connect(self.on_signal)
             self._slides_source_channel = channel
@@ -55,7 +57,7 @@ class BaseMonitorComponent[T: BaseMonitorComponentConfig](BaseComponent[T]):
     @property
     def slides_stream_channel(self) -> SlidesStreamChannel:
         if self._slides_stream_channel is None:
-            channel_name = f"{self.objectName}/{Protocol.SLIDES_STREAM}"
+            channel_name = f"{self.objectName()}/{Protocol.SLIDES_STREAM}"
             channel = SlidesStreamChannel(parent=self, objectName=channel_name)
             channel.signal_slide.connect(self.on_signal)
             self._slides_stream_channel = channel
@@ -64,7 +66,7 @@ class BaseMonitorComponent[T: BaseMonitorComponentConfig](BaseComponent[T]):
     @property
     def slides_stream_control_channel(self) -> SlidesStreamControlChannel:
         if self._slides_stream_control_channel is None:
-            channel_name = f"{self.objectName}/{Protocol.SLIDES_STREAM_CONTROL}"
+            channel_name = f"{self.objectName()}/{Protocol.SLIDES_STREAM_CONTROL}"
             channel = SlidesStreamControlChannel(parent=self, objectName=channel_name)
             self._slides_stream_control_channel = channel
         return self._slides_stream_control_channel

@@ -2,7 +2,9 @@ from lib.component.monitor.base import BaseMonitorComponent
 
 
 class LoggerMonitorComponent(BaseMonitorComponent):
-    pass
+
+    def on_signal(self, *args):
+        self.logger.info(*args)
 
 
 __all__ = ["LoggerMonitorComponent"]

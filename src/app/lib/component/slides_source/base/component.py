@@ -18,6 +18,7 @@ class BaseSlidesSourceComponent[T: BaseSlidesSourceComponentConfig](BaseComponen
         self._slides_source_channel = None
 
     def connect_channel(self, role: ConnectionRole, channel):
+        super().connect_channel(role, channel)
         if isinstance(channel, SlidesSourceChannel):
             self.connect_slides_source_channel(role=role, channel=channel)
 
@@ -32,14 +33,19 @@ class BaseSlidesSourceComponent[T: BaseSlidesSourceComponentConfig](BaseComponen
     @property
     def slides_source_channel(self) -> SlidesSourceChannel:
         if self._slides_source_channel is None:
-            channel_name = f"{self.objectName}/{Protocol.SLIDES_SOURCE}"
+            channel_name = f"{self.objectName()}/{Protocol.SLIDES_SOURCE}"
             channel = SlidesSourceChannel(parent=self, objectName=channel_name)
+            channel.signal_get_state.connect(self.on_signal_slides_source_get_state)
             channel.signal_get_slides.connect(self.on_signal_slides_source_get_slides)
             self._slides_source_channel = channel
         return self._slides_source_channel
 
     @abstractmethod
     def on_signal_slides_source_get_slides(self):
+        raise NotImplementedError("Subclasses must implement this method")
+
+    @abstractmethod
+    def on_signal_slides_source_get_state(self):
         raise NotImplementedError("Subclasses must implement this method")
 
 

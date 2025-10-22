@@ -69,7 +69,7 @@ class TimelineBeatsStreamComponent(
 
     def stop(self):
         self.logger.info("stop")
-        self.timer.cancel()
+        self.timer.stop()
         self.status = Status.PAUSED
 
     @property
@@ -79,7 +79,7 @@ class TimelineBeatsStreamComponent(
     @status.setter
     def status(self, status: Status):
         self._status = status
-        self.beats_stream_control_channel.signal_status_updated(status)
+        self.beats_stream_control_channel.signal_status_updated.emit(status)
 
     @property
     def timeline(self):

@@ -1,9 +1,18 @@
-from abc import abstractmethod
-from lib.channel.slides_source import SlidesSourceChannel
+from lib.dto.component.slides_source.slide import Slide
+from lib.channel.slides_source import (
+    SlidesData,
+    SlidesSourceChannel,
+    SlidesSourceState,
+    SlidesSourceStateData,
+)
 from lib.channel.beats_stream import BeatsStreamChannel
 from lib.component.base import BaseComponent
 from lib.channel.slides_stream import SlidesStreamChannel
-from lib.channel.slides_stream_control import SlidesStreamControlChannel
+from lib.channel.slides_stream_control import (
+    SlidesStreamControlActionData,
+    SlidesStreamControlChannel,
+    SlidesStreamControlAction,
+)
 from lib.dto.component.slides_stream.base.config import BaseSlidesStreamComponentConfig
 from lib.dto.component.beats_stream.beat import Beat
 from lib.dto.connection.protocol import Protocol
@@ -27,8 +36,11 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
         self._slides_source_channel = None
         self._slides_stream_channel = None
         self._slides_stream_control_channel = None
+        self._slides: list[Slide] = []
+        self._current_slide_index = 0
 
     def connect_channel(self, role: ConnectionRole, channel):
+        super().connect_channel(role, channel)
         if isinstance(channel, BeatsStreamChannel):
             self.connect_beats_stream_channel(role=role, channel=channel)
         elif isinstance(channel, SlidesSourceChannel):
@@ -73,9 +85,9 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
     @property
     def slides_source_channel(self) -> SlidesSourceChannel:
         if self._slides_source_channel is None:
-            channel_name = f"{self.objectName}/{Protocol.SLIDES_SOURCE}"
+            channel_name = f"{self.objectName()}/{Protocol.SLIDES_SOURCE}"
             channel = SlidesSourceChannel(parent=self, objectName=channel_name)
-            channel.signal_ready.connect(self.on_signal_slides_source_ready)
+            channel.signal_state.connect(self.on_signal_slides_source_state)
             channel.signal_slides.connect(self.on_signal_slides_source_slides)
             self._slides_source_channel = channel
         return self._slides_source_channel
@@ -83,7 +95,7 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
     @property
     def beats_stream_channel(self) -> BeatsStreamChannel:
         if self._beats_stream_channel is None:
-            channel_name = f"{self.objectName}/{Protocol.BEATS_STREAM}"
+            channel_name = f"{self.objectName()}/{Protocol.BEATS_STREAM}"
             channel = BeatsStreamChannel(parent=self, objectName=channel_name)
             channel.signal_beat.connect(self.on_signal_beats_stream_beat)
             self._beats_stream_channel = channel
@@ -92,7 +104,7 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
     @property
     def slides_stream_channel(self) -> SlidesStreamChannel:
         if self._slides_stream_channel is None:
-            channel_name = f"{self.objectName}/{Protocol.SLIDES_STREAM}"
+            channel_name = f"{self.objectName()}/{Protocol.SLIDES_STREAM}"
             channel = SlidesStreamChannel(parent=self, objectName=channel_name)
             self._slides_stream_channel = channel
         return self._slides_stream_channel
@@ -100,22 +112,59 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
     @property
     def slides_stream_control_channel(self) -> SlidesStreamControlChannel:
         if self._slides_stream_control_channel is None:
-            channel_name = f"{self.objectName}/{Protocol.SLIDES_STREAM_CONTROL}"
+            channel_name = f"{self.objectName()}/{Protocol.SLIDES_STREAM_CONTROL}"
             channel = SlidesStreamControlChannel(parent=self, objectName=channel_name)
+            channel.signal_action.connect(self.on_signal_slides_stream_control_action)
             self._slides_stream_control_channel = channel
         return self._slides_stream_control_channel
 
-    @abstractmethod
     def on_signal_beats_stream_beat(self, beat: Beat):
-        raise NotImplementedError("Subclasses must implement this method")
+        if len(self._slides) > 0:
+            self._set_next_slide()
+            self.slides_stream_channel.signal_slide.emit(self.current_slide)
 
-    @abstractmethod
-    def on_signal_slides_source_ready(self):
-        raise NotImplementedError("Subclasses must implement this method")
+    def on_signal_slides_source_state(self, data: SlidesSourceStateData):
+        if data.state == SlidesSourceState.READY:
+            self.slides_source_channel.signal_get_slides.emit()
 
-    @abstractmethod
-    def on_signal_slides_source_slides(self):
-        raise NotImplementedError("Subclasses must implement this method")
+    def on_signal_slides_source_slides(self, data: SlidesData):
+        self._slides = data.slides
+
+    def on_signal_slides_stream_control_action(
+        self, action: SlidesStreamControlActionData
+    ):
+        if len(self._slides) > 0:
+            if action.action == SlidesStreamControlAction.NEXT_SLIDE:
+                self._set_next_slide()
+                self.slides_stream_channel.signal_slide.emit(self.current_slide)
+            elif action.action == SlidesStreamControlAction.PREV_SLIDE:
+                self._set_previous_slide()
+                self.slides_stream_channel.signal_slide.emit(self.current_slide)
+        else:
+            self.logger.info("Slides is empty")
+
+    @property
+    def current_slide(self):
+        return self._slides[self._current_slide_index]
+
+    @property
+    def next_slide_index(self):
+        if len(self._slides) > 0:
+            return (self._current_slide_index + 1) % len(self._slides)
+        return
+
+    @property
+    def previous_slide_index(self):
+        return (len(self._slides) + self._current_slide_index - 1) % len(self._slides)
+
+    def _set_next_slide(self):
+        self._current_slide_index = self.next_slide_index
+
+    def _set_previous_slide(self):
+        self._current_slide_index = self.previous_slide_index
+
+    def on_signal_host_connected(self):
+        self.slides_source_channel.signal_get_state.emit()
 
 
 __all__ = ["BaseSlidesStreamComponent"]

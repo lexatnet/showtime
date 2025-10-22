@@ -4,7 +4,6 @@ from lib.channel.beats_stream_control import (
     BeatsStreamControlChannel,
     BeatsStreamControlStateData,
 )
-from lib.channel.host import HostChannel
 from lib.channel.slides_stream import SlidesStreamChannel
 from lib.channel.slides_stream_control import (
     SlidesStreamControlAction,
@@ -36,20 +35,13 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
         self.ui_main_window.show()
 
     def connect_channel(self, role: ConnectionRole, channel):
-        if isinstance(channel, HostChannel):
-            self.connect_host_channel(role=role, channel=channel)
-        elif isinstance(channel, BeatsStreamControlChannel):
+        super().connect_channel(role, channel)
+        if isinstance(channel, BeatsStreamControlChannel):
             self.connect_beats_stream_control_channel(role=role, channel=channel)
         elif isinstance(channel, SlidesStreamChannel):
             self.connect_slides_stream_channel(role=role, channel=channel)
         elif isinstance(channel, SlidesStreamControlChannel):
             self.connect_slides_stream_control_channel(role=role, channel=channel)
-
-    def connect_host_channel(self, role: ConnectionRole, channel: HostChannel):
-        if role == ConnectionRole.TARGET:
-            channel.connect_target_channel(self.host_channel)
-            return
-        raise ExceptionConnectSourceAsTarget(channel=channel)
 
     def connect_beats_stream_control_channel(
         self, role: ConnectionRole, channel: BeatsStreamControlChannel
@@ -77,17 +69,9 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
         raise ExceptionConnectSourceAsTarget(channel=channel)
 
     @property
-    def host_channel(self) -> HostChannel:
-        if self._host_channel is None:
-            channel_name = f"{self.objectName}/{Protocol.HOST}"
-            channel = HostChannel(parent=self, objectName=channel_name)
-            self._host_channel = channel
-        return self._host_channel
-
-    @property
     def beats_stream_control_channel(self) -> BeatsStreamControlChannel:
         if self._beats_stream_control_channel is None:
-            channel_name = f"{self.objectName}/{Protocol.BEATS_STREAM_CONTROL}"
+            channel_name = f"{self.objectName()}/{Protocol.BEATS_STREAM_CONTROL}"
             channel = BeatsStreamControlChannel(parent=self, objectName=channel_name)
             channel.signal_status_updated.connect(
                 self.on_signal_beats_stream_control_status_updated
@@ -101,7 +85,7 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
     @property
     def slides_stream_channel(self) -> SlidesStreamChannel:
         if self._slides_stream_channel is None:
-            channel_name = f"{self.objectName}/{Protocol.SLIDES_STREAM}"
+            channel_name = f"{self.objectName()}/{Protocol.SLIDES_STREAM}"
             channel = SlidesStreamChannel(parent=self, objectName=channel_name)
             channel.signal_slide.connect(self.on_signal_slides_stream_slide)
             self._slides_stream_channel = channel
@@ -110,7 +94,7 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
     @property
     def slides_stream_control_channel(self) -> SlidesStreamControlChannel:
         if self._slides_stream_control_channel is None:
-            channel_name = f"{self.objectName}/{Protocol.SLIDES_STREAM_CONTROL}"
+            channel_name = f"{self.objectName()}/{Protocol.SLIDES_STREAM_CONTROL}"
             channel = SlidesStreamControlChannel(parent=self, objectName=channel_name)
             self._slides_stream_control_channel = channel
         return self._slides_stream_control_channel
@@ -179,6 +163,9 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
             self.beats_stream_control_channel.signal_action.emit(
                 BeatsStreamControlActionData(action=BeatsStreamControlAction.STOP)
             )
+
+    def on_signal_host_connected(self):
+        pass
 
 
 __all__ = ["MainUIComponent"]

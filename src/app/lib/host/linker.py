@@ -5,6 +5,7 @@ import logging
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import QObject
 
+from lib.channel.base import BaseChannel
 from lib.dto.connection.config import ConnectionConfig
 from lib.dto.connection.protocol import Protocol
 from lib.channel.host import HostChannel
@@ -82,12 +83,13 @@ class Linker:
         logger.info("connect %s to %s", source.name, target.name)
 
         channel_name = (
-            f"{self.host.objectName}/{link.protocol}/{source.name}-{target.name}"
+            f"{self.host.objectName()}/{link.protocol}/{source.name}-{target.name}"
         )
-        channel = protocol_to_channels_map[link.protocol](
+        channel: BaseChannel = protocol_to_channels_map[link.protocol](
             parent=self.host, objectName=channel_name
         )
         channel.connect_components(source=source, target=target)
+        link.status = LinkStatus.CONNECTED
 
     def linking(self):
         logger.info("linking...")

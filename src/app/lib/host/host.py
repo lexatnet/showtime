@@ -39,7 +39,7 @@ class Host(QObject, Connectable, metaclass=ConnectableQObjectMeta):
 
     def run(self):
         self.linker.linking()
-        # Start listening on any address and a specific port
+        self.host_channel.signal_connected.emit()
 
     @property
     def components(self):
@@ -70,7 +70,7 @@ class Host(QObject, Connectable, metaclass=ConnectableQObjectMeta):
     @property
     def host_channel(self) -> HostChannel:
         if self._host_channel is None:
-            channel_name = f"{self.objectName}/{Protocol.HOST}"
+            channel_name = f"{self.objectName()}/{Protocol.HOST}"
             channel = HostChannel(parent=self, objectName=channel_name)
             channel.signal_exit.connect(self.on_exit)
             self._host_channel = channel

@@ -7,6 +7,12 @@ from PySide6.QtCore import QObject
 
 from lib.channel.connectable import Connectable, ConnectableQObjectMeta
 from lib.dto.component.base import BaseComponentConfig
+from lib.channel.host import HostChannel
+from lib.channel.connection_role import ConnectionRole
+from lib.channel.base import (
+    ExceptionConnectSourceAsTarget,
+)
+from lib.dto.connection.protocol import Protocol
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +42,29 @@ class BaseComponent(
                 "component": self.name,
             },
         )
+        self._host_channel = None
+
+    def connect_channel(self, role: ConnectionRole, channel):
+        if isinstance(channel, HostChannel):
+            self.connect_host_channel(role=role, channel=channel)
+
+    def connect_host_channel(self, role: ConnectionRole, channel: HostChannel):
+        if role == ConnectionRole.TARGET:
+            channel.connect_target_channel(self.host_channel)
+            return
+        raise ExceptionConnectSourceAsTarget(channel=channel)
+
+    @property
+    def host_channel(self) -> HostChannel:
+        if self._host_channel is None:
+            channel_name = f"{self.objectName()}/{Protocol.HOST}"
+            channel = HostChannel(parent=self, objectName=channel_name)
+            channel.signal_connected.connect(self.on_signal_host_connected)
+            self._host_channel = channel
+        return self._host_channel
+
+    def on_signal_host_connected(self):
+        pass
 
 
 __all__ = ["BaseComponent"]
