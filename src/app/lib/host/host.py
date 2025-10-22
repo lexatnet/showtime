@@ -4,15 +4,15 @@ import logging
 from PySide6.QtCore import QObject, QTimer, Slot, QCoreApplication
 
 
-from lib.channel.base import ExceptionConnectSourceAsTarget
-from lib.channel.connection_role import ConnectionRole
-from lib.dto.connection.protocol import Protocol
-from lib.channel.host import HostChannel
-from lib.constants import CORE_HOST_NAME
-from lib.config import Config
+from app.lib.channel.base import ExceptionConnectSourceAsTarget
+from app.lib.channel.connection_role import ConnectionRole
+from app.lib.dto.connection.protocol import Protocol
+from app.lib.channel.host import HostChannel
+from app.lib.constants import CORE_HOST_NAME
+from app.lib.config import Config
 from .components import Components
 from .linker import Linker
-from lib.channel.connectable import Connectable, ConnectableQObjectMeta
+from app.lib.channel.connectable import Connectable, ConnectableQObjectMeta
 
 logger = logging.getLogger(__name__)
 

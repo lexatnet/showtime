@@ -1,8 +1,8 @@
 from marshmallow import fields, post_load
-from lib.dto.component.slides_stream.base.config import (
+from app.lib.dto.component.slides_stream.base.config import (
     BaseSlidesStreamComponentConfig,
 )
-from lib.config.component.base.schema import BaseComponentConfigSchema
+from app.lib.config.component.base.schema import BaseComponentConfigSchema
 
 
 class BaseSlidesStreamComponentConfigSchema(BaseComponentConfigSchema):

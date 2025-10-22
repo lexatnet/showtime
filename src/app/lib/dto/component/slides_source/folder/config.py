@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 
-from lib.dto.component.slides_source.base.config import BaseSlidesSourceComponentConfig
+from app.lib.dto.component.slides_source.base.config import (
+    BaseSlidesSourceComponentConfig,
+)
 
 DEFAULT_SLIDES_EXTENSIONS = ["jpg", "jpeg", "png", "gif", "bmp", "tiff", "tif"]
 

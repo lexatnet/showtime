@@ -1,5 +1,5 @@
 import logging
-from lib.dto.component.beats_stream.beat import Beat
+from app.lib.dto.component.beats_stream.beat import Beat
 
 from .pattern import Pattern
 from .beats_per_minute import BeatsPerMinute

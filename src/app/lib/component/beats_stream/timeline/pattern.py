@@ -1,9 +1,9 @@
 from dataclasses import dataclass
 from fractions import Fraction
-from lib.dto.component.beats_stream.beat import Beat
+from app.lib.dto.component.beats_stream.beat import Beat
 
-from lib.dto.component.beats_stream.pattern_accent import PatternAccent
-from lib.dto.component.beats_stream.pattern_part import PatternPart
+from app.lib.dto.component.beats_stream.pattern_accent import PatternAccent
+from app.lib.dto.component.beats_stream.pattern_part import PatternPart
 
 
 @dataclass

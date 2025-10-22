@@ -1,7 +1,9 @@
 from marshmallow import Schema
 
-from lib.dto.component.monitor.logger.config import LoggerMonitorComponentConfig
-from lib.config.component.monitor.base.schema import BaseMonitorComponentConfigSchema
+from app.lib.dto.component.monitor.logger.config import LoggerMonitorComponentConfig
+from app.lib.config.component.monitor.base.schema import (
+    BaseMonitorComponentConfigSchema,
+)
 
 
 class LoggerMonitorComponentConfigSchema(BaseMonitorComponentConfigSchema):

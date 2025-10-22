@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from lib.dto.component.slides_stream.base.config import (
+from app.lib.dto.component.slides_stream.base.config import (
     BaseSlidesStreamComponentConfig,
 )
 

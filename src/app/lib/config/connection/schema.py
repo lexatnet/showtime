@@ -3,8 +3,8 @@ import logging
 from typing import TypedDict
 from marshmallow import Schema, ValidationError, fields
 
-from lib.dto.connection.protocol import Protocol
-from lib.dto.connection.config import ConnectionConfig
+from app.lib.dto.connection.protocol import Protocol
+from app.lib.dto.connection.config import ConnectionConfig
 
 logger = logging.getLogger(__name__)
 

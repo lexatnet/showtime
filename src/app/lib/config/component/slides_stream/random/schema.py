@@ -1,8 +1,8 @@
 from marshmallow import post_load
-from lib.dto.component.slides_stream.random.config import (
+from app.lib.dto.component.slides_stream.random.config import (
     RandomSlidesStreamComponentConfig,
 )
-from lib.config.component.slides_stream.base.schema import (
+from app.lib.config.component.slides_stream.base.schema import (
     BaseSlidesStreamComponentConfigSchema,
 )
 

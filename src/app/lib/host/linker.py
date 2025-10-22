@@ -5,15 +5,15 @@ import logging
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import QObject
 
-from lib.channel.base import BaseChannel
-from lib.dto.connection.config import ConnectionConfig
-from lib.dto.connection.protocol import Protocol
-from lib.channel.host import HostChannel
-from lib.channel.beats_stream import BeatsStreamChannel
-from lib.channel.beats_stream_control import BeatsStreamControlChannel
-from lib.channel.slides_source import SlidesSourceChannel
-from lib.channel.slides_stream import SlidesStreamChannel
-from lib.channel.slides_stream_control import SlidesStreamControlChannel
+from app.lib.channel.base import BaseChannel
+from app.lib.dto.connection.config import ConnectionConfig
+from app.lib.dto.connection.protocol import Protocol
+from app.lib.channel.host import HostChannel
+from app.lib.channel.beats_stream import BeatsStreamChannel
+from app.lib.channel.beats_stream_control import BeatsStreamControlChannel
+from app.lib.channel.slides_source import SlidesSourceChannel
+from app.lib.channel.slides_stream import SlidesStreamChannel
+from app.lib.channel.slides_stream_control import SlidesStreamControlChannel
 from .components import Components
 
 logger = logging.getLogger(__name__)

@@ -1,7 +1,7 @@
 from marshmallow import fields
 
-from lib.config.component.base.schema import BaseComponentConfigSchema
-from lib.dto.component.beats_stream.timeline.config import (
+from app.lib.config.component.base.schema import BaseComponentConfigSchema
+from app.lib.dto.component.beats_stream.timeline.config import (
     PatternConfig,
     TimelineBeatsStreamComponentConfig,
 )

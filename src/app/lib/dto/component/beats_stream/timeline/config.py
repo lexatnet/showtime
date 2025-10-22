@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from lib.dto.component.base import BaseComponentConfig
+from app.lib.dto.component.base import BaseComponentConfig
 
 PatternName = str
 

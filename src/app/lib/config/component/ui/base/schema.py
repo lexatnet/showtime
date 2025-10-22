@@ -1,6 +1,6 @@
 from marshmallow import post_load
-from lib.dto.component.ui.base.config import BaseUIComponentConfig
-from lib.config.component.base.schema import BaseComponentConfigSchema
+from app.lib.dto.component.ui.base.config import BaseUIComponentConfig
+from app.lib.config.component.base.schema import BaseComponentConfigSchema
 
 
 class BaseUIComponentConfigSchema(BaseComponentConfigSchema):

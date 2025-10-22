@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from lib.time_interval import TimeInterval
+from app.lib.time_interval import TimeInterval
 
 MINUTE_IN_SEC = 60
 MINUTE_IN_MILLISECONDS = MINUTE_IN_SEC * 1000

@@ -2,8 +2,8 @@ import logging
 from typing import TypedDict
 from marshmallow import Schema, ValidationError, fields
 
-from lib.dto.component.component_type import ComponentType
-from lib.dto.component import ComponentConfig
+from app.lib.dto.component.component_type import ComponentType
+from app.lib.dto.component import ComponentConfig
 
 from .slides_source.folder.schema import FolderSlidesSourceComponentConfigSchema
 from .beats_stream.timeline.schema import TimelineComponentConfigSchema

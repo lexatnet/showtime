@@ -1,11 +1,11 @@
 import sys
 import logging
 from wakepy import keep
-from lib.save_pid import save_pid
-from lib.args import ArgNamespace, parse_args
-from lib.config.config import Config
-from lib.log import setup_logger
-from lib.host import Host
+from app.lib.save_pid import save_pid
+from app.lib.args import ArgNamespace, parse_args
+from app.lib.config.config import Config
+from app.lib.log import setup_logger
+from app.lib.host import Host
 
 
 # pylint: disable-next=no-name-in-module

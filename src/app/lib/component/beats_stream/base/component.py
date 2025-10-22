@@ -1,19 +1,19 @@
 from abc import abstractmethod
-from lib.channel.base import (
+from app.lib.channel.base import (
     ExceptionConnectSourceAsTarget,
     ExceptionConnectTargetAsSource,
 )
-from lib.dto.component.beats_stream.timeline.config import (
+from app.lib.dto.component.beats_stream.timeline.config import (
     TimelineBeatsStreamComponentConfig,
 )
-from lib.component.base import BaseComponent
-from lib.channel.beats_stream import BeatsStreamChannel
-from lib.channel.beats_stream_control import (
+from app.lib.component.base import BaseComponent
+from app.lib.channel.beats_stream import BeatsStreamChannel
+from app.lib.channel.beats_stream_control import (
     BeatsStreamControlActionData,
     BeatsStreamControlChannel,
 )
-from lib.dto.connection.protocol import Protocol
-from lib.channel.connection_role import ConnectionRole
+from app.lib.dto.connection.protocol import Protocol
+from app.lib.channel.connection_role import ConnectionRole
 
 from typing import TypeVar
 

@@ -122,7 +122,6 @@ class MainWindow(QMainWindow):
         return super().keyPressEvent(event)
 
     def tag_slide(self):
-        self.logger.warning("TTTTTTTTTTT")
         if self.metadata is None:
             self.logger.info("tagging not available without metadata option")
             return

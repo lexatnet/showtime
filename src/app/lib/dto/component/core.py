@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from lib.dto.connection.config import ConnectionConfig
+from app.lib.dto.connection.config import ConnectionConfig
 
 from .base import BaseComponentConfig
 

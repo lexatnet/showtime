@@ -5,14 +5,14 @@ from typing import Generic, TypeVar
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import QObject
 
-from lib.channel.connectable import Connectable, ConnectableQObjectMeta
-from lib.dto.component.base import BaseComponentConfig
-from lib.channel.host import HostChannel
-from lib.channel.connection_role import ConnectionRole
-from lib.channel.base import (
+from app.lib.channel.connectable import Connectable, ConnectableQObjectMeta
+from app.lib.dto.component.base import BaseComponentConfig
+from app.lib.channel.host import HostChannel
+from app.lib.channel.connection_role import ConnectionRole
+from app.lib.channel.base import (
     ExceptionConnectSourceAsTarget,
 )
-from lib.dto.connection.protocol import Protocol
+from app.lib.dto.connection.protocol import Protocol
 
 logger = logging.getLogger(__name__)
 

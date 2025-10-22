@@ -1,11 +1,13 @@
 from typing import TypeVar
 from abc import abstractmethod
-from lib.channel.base import ExceptionConnectSourceAsTarget
-from lib.dto.component.slides_source.base.config import BaseSlidesSourceComponentConfig
-from lib.component.base import BaseComponent
-from lib.channel.slides_source import SlidesSourceChannel
-from lib.dto.connection.protocol import Protocol
-from lib.channel.connection_role import ConnectionRole
+from app.lib.channel.base import ExceptionConnectSourceAsTarget
+from app.lib.dto.component.slides_source.base.config import (
+    BaseSlidesSourceComponentConfig,
+)
+from app.lib.component.base import BaseComponent
+from app.lib.channel.slides_source import SlidesSourceChannel
+from app.lib.dto.connection.protocol import Protocol
+from app.lib.channel.connection_role import ConnectionRole
 
 
 T = TypeVar("T")

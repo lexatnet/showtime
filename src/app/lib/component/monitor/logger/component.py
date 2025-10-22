@@ -1,4 +1,4 @@
-from lib.component.monitor.base import BaseMonitorComponent
+from app.lib.component.monitor.base import BaseMonitorComponent
 
 
 class LoggerMonitorComponent(BaseMonitorComponent):

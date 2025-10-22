@@ -1,5 +1,5 @@
 from .protocol import Protocol
-from lib.dto.message.message_type import MessageType
+from app.lib.dto.message.message_type import MessageType
 
 
 def get_protocol_messages_types(protocol: Protocol) -> list[MessageType]:

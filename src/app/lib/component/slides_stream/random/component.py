@@ -1,7 +1,7 @@
 import random
-from lib.channel.slides_source import SlidesData
-from lib.component.slides_stream.base import BaseSlidesStreamComponent
-from lib.dto.component.slides_source.slide import Slide
+from app.lib.channel.slides_source import SlidesData
+from app.lib.component.slides_stream.base import BaseSlidesStreamComponent
+from app.lib.dto.component.slides_source.slide import Slide
 
 
 class RandomSlidesStreamComponent(BaseSlidesStreamComponent):

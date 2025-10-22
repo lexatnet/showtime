@@ -4,8 +4,8 @@ from typing import Self
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import Signal
 
-from lib.channel.base import BaseChannel
-from lib.dto.connection.protocol import Protocol
+from app.lib.channel.base import BaseChannel
+from app.lib.dto.connection.protocol import Protocol
 
 logger = logging.getLogger(__name__)
 

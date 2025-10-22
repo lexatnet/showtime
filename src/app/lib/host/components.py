@@ -1,14 +1,14 @@
 import logging
 from typing import Any, Iterator
-from lib.component.base.component import BaseComponent
-from lib.dto.component.component_type import ComponentType
-from lib.dto.component import ComponentConfig
+from app.lib.component.base.component import BaseComponent
+from app.lib.dto.component.component_type import ComponentType
+from app.lib.dto.component import ComponentConfig
 
-from lib.component.beats_stream import TimelineBeatsStreamComponent
-from lib.component.slides_source import FolderSlidesSourceComponent
-from lib.component.slides_stream import RandomSlidesStreamComponent
-from lib.component.monitor import LoggerMonitorComponent
-from lib.component.ui import MainUIComponent
+from app.lib.component.beats_stream import TimelineBeatsStreamComponent
+from app.lib.component.slides_source import FolderSlidesSourceComponent
+from app.lib.component.slides_stream import RandomSlidesStreamComponent
+from app.lib.component.monitor import LoggerMonitorComponent
+from app.lib.component.ui import MainUIComponent
 
 logger = logging.getLogger(__name__)
 

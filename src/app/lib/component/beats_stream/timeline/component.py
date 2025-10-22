@@ -1,16 +1,16 @@
 import uuid
-from lib.channel.beats_stream_control import (
+from app.lib.channel.beats_stream_control import (
     BeatsStreamControlAction,
     BeatsStreamControlActionData,
     BeatsStreamControlStateData,
 )
-from lib.time_interval import TimeInterval
-from lib.component.beats_stream.base import BaseBeatsStreamComponent
-from lib.dto.component.beats_stream.timeline.status import Status
+from app.lib.time_interval import TimeInterval
+from app.lib.component.beats_stream.base import BaseBeatsStreamComponent
+from app.lib.dto.component.beats_stream.timeline.status import Status
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import QTimer
-from lib.dto.component.beats_stream.timeline.config import (
+from app.lib.dto.component.beats_stream.timeline.config import (
     PatternConfig,
     TimelineBeatsStreamComponentConfig,
 )

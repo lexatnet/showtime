@@ -1,5 +1,5 @@
-from lib.component.base import BaseComponent
-from lib.dto.component.ui.base.config import BaseUIComponentConfig
+from app.lib.component.base import BaseComponent
+from app.lib.dto.component.ui.base.config import BaseUIComponentConfig
 
 
 from typing import TypeVar

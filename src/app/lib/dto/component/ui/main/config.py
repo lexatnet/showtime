@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from lib.dto.component.ui.base.config import BaseUIComponentConfig
+from app.lib.dto.component.ui.base.config import BaseUIComponentConfig
 
 
 @dataclass

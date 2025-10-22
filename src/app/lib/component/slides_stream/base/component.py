@@ -1,23 +1,25 @@
-from lib.dto.component.slides_source.slide import Slide
-from lib.channel.slides_source import (
+from app.lib.dto.component.slides_source.slide import Slide
+from app.lib.channel.slides_source import (
     SlidesData,
     SlidesSourceChannel,
     SlidesSourceState,
     SlidesSourceStateData,
 )
-from lib.channel.beats_stream import BeatsStreamChannel
-from lib.component.base import BaseComponent
-from lib.channel.slides_stream import SlidesStreamChannel
-from lib.channel.slides_stream_control import (
+from app.lib.channel.beats_stream import BeatsStreamChannel
+from app.lib.component.base import BaseComponent
+from app.lib.channel.slides_stream import SlidesStreamChannel
+from app.lib.channel.slides_stream_control import (
     SlidesStreamControlActionData,
     SlidesStreamControlChannel,
     SlidesStreamControlAction,
 )
-from lib.dto.component.slides_stream.base.config import BaseSlidesStreamComponentConfig
-from lib.dto.component.beats_stream.beat import Beat
-from lib.dto.connection.protocol import Protocol
-from lib.channel.connection_role import ConnectionRole
-from lib.channel.base import (
+from app.lib.dto.component.slides_stream.base.config import (
+    BaseSlidesStreamComponentConfig,
+)
+from app.lib.dto.component.beats_stream.beat import Beat
+from app.lib.dto.connection.protocol import Protocol
+from app.lib.channel.connection_role import ConnectionRole
+from app.lib.channel.base import (
     ExceptionConnectSourceAsTarget,
     ExceptionConnectTargetAsSource,
 )

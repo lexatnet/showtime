@@ -1,11 +1,11 @@
-from lib.component.slides_source.base import BaseSlidesSourceComponent
-from lib.dto.component.slides_source.slide import Slide
-from lib.channel.slides_source import (
+from app.lib.component.slides_source.base import BaseSlidesSourceComponent
+from app.lib.dto.component.slides_source.slide import Slide
+from app.lib.channel.slides_source import (
     SlidesData,
     SlidesSourceState,
     SlidesSourceStateData,
 )
-from lib.dto.component.slides_source.folder.config import (
+from app.lib.dto.component.slides_source.folder.config import (
     FolderSlidesSourceComponentConfig,
 )
 from .get_files import get_files

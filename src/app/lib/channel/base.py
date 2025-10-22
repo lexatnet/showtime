@@ -4,7 +4,7 @@ from typing import Self
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import QObject
 
-from lib.dto.connection.protocol import Protocol
+from app.lib.dto.connection.protocol import Protocol
 from .connection_role import ConnectionRole
 from .connectable import Connectable
 

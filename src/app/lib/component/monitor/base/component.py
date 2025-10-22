@@ -1,13 +1,13 @@
 from abc import abstractmethod
-from lib.channel.base import ExceptionConnectTargetAsSource
-from lib.dto.component.monitor.base.config import BaseMonitorComponentConfig
-from lib.component.base import BaseComponent
-from lib.channel.beats_stream import BeatsStreamChannel
-from lib.channel.slides_stream import SlidesStreamChannel
-from lib.channel.slides_source import SlidesSourceChannel
-from lib.channel.slides_stream_control import SlidesStreamControlChannel
-from lib.dto.connection.protocol import Protocol
-from lib.channel.connection_role import ConnectionRole
+from app.lib.channel.base import ExceptionConnectTargetAsSource
+from app.lib.dto.component.monitor.base.config import BaseMonitorComponentConfig
+from app.lib.component.base import BaseComponent
+from app.lib.channel.beats_stream import BeatsStreamChannel
+from app.lib.channel.slides_stream import SlidesStreamChannel
+from app.lib.channel.slides_source import SlidesSourceChannel
+from app.lib.channel.slides_stream_control import SlidesStreamControlChannel
+from app.lib.dto.connection.protocol import Protocol
+from app.lib.channel.connection_role import ConnectionRole
 
 from typing import TypeVar
 

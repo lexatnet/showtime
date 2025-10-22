@@ -1,27 +1,28 @@
-from lib.channel.beats_stream_control import (
+from app.lib.channel.beats_stream_control import (
     BeatsStreamControlAction,
     BeatsStreamControlActionData,
     BeatsStreamControlChannel,
     BeatsStreamControlStateData,
 )
-from lib.channel.slides_stream import SlidesStreamChannel
-from lib.channel.slides_stream_control import (
+from app.lib.channel.slides_stream import SlidesStreamChannel
+from app.lib.channel.slides_stream_control import (
     SlidesStreamControlAction,
     SlidesStreamControlActionData,
     SlidesStreamControlChannel,
 )
-from lib.dto.connection.protocol import Protocol
-from lib.channel.base import (
+from app.lib.dto.connection.protocol import Protocol
+from app.lib.channel.base import (
     ExceptionConnectSourceAsTarget,
     ExceptionConnectTargetAsSource,
 )
-from lib.channel.connection_role import ConnectionRole
-from lib.component.ui.base import BaseUIComponent
-from lib.dto.component.ui.main.config import MainUIComponentConfig
-from lib.dto.component.slides_source.slide import Slide
-from lib.dto.component.beats_stream.timeline.status import Status as TimelineStatus
+from app.lib.channel.connection_role import ConnectionRole
+from app.lib.component.ui.base import BaseUIComponent
+from app.lib.dto.component.ui.main.config import MainUIComponentConfig
+from app.lib.dto.component.slides_source.slide import Slide
+from app.lib.dto.component.beats_stream.timeline.status import Status as TimelineStatus
 from .main_window import MainWindow
 from .status import Status as MainUIStatus
+from .tap_receptor import TapReceptor
 
 
 class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
@@ -32,6 +33,7 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
         self._beats_stream_control_channel = None
         self._ui_main_window = None
         self._host_channel = None
+        self._tap_receptor = None
         self.ui_main_window.show()
 
     def connect_channel(self, role: ConnectionRole, channel):
@@ -109,6 +111,8 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
             mw.signal_display_next_slide.connect(self.display_next_slide)
             mw.signal_exit.connect(self.host_channel.signal_exit)
             mw.signal_toggle_pause.connect(self.on_toggle_pause)
+            mw.signal_tap.connect(self.tap_tempo)
+            mw.signal_reset_tap.connect(self.reset_tap_tempo)
             self._ui_main_window = mw
         return self._ui_main_window
 
@@ -166,6 +170,20 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
 
     def on_signal_host_connected(self):
         pass
+
+    @property
+    def tap_receptor(self):
+        if self._tap_receptor is None:
+            self._tap_receptor = TapReceptor()
+        return self._tap_receptor
+
+    def tap_tempo(self):
+        self.tap_receptor.recept_tap()
+        if self.tap_receptor.bpm is not None:
+            self.beats_stream_control_channel.signal_set_bpm.emit(self.tap_receptor.bpm)
+
+    def reset_tap_tempo(self):
+        self.tap_receptor.clear_taps()
 
 
 __all__ = ["MainUIComponent"]
