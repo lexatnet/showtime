@@ -1,0 +1,22 @@
+from dataclasses import asdict as dc_asdict
+
+from app.lib.dto.component.metadata import Metadata
+
+
+class MetadataProvider:
+    def __init__(self, data=[]):
+        self._map: dict[str, Metadata] = {}
+
+        for item in data:
+            metadata = Metadata(**item)
+            self._map[metadata.id] = metadata
+
+    def set(self, metas: list[Metadata]):
+        for meta in metas:
+            self._map[meta.id] = meta
+
+    def get(self, ids: list[str]):
+        return [self._map[_id] for _id in ids if _id in self._map]
+
+    def dump(self) -> list[dict]:
+        return [dc_asdict(metadata) for metadata in self._map.values() if metadata]

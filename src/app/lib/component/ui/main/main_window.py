@@ -17,6 +17,9 @@ from PySide6.QtWidgets import (
     QMainWindow,
 )
 
+from app.lib.dto.component.metadata.metadata import Metadata
+from app.lib.dto.component.slides_source.slide import Slide
+
 
 from .overlay import Overlay
 from .display import Display
@@ -24,9 +27,19 @@ from .grid import Grid
 from .status import Status
 
 
+def tags_to_text(tags: list[str]):
+    return " ".join(tags)
+
+
+def text_to_tags(text: str):
+    return list(filter(lambda tag: len(tag) > 0, text.split(" ")))
+
+
 class MainWindow(QMainWindow):
     signal_toggle_pause = Signal()
-    # signal_update_slide_metadata = Signal(SlideMetadata)
+    signal_slide_metadata = Signal(Metadata)
+    signal_unset_slide_metadata = Signal()
+    signal_set_slide_metadata = Signal(Metadata)
     signal_display_next_slide = Signal()
     signal_display_previous_slide = Signal()
     signal_tap = Signal()
@@ -45,11 +58,15 @@ class MainWindow(QMainWindow):
         self._display = None
         self._central_widget = None
         self._overlay_widget = None
+        self._slide_metadata = None
         self._grid = None
+        self.slide: Slide | None = None
         self.is_fullscreen = False
         self._status = Status.IDLE
-
         self._listen_hotkeys = True
+
+        self.signal_slide_metadata.connect(self.set_slide_metadata)
+        self.signal_unset_slide_metadata.connect(lambda: self.set_slide_metadata(None))
 
         self.initUI()
 
@@ -122,27 +139,21 @@ class MainWindow(QMainWindow):
         return super().keyPressEvent(event)
 
     def tag_slide(self):
-        if self.metadata is None:
-            self.logger.info("tagging not available without metadata option")
+        if self.slide_metadata is None:
+            self.logger.info("cant tag")
             return
 
         with self.pause_on():
-            slide_tags = self.metadata.get_slide_tags(
-                slide_id=self.slides[self.current_slide_index]
+            text, ok = QInputDialog.getText(
+                self,
+                "slide tags",
+                "tags:",
+                QLineEdit.Normal,
+                tags_to_text(self.slide_metadata.tags),
             )
-
-            # text, ok = QInputDialog.getText(
-            #     self,
-            #     "slide tags",
-            #     "tags:",
-            #     QLineEdit.Normal,
-            #     tags_to_text(slide_tags),
-            # )
-            # if ok:
-            #     slide_tags = text_to_tags(text)
-            #     self.metadata.set_slide_tags(
-            #         slide_id=self.slides[self.current_slide_index], tags=slide_tags
-            #     )
+            if ok:
+                self.slide_metadata.tags = text_to_tags(text)
+                self.push_slide_metadata(self.slide_metadata)
 
     # _________________________________________
 
@@ -195,7 +206,8 @@ class MainWindow(QMainWindow):
             self._display = Display()
         return self._display
 
-    def display_slide(self, slide):
+    def display_slide(self, slide: Slide):
+        self.slide = slide
         self.display.display_slide(slide)
 
     def closeEvent(self, event):
@@ -244,6 +256,10 @@ class MainWindow(QMainWindow):
     def setWindowTitle(self):
         super().setWindowTitle(self.main_window_title)
 
+    @property
+    def is_paused(self):
+        return self.status in [Status.PAUSED, Status.IDLE]
+
     @contextmanager
     def pause_on(self):
         was_paused = False
@@ -256,3 +272,24 @@ class MainWindow(QMainWindow):
         finally:
             if was_paused:
                 self.toggle_pause()
+
+    @property
+    def slide_metadata(self) -> Metadata:
+        if self._slide_metadata is None:
+            if self.slide is not None:
+                self.slide_metadata = Metadata(id=self.slide.path)
+            else:
+                self.logger.info("slide is not available")
+
+        return self._slide_metadata
+
+    @slide_metadata.setter
+    def slide_metadata(self, value: None | Metadata):
+        if self._slide_metadata != value:
+            self._slide_metadata = value
+
+    def set_slide_metadata(self, val: None | Metadata):
+        self.slide_metadata = val
+
+    def push_slide_metadata(self, data: Metadata):
+        self.signal_set_slide_metadata.emit(data)

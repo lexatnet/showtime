@@ -10,6 +10,7 @@ from .beats_stream.timeline.schema import TimelineComponentConfigSchema
 from .slides_stream.random.schema import RandomSlidesStreamComponentConfigSchema
 from .ui.main.schema import MainUIComponentConfigSchema
 from .monitor.logger.schema import LoggerMonitorComponentConfigSchema
+from .metadata.json.schema import JsonMetadataComponentConfigSchema
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +31,7 @@ class ComponentConfigSchema(Schema):
             ComponentType.SLIDES_STREAM_RANDOM: RandomSlidesStreamComponentConfigSchema,
             ComponentType.UI_MAIN: MainUIComponentConfigSchema,
             ComponentType.MONITOR_LOGGER: LoggerMonitorComponentConfigSchema,
+            ComponentType.METADATA_JSON: JsonMetadataComponentConfigSchema,
         }
         schema = _map[params_type]()
         return schema.load(params)

@@ -17,7 +17,7 @@ class Config:
         self.merge_args(args)
 
     def merge_args(self, args: ArgNamespace):
-        self._config_data.port = args.port
+        pass
 
     def parse_config_data(self, path):
         schema = ConfigDataSchema()
@@ -27,10 +27,6 @@ class Config:
         except ValidationError as error:
             logger.error(error)
             raise error
-
-    @property
-    def port(self) -> int:
-        return self._config_data.port
 
     @property
     def tick_delta(self):

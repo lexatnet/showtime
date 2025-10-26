@@ -19,7 +19,6 @@ load_config() {
         source $SCRIPT_CONFIG
         config_var_names=(
             "CONFIG_FILE_PATH"
-            "METADATA_FILE_PATH"
         )
 
         for var_name in ${config_var_names[@]}; do
@@ -43,7 +42,6 @@ run_app() {
     load_config
     pipenv run python src/main.py \
         --config "$CONFIG_FILE_PATH" \
-        --metadata "$METADATA_FILE_PATH" \
         --log debug
     restore_working_dir
 }

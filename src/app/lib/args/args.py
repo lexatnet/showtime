@@ -26,7 +26,7 @@ class SmartFormatter(argparse.HelpFormatter):
 
 ArgNamespace = namedtuple(
     "ArgNamespace",
-    ["config_file_path", "metadata", "logging_level", "gui", "port"],
+    ["config_file_path", "logging_level", "gui"],
 )
 
 parser = argparse.ArgumentParser(
@@ -56,17 +56,17 @@ parser.add_argument(
 )
 
 
-parser.add_argument(
-    "-m",
-    "--metadata",
-    type=str,
-    dest="metadata",
-    help=(
-        f"R|(default value: {default_metadata_path})\n"
-        "path to json file to store/load slides metadata"
-    ),
-    default=default_metadata_path,
-)
+# parser.add_argument(
+#     "-m",
+#     "--metadata",
+#     type=str,
+#     dest="metadata",
+#     help=(
+#         f"R|(default value: {default_metadata_path})\n"
+#         "path to json file to store/load slides metadata"
+#     ),
+#     default=default_metadata_path,
+# )
 
 parser.add_argument(
     "--log",
@@ -94,14 +94,14 @@ parser.add_argument(
 )
 
 
-parser.add_argument(
-    "-p",
-    "--port",
-    type=create_restricted_int(1111, 2222),
-    dest="port",
-    default=1111,
-    help="listen port",
-)
+# parser.add_argument(
+#     "-p",
+#     "--port",
+#     type=create_restricted_int(1111, 2222),
+#     dest="port",
+#     default=1111,
+#     help="listen port",
+# )
 
 
 def parse_args() -> ArgNamespace:

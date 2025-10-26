@@ -56,10 +56,10 @@ class BeatsStreamControlChannel(BaseChannel):
     def connect_target_channel(self, channel: Self):
         self.signal_action.connect(channel.signal_action)
         self.signal_get_state.connect(channel.signal_get_state)
-        self.signal_set_bpm.connect(self.signal_set_bpm)
+        self.signal_set_bpm.connect(channel.signal_set_bpm)
 
         channel.signal_status_updated.connect(self.signal_status_updated)
-        channel.signal_bpm_updated.connect(channel.signal_bpm_updated)
+        channel.signal_bpm_updated.connect(self.signal_bpm_updated)
 
 
 __all__ = ["BeatsStreamControlChannel"]

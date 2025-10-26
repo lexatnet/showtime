@@ -15,6 +15,8 @@ from PySide6.QtCore import Qt
 # pylint: disable-next=no-name-in-module
 from PySide6.QtGui import QImage, QPixmap, QColor
 
+from app.lib.dto.component.slides_source.slide import Slide
+
 logger = logging.getLogger(__name__)
 
 
@@ -49,9 +51,9 @@ class Display(QWidget):
             self._scene = QGraphicsScene(self)
         return self._scene
 
-    def display_slide(self, slide):
+    def display_slide(self, slide: Slide):
         logger.info("Display slide %s", slide)
-        image = QImage(slide)
+        image = QImage(slide.path)
         if image.isNull():
             logger.info("Cannot load %s", slide)
             return

@@ -6,6 +6,7 @@ from app.lib.dto.component import ComponentConfig
 
 from app.lib.component.beats_stream import TimelineBeatsStreamComponent
 from app.lib.component.slides_source import FolderSlidesSourceComponent
+from app.lib.component.metadata import JsonMetadataComponent
 from app.lib.component.slides_stream import RandomSlidesStreamComponent
 from app.lib.component.monitor import LoggerMonitorComponent
 from app.lib.component.ui import MainUIComponent
@@ -15,6 +16,7 @@ logger = logging.getLogger(__name__)
 _map: dict[ComponentType, Any] = {
     ComponentType.BEATS_STREAM_TIMELINE: TimelineBeatsStreamComponent,
     ComponentType.SLIDES_SOURCE_FOLDER: FolderSlidesSourceComponent,
+    ComponentType.METADATA_JSON: JsonMetadataComponent,
     ComponentType.SLIDES_STREAM_RANDOM: RandomSlidesStreamComponent,
     ComponentType.MONITOR_LOGGER: LoggerMonitorComponent,
     ComponentType.UI_MAIN: MainUIComponent,

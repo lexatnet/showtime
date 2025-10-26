@@ -2,92 +2,94 @@
   "tick_delta": 0.1,
   "components": [
     {
-      "type": "slides_source",
+      "type": "slides_source_folder",
       "name": "main-slides-source",
-      "params": {
-        "type": "folder",
-        "params": {
-          "path": "/home/user/photos/",
-          "slides_extensions": [
-            "jpg",
-            "jpeg",
-            "png",
-            "gif",
-            "bmp",
-            "tiff",
-            "tif"
-          ],
-          "hooks": {
-            "on_load": ""
-          }
-        }
+      "path": "</home/user/photos/>",
+      "slides_extensions": [
+        "jpg",
+        "jpeg",
+        "png",
+        "gif",
+        "bmp",
+        "tiff",
+        "tif"
+      ],
+      "hooks": {
+        "on_load": ""
       }
     },
     {
-      "type": "beats_stream",
+      "type": "metadata_json",
+      "name": "main-metadata",
+      "path": "</home/user/showtime-metadata.json>"
+    },
+    {
+      "type": "beats_stream_timeline",
       "name": "main-beats-stream",
-      "params": {
-        "type": "timeline",
-        "params": {
-          "bpm": 20,
-          "patterns": {
-            "pattern-1": [1, 0, 0, 0],
-            "pattern-2": [1, 0, 0]
-          },
-          "flow": ["pattern-1", "pattern-2", "pattern-1", "pattern-1"],
-          "hooks": {
-            "on_next_beat": "",
-            "on_next_pattern": "",
-            "on_end": ""
-          }
-        }
+      "bpm": 20,
+      "patterns": {
+        "pattern-1": [1, 0, 0, 0],
+        "pattern-2": [1, 0, 0]
+      },
+      "flow": ["pattern-1", "pattern-2", "pattern-1", "pattern-1"],
+      "hooks": {
+        "on_next_beat": "",
+        "on_next_pattern": "",
+        "on_end": ""
       }
     },
     {
-      "type": "slides_stream",
+      "type": "slides_stream_random",
       "name": "main-slide-stream",
-      "params": {
-        "type": "random",
-        "params": {
-          "hooks": {
-            "on_recept_beat": "if load_from_context('beat.pattern_accent') > 0: next()"
-          }
-        }
+      "hooks": {
+        "on_recept_beat": "if load_from_context('beat.pattern_accent') > 0: next()"
       }
     },
     {
-      "type": "monitor",
-      "name": "beat-stream-monitor",
-      "params": {
-        "type": "logger",
-        "params": {}
-      }
+      "type": "monitor_logger",
+      "name": "beat-stream-monitor"
     },
     {
-      "type": "ui",
-      "name": "main-ui",
-      "params": {
-        "type": "main",
-        "params": {}
-      }
+      "type": "ui_main",
+      "name": "main-ui"
     }
   ],
   "connections": [
     {
+      
+      "protocols": ["beats_stream"],
       "sources": ["main-beats-stream"],
       "targets": ["beat-stream-monitor"]
     },
     {
+      "protocols": ["slides_source"],
       "sources": ["main-slides-source"],
       "targets": ["main-slide-stream"]
     },
     {
+      "protocols": ["beats_stream"],
       "sources": ["main-beats-stream"],
       "targets": ["main-slide-stream"]
     },
     {
+      "protocols": ["slides_stream"],
       "sources": ["main-slide-stream"],
       "targets": ["main-ui"]
+    },
+    {
+      "protocols": ["slides_stream_control"],
+      "sources": ["main-ui"],
+      "targets": ["main-slide-stream"]
+    },
+    {
+      "protocols": ["beats_stream_control"],
+      "sources": ["main-ui"],
+      "targets": ["main-beats-stream"]
+    },
+    {
+      "protocols": ["metadata"],
+      "sources": ["main-metadata"],
+      "targets": ["main-slide-stream", "main-ui"]
     }
   ]
 }

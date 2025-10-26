@@ -14,6 +14,7 @@ from app.lib.channel.beats_stream_control import BeatsStreamControlChannel
 from app.lib.channel.slides_source import SlidesSourceChannel
 from app.lib.channel.slides_stream import SlidesStreamChannel
 from app.lib.channel.slides_stream_control import SlidesStreamControlChannel
+from app.lib.channel.metadata import MetadataChannel
 from .components import Components
 
 logger = logging.getLogger(__name__)
@@ -39,6 +40,7 @@ protocol_to_channels_map = {
     Protocol.SLIDES_SOURCE: SlidesSourceChannel,
     Protocol.SLIDES_STREAM: SlidesStreamChannel,
     Protocol.SLIDES_STREAM_CONTROL: SlidesStreamControlChannel,
+    Protocol.METADATA: MetadataChannel,
 }
 
 
