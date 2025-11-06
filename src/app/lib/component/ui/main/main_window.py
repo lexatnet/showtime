@@ -126,6 +126,9 @@ class MainWindow(QMainWindow):
         if event.key() == Qt.Key.Key_T:
             self.tag_slide()
 
+        if event.key() == Qt.Key.Key_V:
+            self.vote_slide()
+
         if event.key() == Qt.Key.Key_B:
             self.tap_tempo()
 
@@ -140,7 +143,7 @@ class MainWindow(QMainWindow):
 
     def tag_slide(self):
         if self.slide_metadata is None:
-            self.logger.info("cant tag")
+            self.logger.warning("cant tag  missing metadata")
             return
 
         with self.pause_on():
@@ -148,11 +151,27 @@ class MainWindow(QMainWindow):
                 self,
                 "slide tags",
                 "tags:",
-                QLineEdit.Normal,
-                tags_to_text(self.slide_metadata.tags),
+                echo=QLineEdit.EchoMode.Normal,
+                text=tags_to_text(self.slide_metadata.tags),
             )
             if ok:
                 self.slide_metadata.tags = text_to_tags(text)
+                self.push_slide_metadata(self.slide_metadata)
+
+    def vote_slide(self):
+        if self.slide_metadata is None:
+            self.logger.warning("cant vote missing metadata")
+            return
+
+        with self.pause_on():
+            val, ok = QInputDialog.getInt(
+                self,
+                "slide rate",
+                "rate:",
+                value=self.slide_metadata.rate,
+            )
+            if ok:
+                self.slide_metadata.rate = val
                 self.push_slide_metadata(self.slide_metadata)
 
     # _________________________________________

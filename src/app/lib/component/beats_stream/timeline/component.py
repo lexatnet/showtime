@@ -19,8 +19,6 @@ from .pattern import Pattern
 from .timeline import Timeline
 from .beats_per_minute import BeatsPerMinute
 
-TICKS_IN_BEAT = 10
-
 
 def create_pattern(name: str, pattern_config: PatternConfig):
     structure = pattern_config.structure
@@ -98,7 +96,7 @@ class TimelineBeatsStreamComponent(
     def bpm(self):
         if self._bpm is None:
             self._bpm = BeatsPerMinute(
-                value=self.config.bpm, ticks_in_beat=TICKS_IN_BEAT
+                value=self.config.bpm, ticks_in_beat=self.config.ticks_in_beat
             )
         return self._bpm
 

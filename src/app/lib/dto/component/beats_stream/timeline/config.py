@@ -17,3 +17,4 @@ class TimelineBeatsStreamComponentConfig(BaseComponentConfig):
     patterns: dict[PatternName, PatternConfig]
     flow: list[PatternName]
     hooks: dict
+    ticks_in_beat: int = 10

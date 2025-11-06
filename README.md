@@ -26,6 +26,8 @@ linux kde screenshot example:<br>
 - `left arrow` - previous image
 - `b` - tap tempo for selected beat stream
 - `r` - reset tap tempo
+- `t` - edit slide tags
+- `v` - edit slide rate
 - `space` - toggle Pause
  
 
@@ -36,19 +38,17 @@ we recommend use `bat` script file which prepare environment only for applicatio
 
 ```bat
 cd <path-to-showtime-application-folder>
-set "METADATA=<path-to-slideshow-metadata>"
 set "CONFIG_FILE=<path-to-slideshow-config>"
 
-showtime.exe --config "%CONFIG_FILE%" --metadata "%METADATA%" --log info
+showtime.exe --config "%CONFIG_FILE%" --log info
 ```
 
 example:
 ```bat
 cd \Users\someuser\apps\showtime
-set "METADATA=C:\Users\someuser\showtime-metadata.json"
 set "CONFIG_FILE=C:\Users\someuser\apps\showtime\showtime-config.json"
 
-showtime.exe --config "%CONFIG_FILE%" --metadata "%METADATA%" --log info
+showtime.exe --config "%CONFIG_FILE%" --log info
 ```
 
 You could create link or shortcut on corresponding `bat` file to execute configured application by mouse click on it.
