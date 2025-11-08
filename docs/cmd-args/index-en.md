@@ -9,11 +9,6 @@ show help message and exit
 >path to configuration file<br>
 
 
-`-m METADATA`,<br>
-`--metadata METADATA`:<br>
->(default value: src/showtime-metadata.json)<br>
->path to json file to store/load slides metadata<br>
-
 
 `--log {error,info,debug}`:<br>
 >(default value: `error`)<br>

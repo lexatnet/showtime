@@ -1,5 +1,7 @@
 # Showtime
 
+[documentation](docs/index.md)
+
 linux kde screenshot example:<br>
 ![linux kde screenshot example](docs/images/screenshot-1.png "linux kde screenshot example")
 
