@@ -77,7 +77,7 @@
 }
 ```
 
-Доступные протоколы:
+Доступные протоколы(`<protocol>`):
 
 - [`beats_stream`](index-ru.md)
 - [`beats_stream_control`](index-ru.md)

@@ -29,10 +29,6 @@ class Config:
             raise error
 
     @property
-    def tick_delta(self):
-        return self._config_data.tick_delta
-
-    @property
     def components(self):
         return self._config_data.components
 

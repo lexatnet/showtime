@@ -10,14 +10,11 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class ConfigData:
-    tick_delta: float
     components: list[ComponentConfigSchema]
     connections: list[ConnectionConfigSchema]
-    port: int | None = None
 
 
 class ConfigDataSchema(Schema):
-    tick_delta = fields.Float()
     components = fields.Method("dump_components", deserialize="load_components")
     connections = fields.Method("dump_connections", deserialize="load_connections")
 
