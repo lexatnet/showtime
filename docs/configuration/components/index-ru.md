@@ -1,4 +1,4 @@
-[Language](index.md)
+[Select Language](index.md)
 
 - [`slides_source_folder`](slides_source_folder/index-ru.md)
 - [`metadata_json`](metadata_json/index-ru.md)

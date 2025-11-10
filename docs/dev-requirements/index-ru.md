@@ -1,4 +1,4 @@
-[Language](index.md)
+[Select Language](index.md)
 
 ## requirements:
 - python 3.12

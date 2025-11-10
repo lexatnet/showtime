@@ -1,4 +1,4 @@
-[Language](index.md)
+[Select Language](index.md)
 
 # Releas process description
 
