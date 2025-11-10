@@ -1,3 +1,5 @@
+[Language](index.md)
+
 ## Конфигурация
 
 Конфигурационный файл хранит настройки приложения и реализован на базе формата `JSON`.
@@ -52,12 +54,12 @@
 
 Доступные типы компонентов(`<component-type>`):
 
-- [`slides_source_folder`](components/slides_source_folder/index-ru.md)
-- [`metadata_json`](components/metadata_json/index-ru.md)
-- [`beats_stream_timeline`](components/beats_stream_timeline/index-ru.md)
-- [`slides_stream_random`](components/slides_stream_random/index-ru.md)
-- [`ui_main`](components/ui_main/index-ru.md)
-- [`monitor_logger`](components/monitor_logger/index-ru.md)
+- [`slides_source_folder`](components/slides_source/folder/index-ru.md)
+- [`metadata_json`](components/metadata/json/index-ru.md)
+- [`beats_stream_timeline`](components/beats_stream/timeline/index-ru.md)
+- [`slides_stream_random`](components/slides_stream/random/index-ru.md)
+- [`ui_main`](components/ui/main/index-ru.md)
+- [`monitor_logger`](components/monitor/logger/index-ru.md)
 
 ### Настройки связей
 
