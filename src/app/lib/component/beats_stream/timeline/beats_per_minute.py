@@ -6,11 +6,10 @@ MINUTE_IN_SEC = 60
 MINUTE_IN_MILLISECONDS = MINUTE_IN_SEC * 1000
 
 
-@dataclass
+@dataclass(slots=True)
 class BeatsPerMinute:
     value: float  # bpm
     ticks_in_beat: int
-    __slots__ = ["value", "ticks_in_beat"]
 
     @property
     def tick_delta(self) -> TimeInterval:

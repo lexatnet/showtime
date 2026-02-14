@@ -1,11 +1,9 @@
 from dataclasses import dataclass
 
 
-@dataclass
+@dataclass(slots=True)
 class Slide:
     path: str
-
-    __slots__ = ["path"]
 
 
 __all__ = [

@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fractions import Fraction
 from app.lib.dto.component.beats_stream.beat import Beat
 
@@ -6,22 +6,26 @@ from app.lib.dto.component.beats_stream.pattern_accent import PatternAccent
 from app.lib.dto.component.beats_stream.pattern_part import PatternPart
 
 
-@dataclass
+@dataclass(slots=True)
 class Pattern:
     id: str
     name: str
-    depth: int
-    length: int
     structure: list[int]
-    __slots__ = ["name", "depth", "length", "structure", "id"]
+    depth: int = field(init=False)
+    length: int = field(init=False)
+    accents: list[int] = field(init=False)
+
+    def __post_init__(self):
+        self.length = len(self.structure)
+        self.accents = list(set(self.structure))
+        self.depth = len(self.accents)
 
     def __setattr__(self, prop, val):
-        super().__setattr__(prop, val)
         if prop == "length":
             self.validate_length(val)
         if prop == "depth":
             self.validate_depth(val)
-        super().__setattr__(prop, val)
+        super(Pattern, self).__setattr__(prop, val)
 
     def validate_depth(self, value: int):
         if value < 0:
@@ -48,13 +52,14 @@ class Pattern:
     def accent(self, beat_index):
         return PatternAccent(
             value=Fraction(
-                numerator=self.structure[beat_index], denominator=self.depth
+                numerator=self.accents.index(self.structure[beat_index]) + 1,
+                denominator=self.depth,
             ),
         )
 
     def part(self, beat_index):
         return PatternPart(
-            value=Fraction(numerator=beat_index, denominator=self.length)
+            value=Fraction(numerator=beat_index + 1, denominator=self.length)
         )
 
     def has_beat(self, beat_index):

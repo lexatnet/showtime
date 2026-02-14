@@ -2,16 +2,14 @@ from fractions import Fraction
 from dataclasses import dataclass
 
 
-@dataclass
+@dataclass(slots=True)
 class PatternAccent:
     value: Fraction
-    __slots__ = ["value"]
 
     def __setattr__(self, prop, val):
-        super().__setattr__(prop, val)
         if prop == "value":
             self.validate_value(val)
-        super().__setattr__(prop, val)
+        super(PatternAccent, self).__setattr__(prop, val)
 
     def validate_value(self, value: Fraction):
         if value < 0:

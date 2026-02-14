@@ -25,8 +25,6 @@ def create_pattern(name: str, pattern_config: PatternConfig):
     return Pattern(
         id=str(uuid.uuid1()),
         name=name,
-        depth=len(set(structure)),
-        length=len(structure),
         structure=structure,
     )
 

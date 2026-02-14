@@ -1,3 +1,6 @@
+from app.lib.dto.component.beats_stream.beat import Beat
+from app.lib.channel.beats_stream import BeatsStreamChannel
+
 from app.lib.channel.beats_stream_control import (
     BeatsStreamControlAction,
     BeatsStreamControlActionData,
@@ -37,6 +40,7 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
         super().__init__(parent, config=config)
         self._slides_stream_channel = None
         self._slides_stream_control_channel = None
+        self._beats_stream_channel = None
         self._beats_stream_control_channel = None
         self._metadata_channel = None
         self._ui_main_window = None
@@ -47,7 +51,9 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
 
     def connect_channel(self, role: ConnectionRole, channel):
         super().connect_channel(role, channel)
-        if isinstance(channel, BeatsStreamControlChannel):
+        if isinstance(channel, BeatsStreamChannel):
+            self.connect_beats_stream_channel(role=role, channel=channel)
+        elif isinstance(channel, BeatsStreamControlChannel):
             self.connect_beats_stream_control_channel(role=role, channel=channel)
         elif isinstance(channel, SlidesStreamChannel):
             self.connect_slides_stream_channel(role=role, channel=channel)
@@ -55,6 +61,14 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
             self.connect_slides_stream_control_channel(role=role, channel=channel)
         elif isinstance(channel, MetadataChannel):
             self.connect_metadata_channel(role=role, channel=channel)
+
+    def connect_beats_stream_channel(
+        self, role: ConnectionRole, channel: BeatsStreamChannel
+    ):
+        if role == ConnectionRole.TARGET:
+            channel.connect_target_channel(self.beats_stream_channel)
+            return
+        raise ExceptionConnectTargetAsSource(channel=channel)
 
     def connect_beats_stream_control_channel(
         self, role: ConnectionRole, channel: BeatsStreamControlChannel
@@ -86,6 +100,15 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
             channel.connect_target_channel(self.metadata_channel)
             return
         raise ExceptionConnectTargetAsSource(channel=channel)
+
+    @property
+    def beats_stream_channel(self) -> BeatsStreamChannel:
+        if self._beats_stream_channel is None:
+            channel_name = f"{self.objectName()}/{Protocol.BEATS_STREAM}"
+            channel = BeatsStreamChannel(parent=self, objectName=channel_name)
+            channel.signal_beat.connect(self.on_signal_beats_stream_beat)
+            self._beats_stream_channel = channel
+        return self._beats_stream_channel
 
     @property
     def beats_stream_control_channel(self) -> BeatsStreamControlChannel:
@@ -186,6 +209,9 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
             self.ui_main_window.status = status
             processed = True
         return processed
+
+    def on_signal_beats_stream_beat(self, beat: Beat):
+        self.ui_main_window.on_beat(beat)
 
     def on_signal_beats_stream_control_status_updated(self, bs_status: TimelineStatus):
         status = self.timeline_status_to_main_ui_status(status=bs_status)

@@ -19,9 +19,11 @@ from PySide6.QtWidgets import (
 
 from app.lib.dto.component.metadata.metadata import Metadata
 from app.lib.dto.component.slides_source.slide import Slide
+from app.lib.dto.component.beats_stream.beat import Beat
 
 
 from .overlay import Overlay
+from .beat_info import BeatInfo
 from .display import Display
 from .grid import Grid
 from .status import Status
@@ -57,7 +59,7 @@ class MainWindow(QMainWindow):
         self._overlay_layout = None
         self._display = None
         self._central_widget = None
-        self._overlay_widget = None
+        self._beat_info_widget = None
         self._slide_metadata = None
         self._grid = None
         self.slide: Slide | None = None
@@ -107,12 +109,12 @@ class MainWindow(QMainWindow):
         return self._grid
 
     @property
-    def overlay_widget(self):
-        if self._overlay_widget is None:
-            self._overlay_widget = Overlay(self)
-            self.grid.layout.addWidget(self._overlay_widget, 0, 0)
+    def beat_info_widget(self):
+        if self._beat_info_widget is None:
+            self._beat_info_widget = BeatInfo(self)
+            self.grid.layout.addWidget(self._beat_info_widget, 0, 0)
             self.grid.layout.addWidget(QWidget(self), 4, 4)
-        return self._overlay_widget
+        return self._beat_info_widget
 
     def toggle_listen_hotkeys(self):
         self._listen_hotkeys = not self._listen_hotkeys
@@ -257,14 +259,6 @@ class MainWindow(QMainWindow):
         self.status = value
 
     @Slot(int)
-    def beat_progress_updated(self, value: int):
-        self.overlay_widget.beat_progress_updated(value)
-
-    @Slot(int)
-    def pattern_progress_updated(self, value: int):
-        self.overlay_widget.pattern_progress_updated(value)
-
-    @Slot(int)
     def bpm_updated(self, value: int):
         self.overlay_widget.bpm_updated(value)
 
@@ -312,3 +306,6 @@ class MainWindow(QMainWindow):
 
     def push_slide_metadata(self, data: Metadata):
         self.signal_set_slide_metadata.emit(data)
+
+    def on_beat(self, beat: Beat):
+        self.beat_info_widget.on_beat(beat)

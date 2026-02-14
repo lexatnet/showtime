@@ -59,7 +59,7 @@
       
       "protocols": ["beats_stream"],
       "sources": ["main-beats-stream"],
-      "targets": ["beat-stream-monitor"]
+      "targets": ["beat-stream-monitor", "main-ui"]
     },
     {
       "protocols": ["slides_source"],
