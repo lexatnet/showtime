@@ -1,3 +1,4 @@
-from .component import BaseComponent
+from .api import BaseComponentAPI
+from .component import BaseComponent, BaseComponentLoggerAdapter
 
-__all__ = ["BaseComponent"]
+__all__ = ["BaseComponent", "BaseComponentAPI", "BaseComponentLoggerAdapter"]

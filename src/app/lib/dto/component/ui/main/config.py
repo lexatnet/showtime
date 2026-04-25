@@ -1,7 +1,206 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from enum import StrEnum, auto
+from typing import Optional, Union, cast
+
+# pylint: disable-next=no-name-in-module
+from PySide6.QtCore import Qt
+
+# pylint: disable-next=no-name-in-module
+from PySide6.QtWidgets import (
+    QBoxLayout,
+)
+
 from app.lib.dto.component.ui.base.config import BaseUIComponentConfig
 
 
-@dataclass
-class MainUIComponentConfig(BaseUIComponentConfig):
+class MainUIWidgetType(StrEnum):
+    SPACER = auto()
+    BPM_INFO = auto()
+    BEAT_INFO = auto()
+    SLIDES_STREAM_INFO = auto()
+
+
+class MainUILayoutType(StrEnum):
+    GRID = auto()
+    VBOX = auto()
+    HBOX = auto()
+
+
+class MainUIVDirection(StrEnum):
+    TOP_TO_BOTTOM = auto()
+    BOTTOM_TO_TOP = auto()
+
+    def to_q_box_layout_direction(self) -> QBoxLayout.Direction:
+        mapping = {
+            MainUIVDirection.TOP_TO_BOTTOM: QBoxLayout.Direction.TopToBottom,
+            MainUIVDirection.BOTTOM_TO_TOP: QBoxLayout.Direction.BottomToTop,
+        }
+        return mapping[self]
+
+
+class MainUIHDirection(StrEnum):
+    LEFT_TO_RIGHT = auto()
+    RIGHT_TO_LEFT = auto()
+
+    def to_q_box_layout_direction(self) -> QBoxLayout.Direction:
+        mapping = {
+            MainUIHDirection.LEFT_TO_RIGHT: QBoxLayout.Direction.LeftToRight,
+            MainUIHDirection.RIGHT_TO_LEFT: QBoxLayout.Direction.RightToLeft,
+        }
+        return mapping[self]
+
+
+class MainUIAlignment(StrEnum):
+    LEADING = auto()
+    LEFT = auto()
+    RIGHT = auto()
+    TRAILING = auto()
+    H_CENTER = auto()
+    JUSTIFY = auto()
+    ABSOLUTE = auto()
+    HORIZONTAL_MASK = auto()
+    TOP = auto()
+    BOTTOM = auto()
+    V_CENTER = auto()
+    CENTER = auto()
+    BASELINE = auto()
+    VERTICAL_MASK = auto()
+
+    def to_qt_alignment_flag(self) -> Qt.AlignmentFlag:
+
+        mapping = {
+            MainUIAlignment.LEADING: Qt.AlignmentFlag.AlignLeading,
+            MainUIAlignment.LEFT: Qt.AlignmentFlag.AlignLeft,
+            MainUIAlignment.RIGHT: Qt.AlignmentFlag.AlignRight,
+            MainUIAlignment.TRAILING: Qt.AlignmentFlag.AlignTrailing,
+            MainUIAlignment.H_CENTER: Qt.AlignmentFlag.AlignHCenter,
+            MainUIAlignment.JUSTIFY: Qt.AlignmentFlag.AlignJustify,
+            MainUIAlignment.ABSOLUTE: Qt.AlignmentFlag.AlignAbsolute,
+            MainUIAlignment.HORIZONTAL_MASK: Qt.AlignmentFlag.AlignHorizontal_Mask,
+            MainUIAlignment.TOP: Qt.AlignmentFlag.AlignTop,
+            MainUIAlignment.BOTTOM: Qt.AlignmentFlag.AlignBottom,
+            MainUIAlignment.V_CENTER: Qt.AlignmentFlag.AlignVCenter,
+            MainUIAlignment.CENTER: Qt.AlignmentFlag.AlignCenter,
+            MainUIAlignment.BASELINE: Qt.AlignmentFlag.AlignBaseline,
+            MainUIAlignment.VERTICAL_MASK: Qt.AlignmentFlag.AlignVertical_Mask,
+        }
+        return mapping[self]
+
+
+class MainUISizingPolicyType(StrEnum):
+    # The sizeHint() is the only acceptable alternative, so the widget can never grow or shrink (e.g. the vertical direction of a push button).
+    FIXED = auto()
+    # The sizeHint() is minimal, and sufficient. The widget can be expanded, but there is no advantage to it being larger (e.g. the horizontal direction of a push button). It cannot be smaller than the size provided by sizeHint().
+    MINIMUM = auto()
+    # The sizeHint() is a maximum. The widget can be shrunk any amount without detriment if other widgets need the space (e.g. a separator line). It cannot be larger than the size provided by sizeHint().
+    MAXIMUM = auto()
+    # The sizeHint() is best, but the widget can be shrunk and still be useful. The widget can be expanded, but there is no advantage to it being larger than sizeHint() (the default QWidget policy).
+    PREFERRED = auto()
+    # The sizeHint() is a sensible size, but the widget can be shrunk and still be useful. The widget can make use of extra space, so it should get as much space as possible (e.g. the horizontal direction of a horizontal slider).
+    EXPANDING = auto()
+    # The sizeHint() is minimal, and sufficient. The widget can make use of extra space, so it should get as much space as possible (e.g. the horizontal direction of a horizontal slider).
+    MINIMUM_EXPANDING = auto()
+    # The sizeHint() is ignored. The widget will get as much space as possible.
+    IGNORED = auto()
+
+
+@dataclass(kw_only=True)
+class MainUIWidgetStylesConfig:
+    background: Optional[str] = None  # color string
+
+
+@dataclass(kw_only=True)
+class MainUIWidgetSizingConfig:
+    horizontal: Optional[MainUISizingPolicyType] = None
+    vertical: Optional[MainUISizingPolicyType] = None
+
+
+@dataclass(kw_only=True)
+class MainUIWidgetConfig:
+    type: MainUIWidgetType
+    area: str
+    styles: Optional[MainUIWidgetStylesConfig] = None
+    sizing: Optional[MainUIWidgetSizingConfig] = None
+
+
+@dataclass(kw_only=True)
+class MainUIAreaConfig:
+    name: Optional[str]
+    layout: Optional["MainUILayoutConfig"] = field(
+        default_factory=lambda: MainUIVBoxLayoutConfig()
+    )
+
+
+@dataclass(kw_only=True)
+class MainUIVBoxAreaConfig(MainUIAreaConfig):
     pass
+
+
+@dataclass(kw_only=True)
+class MainUIHBoxAreaConfig(MainUIAreaConfig):
+    pass
+
+
+@dataclass(kw_only=True)
+class MainUIGridAreaConfig(MainUIAreaConfig):
+    row: int
+    column: int
+
+
+MainUILayoutConfig = Union[
+    "MainUIVBoxLayoutConfig", "MainUIHBoxLayoutConfig", "MainUIGridLayoutConfig"
+]
+
+
+@dataclass(kw_only=True)
+class MainUIGridLayoutRowConfig:
+    stretch_factor: Optional[int]
+    row: Optional[int]
+
+
+@dataclass(kw_only=True)
+class MainUIGridLayoutColumnConfig:
+    stretch_factor: Optional[int]
+    column: Optional[int]
+
+
+@dataclass(kw_only=True)
+class MainUIBaseLayoutConfig:
+    debug: bool = False
+
+
+@dataclass(kw_only=True)
+class MainUIGridLayoutConfig(MainUIBaseLayoutConfig):
+    rows: list[MainUIGridLayoutRowConfig | None]
+    columns: list[MainUIGridLayoutColumnConfig | None]
+    areas: list[MainUIGridAreaConfig]
+
+
+@dataclass(kw_only=True)
+class MainUIVBoxLayoutConfig(MainUIBaseLayoutConfig):
+    direction: Optional[MainUIVDirection] = None
+    alignment: Optional[MainUIAlignment] = None
+    areas: Optional[list[MainUIVBoxAreaConfig]] = field(default=None)
+
+
+@dataclass(kw_only=True)
+class MainUIHBoxLayoutConfig(MainUIBaseLayoutConfig):
+    direction: Optional[MainUIHDirection] = None
+    alignment: Optional[MainUIAlignment] = None
+    areas: Optional[list[MainUIHBoxAreaConfig]] = field(default=None)
+
+
+@dataclass(kw_only=True)
+class MainUIMainWindowOverlayConfig:
+    layout: MainUILayoutConfig
+    widgets: list[MainUIWidgetConfig]
+
+
+@dataclass(kw_only=True)
+class MainUIMainWindowConfig:
+    overlay: Optional[MainUIMainWindowOverlayConfig] = None
+
+
+@dataclass(kw_only=True)
+class MainUIComponentConfig(BaseUIComponentConfig):
+    main_window: Optional[MainUIMainWindowConfig] = None

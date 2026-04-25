@@ -1,0 +1,92 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Python DM: Current File",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${file}",
+            "console": "integratedTerminal",
+            "cwd": "${workspaceFolder}/src",
+            "envFile": "${workspaceFolder}/.dev/dev.env",
+            "env": {
+                "PYDEVD_DISABLE_FILE_VALIDATION": "1",
+                "PYTHONPATH": "${workspaceRoot}/src",
+                "SERVICE_ENVIRONMENT": "development",
+            }
+        },
+        {
+            "name": "Python DM: Event Consumer",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/src/scripts/consume_events.py",
+            "console": "integratedTerminal",
+            "consoleName": "DM: Consumer",
+            "cwd": "${workspaceFolder}/src",
+            "envFile": "${workspaceFolder}/.dev/dev.env",
+            "justMyCode": false,
+            "env": {
+                "PYDEVD_DISABLE_FILE_VALIDATION": "1",
+                "PYTHONPATH": "${workspaceRoot}/src",
+                "SERVICE_ENVIRONMENT": "development",
+            }
+        },
+        {
+            "name": "Python DM: Event Dispatcher",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/src/scripts/dispatch_events.py",
+            "console": "integratedTerminal",
+            "consoleName": "DM: Dispatcher",
+            "cwd": "${workspaceFolder}/src",
+            "envFile": "${workspaceFolder}/.dev/dev.env",
+            "justMyCode": false,
+            "env": {
+                "PYDEVD_DISABLE_FILE_VALIDATION": "1",
+                "PYTHONPATH": "${workspaceRoot}/src",
+                "SERVICE_ENVIRONMENT": "development",
+            }
+        },
+        {
+            "name": "Python: DM - Flask App",
+            "type": "debugpy",
+            "request": "launch",
+            "console": "integratedTerminal",
+            "consoleName": "DM: Flask app",
+            "program": "${workspaceFolder}/src/run.py",
+            "cwd": "${workspaceFolder}",
+            "env": {
+                "PYDEVD_DISABLE_FILE_VALIDATION": "1",
+                "PYTHONPATH": "${workspaceRoot}",
+                "SERVICE_ENVIRONMENT": "development",
+            }
+        },
+        {
+            "name": "Python: Debug Tests",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${file}",
+            "purpose": [
+                "debug-test"
+            ],
+            "console": "integratedTerminal",
+            "justMyCode": false
+        },
+        {
+            "name": "Python: Remote Attach",
+            "type": "debugpy",
+            "request": "attach",
+            "connect": {
+                "host": "localhost",
+                "port": 5678
+            },
+            "pathMappings": [
+                {
+                    "localRoot": "${workspaceFolder}/src",
+                    "remoteRoot": "/cde/tl/src"
+                }
+            ],
+            "justMyCode": false
+        }
+    ]
+}

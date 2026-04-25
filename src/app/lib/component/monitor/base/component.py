@@ -1,28 +1,28 @@
 from abc import abstractmethod
-from app.lib.channel.base import ExceptionConnectTargetAsSource
-from app.lib.dto.component.monitor.base.config import BaseMonitorComponentConfig
-from app.lib.component.base import BaseComponent
-from app.lib.channel.beats_stream import BeatsStreamChannel
-from app.lib.channel.slides_stream import SlidesStreamChannel
-from app.lib.channel.slides_source import SlidesSourceChannel
-from app.lib.channel.slides_stream_control import SlidesStreamControlChannel
-from app.lib.dto.connection.protocol import Protocol
-from app.lib.channel.connection_role import ConnectionRole
-
 from typing import TypeVar
+
+from app.lib.channel.base import ExceptionConnectTargetAsSource
+from app.lib.channel.beats_stream import BeatsStreamChannel
+from app.lib.channel.connection_role import ConnectionRole
+from app.lib.channel.slides_source import SlidesSourceChannel
+from app.lib.channel.slides_stream import SlidesStreamChannel
+from app.lib.channel.slides_stream_control import SlidesStreamControlChannel
+from app.lib.component.base import BaseComponent
+from app.lib.dto.component.monitor.base.config import BaseMonitorComponentConfig
+from app.lib.dto.connection.protocol import Protocol
 
 T = TypeVar("T")
 
 
 class BaseMonitorComponent[T: BaseMonitorComponentConfig](BaseComponent[T]):
-    def __init__(self, /, parent=..., *, config=...):
+    def __init__(self, /, parent=..., *, config=...) -> None:
         super().__init__(parent, config=config)
-        self._beats_stream_channel = None
-        self._slides_source_channel = None
-        self._slides_stream_channel = None
-        self._slides_stream_control_channel = None
+        self._beats_stream_channel: BeatsStreamChannel | None = None
+        self._slides_source_channel: SlidesSourceChannel | None = None
+        self._slides_stream_channel: SlidesStreamChannel | None = None
+        self._slides_stream_control_channel: SlidesStreamControlChannel | None = None
 
-    def connect_channel(self, role: ConnectionRole, channel):
+    def connect_channel(self, role: ConnectionRole, channel) -> None:
         super().connect_channel(role, channel)
         if isinstance(channel, BeatsStreamChannel):
             self.connect_beats_stream_channel(role=role, channel=channel)
@@ -73,7 +73,7 @@ class BaseMonitorComponent[T: BaseMonitorComponentConfig](BaseComponent[T]):
 
     def connect_beats_stream_channel(
         self, role: ConnectionRole, channel: BeatsStreamChannel
-    ):
+    ) -> None:
         if role == ConnectionRole.TARGET:
             channel.connect_target_channel(self.beats_stream_channel)
             return
@@ -81,7 +81,7 @@ class BaseMonitorComponent[T: BaseMonitorComponentConfig](BaseComponent[T]):
 
     def connect_slides_source_channel(
         self, role: ConnectionRole, channel: SlidesSourceChannel
-    ):
+    ) -> None:
         if role == ConnectionRole.TARGET:
             channel.connect_target_channel(self.slides_source_channel)
             return
@@ -89,7 +89,7 @@ class BaseMonitorComponent[T: BaseMonitorComponentConfig](BaseComponent[T]):
 
     def connect_slides_stream_channel(
         self, role: ConnectionRole, channel: SlidesStreamChannel
-    ):
+    ) -> None:
         if role == ConnectionRole.TARGET:
             channel.connect_target_channel(self.slides_stream_channel)
             return
@@ -97,14 +97,14 @@ class BaseMonitorComponent[T: BaseMonitorComponentConfig](BaseComponent[T]):
 
     def connect_slides_stream_control_channel(
         self, role: ConnectionRole, channel: SlidesStreamControlChannel
-    ):
+    ) -> None:
         if role == ConnectionRole.TARGET:
             channel.connect_target_channel(self.slides_stream_control_channel)
             return
         raise ExceptionConnectTargetAsSource(channel=channel)
 
     @abstractmethod
-    def on_signal(self, *args):
+    def on_signal(self, *args) -> None:
         raise NotImplementedError("Subclasses must implement this method")
 
 

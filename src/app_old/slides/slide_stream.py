@@ -1,20 +1,22 @@
-from app.beat.beat import Beat
-from app.beat.beats_receptor import BeatsReceptor
-from app.core.config.config import SlideStreamParams, SlidesStreamName
-from app.lib.expressions import Context, ContextValue, Expression, Script
-from app.slides.sources.base import SlidesSourceBase
-from .slide_receptor import SlideReceptor
 import logging
 from functools import wraps
+
+from app.beat.beat import Beat
+from app.beat.beats_receptor import BeatsReceptor
+from app.core.config.config import SlidesStreamName, SlideStreamParams
+from app.slides.sources.base import SlidesSourceBase
+
+from app.lib.expressions import Context, ContextValue, Expression, Script
+
+from .slide_receptor import SlideReceptor
 
 logger = logging.getLogger(__name__)
 
 
 class SlidesStreamAPI:
-
-    def __init__(self, params):
+    def __init__(self, params) -> None:
         logging.warning(
-            f"Params %s",
+            "Params %s",
             params,
         )
         self._params = params
@@ -67,7 +69,7 @@ class SlideStream(BeatsReceptor):
         receptor: SlideReceptor,
         slides_source: SlidesSourceBase,
         params: SlideStreamParams,
-    ):
+    ) -> None:
         self._name = name
         self._current_slide_index = 0
         self._slide_receptor = receptor

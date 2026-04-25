@@ -1,7 +1,6 @@
 import logging
 from marshmallow import Schema, ValidationError, fields
 
-
 logger = logging.getLogger(__name__)
 
 

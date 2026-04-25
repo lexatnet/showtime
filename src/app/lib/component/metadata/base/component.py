@@ -8,13 +8,12 @@ from app.lib.dto.component.metadata.base.config import (
 from app.lib.component.base import BaseComponent
 from app.lib.channel.metadata import (
     GetMetadataRequest,
-    GetMetadataReresponse,
+    GetMetadataResponse,
     MetadataChannel,
     SetMetadataRequest,
 )
 from app.lib.dto.connection.protocol import Protocol
 from app.lib.channel.connection_role import ConnectionRole
-
 
 T = TypeVar("T")
 
@@ -53,7 +52,7 @@ class BaseMetadataComponent[T: BaseMetadataComponentConfig](BaseComponent[T]):
         self, channel: MetadataChannel, req: GetMetadataRequest
     ):
         channel.signal_metadata.emit(
-            GetMetadataReresponse(data=self.get_metadata(ids=req.ids))
+            GetMetadataResponse(data=self.get_metadata(ids=req.ids))
         )
 
     def on_signal_metadata_set_metadata(

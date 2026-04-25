@@ -1,28 +1,29 @@
-from app.lib.component.slides_source.base import BaseSlidesSourceComponent
-from app.lib.dto.component.slides_source.slide import Slide
 from app.lib.channel.slides_source import (
     SlidesData,
     SlidesSourceState,
     SlidesSourceStateData,
 )
+from app.lib.component.slides_source.base import BaseSlidesSourceComponent
 from app.lib.dto.component.slides_source.folder.config import (
     FolderSlidesSourceComponentConfig,
 )
+from app.lib.dto.component.slides_source.slide import Slide
+
 from .get_files import get_files
 
 
 class FolderSlidesSourceComponent(
     BaseSlidesSourceComponent[FolderSlidesSourceComponentConfig]
 ):
-    def __init__(self, /, parent=..., *, config=...):
+    def __init__(self, /, parent=..., *, config=...) -> None:
         super().__init__(parent=parent, config=config)
 
-    def on_signal_slides_source_get_state(self):
+    def on_signal_slides_source_get_state(self) -> None:
         self.slides_source_channel.signal_state.emit(
             SlidesSourceStateData(state=SlidesSourceState.READY)
         )
 
-    def on_signal_slides_source_get_slides(self):
+    def on_signal_slides_source_get_slides(self) -> None:
         slides = self.load()
         self.slides_source_channel.signal_slides.emit(SlidesData(slides=slides))
 

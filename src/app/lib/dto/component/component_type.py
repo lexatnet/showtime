@@ -6,6 +6,6 @@ class ComponentType(StrEnum):
     SLIDES_SOURCE_FOLDER = auto()
     METADATA_JSON = auto()
     BEATS_STREAM_TIMELINE = auto()
-    SLIDES_STREAM_RANDOM = auto()
+    SLIDES_STREAM = auto()
     UI_MAIN = auto()
     MONITOR_LOGGER = auto()

@@ -1,11 +1,10 @@
+import argparse
 import os
 import sys
-import argparse
 from collections import namedtuple
-from .logging_level import LoggingLevel
 
 from .create_restricted_num import create_restricted_int
-
+from .logging_level import LoggingLevel
 
 application_executable = sys.argv[0]
 application_folder = os.path.dirname(application_executable)
@@ -24,10 +23,14 @@ class SmartFormatter(argparse.HelpFormatter):
         return argparse.HelpFormatter._split_lines(self, text, width)
 
 
-ArgNamespace = namedtuple(
-    "ArgNamespace",
-    ["config_file_path", "logging_level", "gui"],
-)
+from typing import Protocol
+
+
+class ArgNamespace(Protocol):
+    config_file_path: str
+    logging_level: LoggingLevel
+    gui: bool
+
 
 parser = argparse.ArgumentParser(
     prog="Showtime",
@@ -51,7 +54,7 @@ parser.add_argument(
     "--config",
     type=str,
     dest="config_file_path",
-    help=(f"R|(default value: {default_config_path})\n" "path to configuration file"),
+    help=(f"R|(default value: {default_config_path})\npath to configuration file"),
     default=default_config_path,
 )
 

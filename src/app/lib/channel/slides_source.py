@@ -6,8 +6,8 @@ from typing import Self
 from PySide6.QtCore import Signal
 
 from app.lib.channel.base import BaseChannel
-from app.lib.dto.connection.protocol import Protocol
 from app.lib.dto.component.slides_source.slide import Slide
+from app.lib.dto.connection.protocol import Protocol
 
 
 class SlidesSourceState(StrEnum):
@@ -36,16 +36,16 @@ class SlidesSourceChannel(BaseChannel):
         parent=...,
         *,
         objectName=...,
-    ):
+    ) -> None:
         super().__init__(parent, objectName=objectName, protocol=Protocol.SLIDES_SOURCE)
 
-    def connect_source_channel(self, channel: Self):
+    def connect_source_channel(self, channel: Self) -> None:
         self.signal_get_state.connect(channel.signal_get_state)
         channel.signal_state.connect(self.signal_state)
         self.signal_get_slides.connect(channel.signal_get_slides)
         channel.signal_slides.connect(self.signal_slides)
 
-    def connect_target_channel(self, channel: Self):
+    def connect_target_channel(self, channel: Self) -> None:
         channel.signal_get_state.connect(self.signal_get_state)
         self.signal_state.connect(channel.signal_state)
         channel.signal_get_slides.connect(self.signal_get_slides)

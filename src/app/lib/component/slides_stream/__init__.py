@@ -1,1 +1,1 @@
-from .random import RandomSlidesStreamComponent
+from .base import BaseSlidesStreamComponent

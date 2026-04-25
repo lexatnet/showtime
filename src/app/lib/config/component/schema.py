@@ -1,16 +1,18 @@
 import logging
-from typing import TypedDict
+from typing import Any, Mapping, Type, TypedDict
+
 from marshmallow import Schema, ValidationError, fields
 
-from app.lib.dto.component.component_type import ComponentType
+from app.lib.config.component.base.schema import BaseComponentConfigSchema
 from app.lib.dto.component import ComponentConfig
+from app.lib.dto.component.component_type import ComponentType
 
-from .slides_source.folder.schema import FolderSlidesSourceComponentConfigSchema
 from .beats_stream.timeline.schema import TimelineComponentConfigSchema
-from .slides_stream.random.schema import RandomSlidesStreamComponentConfigSchema
-from .ui.main.schema import MainUIComponentConfigSchema
-from .monitor.logger.schema import LoggerMonitorComponentConfigSchema
 from .metadata.json.schema import JsonMetadataComponentConfigSchema
+from .monitor.logger.schema import LoggerMonitorComponentConfigSchema
+from .slides_source.folder.schema import FolderSlidesSourceComponentConfigSchema
+from .slides_stream.base.schema import BaseSlidesStreamComponentConfigSchema
+from .ui.main.schema import MainUIComponentConfigSchema
 
 logger = logging.getLogger(__name__)
 
@@ -25,10 +27,10 @@ class ComponentConfigSchema(Schema):
     type = fields.String()
 
     def create_config(self, params_type: ComponentType, params: dict):
-        _map = {
+        _map: dict[ComponentType, Type[BaseComponentConfigSchema]] = {
             ComponentType.SLIDES_SOURCE_FOLDER: FolderSlidesSourceComponentConfigSchema,
             ComponentType.BEATS_STREAM_TIMELINE: TimelineComponentConfigSchema,
-            ComponentType.SLIDES_STREAM_RANDOM: RandomSlidesStreamComponentConfigSchema,
+            ComponentType.SLIDES_STREAM: BaseSlidesStreamComponentConfigSchema,
             ComponentType.UI_MAIN: MainUIComponentConfigSchema,
             ComponentType.MONITOR_LOGGER: LoggerMonitorComponentConfigSchema,
             ComponentType.METADATA_JSON: JsonMetadataComponentConfigSchema,

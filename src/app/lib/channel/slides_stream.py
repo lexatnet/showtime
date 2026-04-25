@@ -17,13 +17,13 @@ class SlidesStreamChannel(BaseChannel):
         parent=...,
         *,
         objectName=...,
-    ):
+    ) -> None:
         super().__init__(parent, objectName=objectName, protocol=Protocol.SLIDES_STREAM)
 
-    def connect_source_channel(self, channel: Self):
+    def connect_source_channel(self, channel: Self) -> None:
         channel.signal_slide.connect(self.signal_slide)
 
-    def connect_target_channel(self, channel: Self):
+    def connect_target_channel(self, channel: Self) -> None:
         self.signal_slide.connect(channel.signal_slide)
 
 

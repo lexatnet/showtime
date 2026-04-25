@@ -1,0 +1,6 @@
+from typing import Protocol
+
+
+class BaseSlidesStreamAPIProto(Protocol):
+    def __init__(self, x: int) -> None: ...
+    def on_after_metadata_loaded(self) -> None: ...

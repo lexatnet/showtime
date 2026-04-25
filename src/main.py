@@ -1,20 +1,21 @@
-import sys
+""""""
+
 import logging
-from wakepy import keep
-from app.lib.save_pid import save_pid
-from app.lib.args import ArgNamespace, parse_args
-from app.lib.config.config import Config
-from app.lib.log import setup_logger
-from app.lib.host import Host
-
-
-# pylint: disable-next=no-name-in-module
-from PySide6.QtWidgets import QApplication
+import signal
+import sys
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import QCoreApplication
 
-import signal
+# pylint: disable-next=no-name-in-module
+from PySide6.QtWidgets import QApplication
+from wakepy import keep
+
+from app.lib.args import ArgNamespace, parse_args
+from app.lib.config.config import Config
+from app.lib.host import Host
+from app.lib.log import setup_logger
+from app.lib.save_pid import save_pid
 
 # class MainWindow(QMainWindow):
 

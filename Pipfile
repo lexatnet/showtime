@@ -16,6 +16,8 @@ pyinstaller = "*"
 pywin32-ctypes = "*"
 pydeps = "*"
 pre-commit = "*"
+ruff = "*"
+mypy = "*"
 
 [requires]
-python_version = "3.12.3"
+python_version = "3.14.3"

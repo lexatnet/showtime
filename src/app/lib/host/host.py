@@ -1,24 +1,24 @@
 import logging
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtCore import QObject, QTimer, Slot, QCoreApplication
-
+from PySide6.QtCore import QCoreApplication, QObject, QTimer, Slot
 
 from app.lib.channel.base import ExceptionConnectSourceAsTarget
+from app.lib.channel.connectable import Connectable, ConnectableQObjectMeta
 from app.lib.channel.connection_role import ConnectionRole
-from app.lib.dto.connection.protocol import Protocol
 from app.lib.channel.host import HostChannel
-from app.lib.constants import CORE_HOST_NAME
 from app.lib.config import Config
+from app.lib.constants import CORE_HOST_NAME
+from app.lib.dto.connection.protocol import Protocol
+
 from .components import Components
 from .linker import Linker
-from app.lib.channel.connectable import Connectable, ConnectableQObjectMeta
 
 logger = logging.getLogger(__name__)
 
 
 class Host(QObject, Connectable, metaclass=ConnectableQObjectMeta):
-    def __init__(self, *, app: QCoreApplication = ..., config: Config = ...):
+    def __init__(self, *, app: QCoreApplication, config: Config):
         super().__init__(parent=None, objectName=CORE_HOST_NAME)
         self.name = CORE_HOST_NAME
         self.app = app
@@ -27,8 +27,8 @@ class Host(QObject, Connectable, metaclass=ConnectableQObjectMeta):
         self.timer.timeout.connect(self.on_event_loop_iteration)
         self.timer.start(0)  # Start with 0ms interval for near-continuous execution
         self._components = None
-        self._linker = None
-        self._host_channel = None
+        self._linker: Linker | None = None
+        self._host_channel: HostChannel | None = None
 
     def on_event_loop_iteration(self):
         # This function will be called on each timer timeout, effectively

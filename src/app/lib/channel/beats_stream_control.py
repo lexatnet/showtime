@@ -6,8 +6,8 @@ from typing import Self
 from PySide6.QtCore import Signal
 
 from app.lib.channel.base import BaseChannel
-from app.lib.dto.connection.protocol import Protocol
 from app.lib.dto.component.beats_stream.timeline.status import Status
+from app.lib.dto.connection.protocol import Protocol
 
 
 class BeatsStreamControlAction(StrEnum):
@@ -40,12 +40,12 @@ class BeatsStreamControlChannel(BaseChannel):
         parent=...,
         *,
         objectName=...,
-    ):
+    ) -> None:
         super().__init__(
             parent, objectName=objectName, protocol=Protocol.BEATS_STREAM_CONTROL
         )
 
-    def connect_source_channel(self, channel: Self):
+    def connect_source_channel(self, channel: Self) -> None:
         channel.signal_action.connect(self.signal_action)
         channel.signal_get_state.connect(self.signal_get_state)
         channel.signal_set_bpm.connect(self.signal_set_bpm)
@@ -53,7 +53,7 @@ class BeatsStreamControlChannel(BaseChannel):
         self.signal_status_updated.connect(channel.signal_status_updated)
         self.signal_bpm_updated.connect(channel.signal_bpm_updated)
 
-    def connect_target_channel(self, channel: Self):
+    def connect_target_channel(self, channel: Self) -> None:
         self.signal_action.connect(channel.signal_action)
         self.signal_get_state.connect(channel.signal_get_state)
         self.signal_set_bpm.connect(channel.signal_set_bpm)

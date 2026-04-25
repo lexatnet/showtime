@@ -15,7 +15,7 @@ class GetMetadataRequest:
 
 
 @dataclass
-class GetMetadataReresponse:
+class GetMetadataResponse:
     data: list[Metadata]
 
 
@@ -26,7 +26,7 @@ class SetMetadataRequest:
 
 class MetadataChannel(BaseChannel):
     signal_get_metadata = Signal(GetMetadataRequest)
-    signal_metadata = Signal(GetMetadataReresponse)
+    signal_metadata = Signal(GetMetadataResponse)
     signal_set_metadata = Signal(SetMetadataRequest)
 
     def __init__(
@@ -35,15 +35,15 @@ class MetadataChannel(BaseChannel):
         parent=...,
         *,
         objectName=...,
-    ):
+    ) -> None:
         super().__init__(parent, objectName=objectName, protocol=Protocol.SLIDES_STREAM)
 
-    def connect_source_channel(self, channel: Self):
+    def connect_source_channel(self, channel: Self) -> None:
         channel.signal_metadata.connect(self.signal_metadata)
         self.signal_get_metadata.connect(channel.signal_get_metadata)
         self.signal_set_metadata.connect(channel.signal_set_metadata)
 
-    def connect_target_channel(self, channel: Self):
+    def connect_target_channel(self, channel: Self) -> None:
         self.signal_metadata.connect(channel.signal_metadata)
         channel.signal_get_metadata.connect(self.signal_get_metadata)
         channel.signal_set_metadata.connect(self.signal_set_metadata)

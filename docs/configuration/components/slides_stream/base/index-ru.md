@@ -1,15 +1,16 @@
-# Компонент  `slides_source_folder`
+# Компонент  `slides_stream`
 
 Предтавляет собой компонент предосталяющий поток слайдов.
 зависит от компонентов и должен быть связан с компонентами:
 
 [`beats_stream`](../../beats_stream/index-ru.md)
+[`slides_source`](../../slides_source/index-ru.md)
 
 
 
 ```json
 {
-  "type": "slides_stream_random",
+  "type": "slides_stream",
   "name": "main-slide-stream",
   "hooks": {
     "on_recept_beat": "if load_from_context('beat.pattern_accent') > 0: next()"
@@ -19,7 +20,7 @@
 
 ## `type`
 
-Тип компонента. Общее поле для настройки всех компонентов указывающее тип компонента. Для данного типа компонента: `slides_source_folder` 
+Тип компонента. Общее поле для настройки всех компонентов указывающее тип компонента. Для данного типа компонента: `slides_stream` 
 
 ## `name`
 

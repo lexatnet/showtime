@@ -1,1 +1,1 @@
-load-plugins=pylint.extensions.docparams,pylint.extensions.docstyle
+; load-plugins=pylint.extensions.docparams,pylint.extensions.docstyle

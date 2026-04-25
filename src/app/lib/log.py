@@ -1,7 +1,7 @@
-from contextlib import contextmanager
-from enum import StrEnum
 import logging
 import sys
+from contextlib import contextmanager
+from enum import StrEnum
 from functools import partial
 
 
@@ -44,7 +44,7 @@ def logging_section(logger, level="debug", label="Секция логирова�
 
 
 class DefferedCallProxy[T]:
-    def __init__(self, instance: T):
+    def __init__(self, instance: T) -> None:
         self._calls = []
         self._instance = instance
         self._instance_methods = [
@@ -70,7 +70,7 @@ class DefferedCallProxy[T]:
 
 
 class DeferredLoggerAdapter(logging.LoggerAdapter):
-    def __init__(self, logger, extra=None):
+    def __init__(self, logger, extra=None) -> None:
         super().__init__(logger, extra)
         self._instance = logger
         self._calls = []
@@ -97,7 +97,7 @@ class DeferredLoggerAdapter(logging.LoggerAdapter):
             return wrapper
         return super().__getattribute__(name)
 
-    def resolve_call(self):
+    def resolve_call(self) -> None:
         for call in self._calls:
             call()
 

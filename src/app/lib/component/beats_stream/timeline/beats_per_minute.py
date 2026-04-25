@@ -17,7 +17,7 @@ class BeatsPerMinute:
             (MINUTE_IN_MILLISECONDS / self.value) * (1 / self.ticks_in_beat)
         )
 
-    def next_beat(self, ticks_count):
+    def next_beat(self, ticks_count) -> bool:
         return ticks_count >= self.ticks_in_beat
 
     def __float__(self) -> float:

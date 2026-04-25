@@ -1,31 +1,47 @@
 from contextlib import contextmanager
+from dataclasses import asdict
 from logging import Logger, getLogger
+from pprint import pprint
+from typing import Optional
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import Qt, Signal, Slot
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtGui import QShortcut, QKeySequence
+from PySide6.QtGui import QColor, QKeySequence, QPalette, QShortcut
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import (
     QApplication,
-    QWidget,
-    QStackedLayout,
     QInputDialog,
     QLineEdit,
     QMainWindow,
+    QStackedLayout,
+    QWidget,
 )
 
+from app.lib.channel.beats_stream_timeline_control import (
+    BeatsStreamTimelineControlStateData,
+)
+from app.lib.channel.slides_stream_control import SlidesStreamControlStateData
+from app.lib.component.ui.main.spacer import Spacer
+from app.lib.component.ui.main.timeline_info import TimelineInfo
+from app.lib.dto.component.beats_stream.beat import Beat
 from app.lib.dto.component.metadata.metadata import Metadata
 from app.lib.dto.component.slides_source.slide import Slide
-from app.lib.dto.component.beats_stream.beat import Beat
+from app.lib.dto.component.ui.main.config import (
+    MainUIMainWindowConfig,
+    MainUIWidgetSizingConfig,
+    MainUIWidgetStylesConfig,
+    MainUIWidgetType,
+)
 
-
-from .overlay import Overlay
 from .beat_info import BeatInfo
+from .bpm_info import BpmInfo
 from .display import Display
 from .grid import Grid
+from .overlay import Overlay
+from .slides_stream_info import SlidesStreamInfo
 from .status import Status
 
 
@@ -35,6 +51,34 @@ def tags_to_text(tags: list[str]):
 
 def text_to_tags(text: str):
     return list(filter(lambda tag: len(tag) > 0, text.split(" ")))
+
+
+class Color(QWidget):
+    def __init__(self, color):
+        super().__init__()
+        self.setAutoFillBackground(True)
+
+        palette = self.palette()
+        palette.setColor(QPalette.ColorRole.Window, QColor(color))
+        self.setPalette(palette)
+
+
+def configure_widget_palette(widget: QWidget, config: MainUIWidgetStylesConfig):
+    palette = widget.palette()
+    updated = False
+    if config.background:
+        pprint("GGGGGG")
+        updated = True
+        color = QColor.fromString(config.background)
+        palette.setColor(QPalette.ColorRole.Window, color)
+        widget.setAutoFillBackground(True)
+
+    if updated:
+        widget.setPalette(palette)
+
+
+def configure_widget_sizing(widget: QWidget, config: MainUIWidgetSizingConfig):
+    pass
 
 
 class MainWindow(QMainWindow):
@@ -52,16 +96,20 @@ class MainWindow(QMainWindow):
     def __init__(
         self,
         logger: Logger = getLogger(__name__),
-    ):
+        config: Optional[MainUIMainWindowConfig] = None,
+    ) -> None:
         super().__init__()
         self.logger = logger
+        self.config = config
         self._main_layout = None
-        self._overlay_layout = None
-        self._display = None
+        self._overlay = None
+        self._display: Display | None = None
         self._central_widget = None
-        self._beat_info_widget = None
-        self._slide_metadata = None
-        self._grid = None
+        self.beat_info_widget: BeatInfo | None = None
+        self.bpm_info_widget: BpmInfo | None = None
+        self.slides_stream_info_widget: SlidesStreamInfo | None = None
+        self._slide_metadata: Metadata | None = None
+        self._grid: Grid | None = None
         self.slide: Slide | None = None
         self.is_fullscreen = False
         self._status = Status.IDLE
@@ -72,7 +120,7 @@ class MainWindow(QMainWindow):
 
         self.initUI()
 
-    def initUI(self):
+    def initUI(self) -> None:
         self.setWindowTitle()
         self.init_main_view()
 
@@ -82,6 +130,9 @@ class MainWindow(QMainWindow):
 
     def init_main_view(self):
         self.main_layout.addWidget(self.display.view)
+        if self.overlay:
+            self.main_layout.addWidget(self.overlay)
+            self.main_layout.setCurrentIndex(1)
 
     @property
     def main_layout(self):
@@ -101,20 +152,63 @@ class MainWindow(QMainWindow):
         return self._central_widget
 
     @property
+    def overlay(self):
+        if self._overlay is None and self.config.overlay is not None:
+            overlay = Overlay(self, config=self.config.overlay.layout)
+
+            for widget_config in self.config.overlay.widgets:
+                self.logger.info(widget_config)
+                if widget_config.type == MainUIWidgetType.SPACER:
+                    widget = Spacer(self)
+                elif (
+                    widget_config.type == MainUIWidgetType.BEAT_INFO
+                    and self.beat_info_widget is None
+                ):
+                    widget = BeatInfo(self)
+                    self.beat_info_widget = widget
+                elif (
+                    widget_config.type == MainUIWidgetType.BPM_INFO
+                    and self.bpm_info_widget is None
+                ):
+                    widget = BpmInfo(self)
+                    self.bpm_info_widget = widget
+                elif (
+                    widget_config.type == MainUIWidgetType.SLIDES_STREAM_INFO
+                    and self.slides_stream_info_widget is None
+                ):
+                    widget = SlidesStreamInfo(self)
+                    self.slides_stream_info_widget = widget
+
+                if widget:
+                    if widget_config.styles:
+                        configure_widget_palette(
+                            widget=widget, config=widget_config.styles
+                        )
+                    if widget_config.sizing:
+                        configure_widget_sizing(
+                            widget=widget, config=widget_config.sizing
+                        )
+                    overlay.addWidget(widget=widget, area_name=widget_config.area)
+
+                self._overlay = overlay
+        return self._overlay
+
+    @property
     def grid(self):
         if self._grid is None:
             self._grid = Grid(self)
             self.main_layout.addWidget(self._grid)
             self.main_layout.setCurrentIndex(1)
+            self._grid.layout.addWidget(QWidget(self), 0, 0)
+            self._grid.layout.addWidget(QWidget(self), 2, 2)
+
         return self._grid
 
-    @property
-    def beat_info_widget(self):
-        if self._beat_info_widget is None:
-            self._beat_info_widget = BeatInfo(self)
-            self.grid.layout.addWidget(self._beat_info_widget, 0, 0)
-            self.grid.layout.addWidget(QWidget(self), 4, 4)
-        return self._beat_info_widget
+    # def timeline_info_widget(self) -> TimelineInfo:
+    #     if self._timeline_info_widget is None:
+    #         self._timeline_info_widget = TimelineInfo(self)
+    #         self.grid.layout.addWidget(self._timeline_info_widget, 3, 0)
+    #     return self._timeline_info_widget
 
     def toggle_listen_hotkeys(self):
         self._listen_hotkeys = not self._listen_hotkeys
@@ -143,7 +237,7 @@ class MainWindow(QMainWindow):
 
         return super().keyPressEvent(event)
 
-    def tag_slide(self):
+    def tag_slide(self) -> None:
         if self.slide_metadata is None:
             self.logger.warning("cant tag  missing metadata")
             return
@@ -154,13 +248,15 @@ class MainWindow(QMainWindow):
                 "slide tags",
                 "tags:",
                 echo=QLineEdit.EchoMode.Normal,
-                text=tags_to_text(self.slide_metadata.tags),
+                text=tags_to_text(
+                    self.slide_metadata.tags if self.slide_metadata.tags else []
+                ),
             )
             if ok:
                 self.slide_metadata.tags = text_to_tags(text)
                 self.push_slide_metadata(self.slide_metadata)
 
-    def vote_slide(self):
+    def vote_slide(self) -> None:
         if self.slide_metadata is None:
             self.logger.warning("cant vote missing metadata")
             return
@@ -178,31 +274,31 @@ class MainWindow(QMainWindow):
 
     # _________________________________________
 
-    def tap_tempo(self):
+    def tap_tempo(self) -> None:
         self.signal_tap.emit()
 
-    def reset_tap_tempo(self):
+    def reset_tap_tempo(self) -> None:
         self.signal_reset_tap.emit()
 
-    def enter_fullscreen(self):
+    def enter_fullscreen(self) -> None:
         self.showFullScreen()
         self.is_fullscreen = True
 
-    def exit_fullscreen(self):
+    def exit_fullscreen(self) -> None:
         self.showMaximized()
         self.is_fullscreen = False
 
-    def toggle_fullscreen(self):
+    def toggle_fullscreen(self) -> None:
         if self.is_fullscreen:
             self.exit_fullscreen()
         else:
             self.enter_fullscreen()
 
-    def resizeEvent(self, event):
+    def resizeEvent(self, event) -> None:
         self.logger.info("Resize")
         self.display.resizeEvent(event)
 
-    def create_shortcuts(self):
+    def create_shortcuts(self) -> None:
         QShortcut(QKeySequence("Ctrl+F"), self, self.toggle_fullscreen)
 
         QShortcut(QKeySequence.StandardKey.Cancel, self, self.cancel_action)
@@ -217,7 +313,7 @@ class MainWindow(QMainWindow):
             self.display_previous_slide,
         )
 
-    def cancel_action(self):
+    def cancel_action(self) -> None:
         if self.is_fullscreen:
             self.exit_fullscreen()
 
@@ -227,21 +323,21 @@ class MainWindow(QMainWindow):
             self._display = Display()
         return self._display
 
-    def display_slide(self, slide: Slide):
+    def display_slide(self, slide: Slide) -> None:
         self.slide = slide
         self.display.display_slide(slide)
 
-    def closeEvent(self, event):
+    def closeEvent(self, event) -> None:
         self.signal_exit.emit()
         return super().closeEvent(event)
 
-    def toggle_pause(self):
+    def toggle_pause(self) -> None:
         self.signal_toggle_pause.emit()
 
-    def display_next_slide(self):
+    def display_next_slide(self) -> None:
         self.signal_display_next_slide.emit()
 
-    def display_previous_slide(self):
+    def display_previous_slide(self) -> None:
         self.signal_display_previous_slide.emit()
 
     @property
@@ -255,12 +351,8 @@ class MainWindow(QMainWindow):
             self.setWindowTitle()
 
     @Slot(Status)
-    def update_status(self, value):
+    def update_status(self, value) -> None:
         self.status = value
-
-    @Slot(int)
-    def bpm_updated(self, value: int):
-        self.overlay_widget.bpm_updated(value)
 
     @property
     def main_window_title(self):
@@ -287,7 +379,7 @@ class MainWindow(QMainWindow):
                 self.toggle_pause()
 
     @property
-    def slide_metadata(self) -> Metadata:
+    def slide_metadata(self) -> Metadata | None:
         if self._slide_metadata is None:
             if self.slide is not None:
                 self.slide_metadata = Metadata(id=self.slide.path)
@@ -308,4 +400,21 @@ class MainWindow(QMainWindow):
         self.signal_set_slide_metadata.emit(data)
 
     def on_beat(self, beat: Beat):
-        self.beat_info_widget.on_beat(beat)
+        if self.beat_info_widget:
+            self.beat_info_widget.on_beat(beat=beat)
+
+    def on_bpm_updated(self, bpm: float):
+        if self.bpm_info_widget:
+            self.bpm_info_widget.on_bpm_updated(bpm=bpm)
+
+    def on_signal_slides_stream_control_state(
+        self, state: SlidesStreamControlStateData
+    ):
+        if self.slides_stream_info_widget:
+            self.slides_stream_info_widget.on_state(state=state)
+
+    def on_signal_beats_stream_timeline_control_state(
+        self, state: BeatsStreamTimelineControlStateData
+    ):
+        if self.slides_stream_info_widget:
+            self.slides_stream_info_widget.on_state(state=state)

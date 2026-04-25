@@ -17,13 +17,13 @@ class BeatsStreamChannel(BaseChannel):
         parent=...,
         *,
         objectName=...,
-    ):
+    ) -> None:
         super().__init__(parent, objectName=objectName, protocol=Protocol.BEATS_STREAM)
 
-    def connect_source_channel(self, channel: Self):
+    def connect_source_channel(self, channel: Self) -> None:
         channel.signal_beat.connect(self.signal_beat)
 
-    def connect_target_channel(self, channel: Self):
+    def connect_target_channel(self, channel: Self) -> None:
         self.signal_beat.connect(channel.signal_beat)
 
 

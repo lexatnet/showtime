@@ -4,18 +4,18 @@ from app.lib.dto.component.metadata import Metadata
 
 
 class MetadataProvider:
-    def __init__(self, data=[]):
+    def __init__(self, data=[]) -> None:
         self._map: dict[str, Metadata] = {}
 
         for item in data:
             metadata = Metadata(**item)
             self._map[metadata.id] = metadata
 
-    def set(self, metas: list[Metadata]):
+    def set(self, metas: list[Metadata]) -> None:
         for meta in metas:
             self._map[meta.id] = meta
 
-    def get(self, ids: list[str]):
+    def get(self, ids: list[str]) -> list[Metadata]:
         return [self._map[_id] for _id in ids if _id in self._map]
 
     def dump(self) -> list[dict]:

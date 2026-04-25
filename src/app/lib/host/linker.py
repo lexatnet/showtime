@@ -1,20 +1,22 @@
+import logging
 from dataclasses import dataclass
 from enum import StrEnum, auto
-import logging
+from typing import Dict, Type
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import QObject
 
 from app.lib.channel.base import BaseChannel
-from app.lib.dto.connection.config import ConnectionConfig
-from app.lib.dto.connection.protocol import Protocol
-from app.lib.channel.host import HostChannel
 from app.lib.channel.beats_stream import BeatsStreamChannel
 from app.lib.channel.beats_stream_control import BeatsStreamControlChannel
+from app.lib.channel.host import HostChannel
+from app.lib.channel.metadata import MetadataChannel
 from app.lib.channel.slides_source import SlidesSourceChannel
 from app.lib.channel.slides_stream import SlidesStreamChannel
 from app.lib.channel.slides_stream_control import SlidesStreamControlChannel
-from app.lib.channel.metadata import MetadataChannel
+from app.lib.dto.connection.config import ConnectionConfig
+from app.lib.dto.connection.protocol import Protocol
+
 from .components import Components
 
 logger = logging.getLogger(__name__)
@@ -33,7 +35,7 @@ class Link:
     status: LinkStatus
 
 
-protocol_to_channels_map = {
+protocol_to_channels_map: Dict[Protocol, Type[BaseChannel]] = {
     Protocol.HOST: HostChannel,
     Protocol.BEATS_STREAM: BeatsStreamChannel,
     Protocol.BEATS_STREAM_CONTROL: BeatsStreamControlChannel,
@@ -47,10 +49,10 @@ protocol_to_channels_map = {
 class Linker:
     def __init__(
         self,
-        host=...,
-        components: Components = ...,
-        connections: list[ConnectionConfig] = ...,
-    ):
+        host,
+        components: Components,
+        connections: list[ConnectionConfig],
+    ) -> None:
         self.host = host
         self._compotents = components
         self._links: list[Link] = []
@@ -79,21 +81,19 @@ class Linker:
                             )
                         )
 
-    def connect(self, link: Link):
+    def connect(self, link: Link) -> None:
         source = link.source
         target = link.target
-        logger.info("connect %s to %s", source.name, target.name)
+        logger.info("connect %s to %s", source.objectName, target.objectName)
 
-        channel_name = (
-            f"{self.host.objectName()}/{link.protocol}/{source.name}-{target.name}"
-        )
+        channel_name = f"{self.host.objectName()}/{link.protocol}/{source.objectName}-{target.objectName}"
         channel: BaseChannel = protocol_to_channels_map[link.protocol](
             parent=self.host, objectName=channel_name
         )
         channel.connect_components(source=source, target=target)
         link.status = LinkStatus.CONNECTED
 
-    def linking(self):
+    def linking(self) -> None:
         logger.info("linking...")
         for link in self._links:
             self.connect(link)

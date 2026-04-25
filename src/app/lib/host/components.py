@@ -1,37 +1,37 @@
 import logging
-from typing import Any, Iterator
-from app.lib.component.base.component import BaseComponent
-from app.lib.dto.component.component_type import ComponentType
-from app.lib.dto.component import ComponentConfig
+from typing import Any, Iterator, Type
 
+from app.lib.component.base.component import BaseComponent
 from app.lib.component.beats_stream import TimelineBeatsStreamComponent
-from app.lib.component.slides_source import FolderSlidesSourceComponent
 from app.lib.component.metadata import JsonMetadataComponent
-from app.lib.component.slides_stream import RandomSlidesStreamComponent
 from app.lib.component.monitor import LoggerMonitorComponent
+from app.lib.component.slides_source import FolderSlidesSourceComponent
+from app.lib.component.slides_stream import BaseSlidesStreamComponent
 from app.lib.component.ui import MainUIComponent
+from app.lib.dto.component import ComponentConfig
+from app.lib.dto.component.component_type import ComponentType
 
 logger = logging.getLogger(__name__)
 
-_map: dict[ComponentType, Any] = {
+_map: dict[ComponentType, Type[BaseComponent]] = {
     ComponentType.BEATS_STREAM_TIMELINE: TimelineBeatsStreamComponent,
     ComponentType.SLIDES_SOURCE_FOLDER: FolderSlidesSourceComponent,
     ComponentType.METADATA_JSON: JsonMetadataComponent,
-    ComponentType.SLIDES_STREAM_RANDOM: RandomSlidesStreamComponent,
+    ComponentType.SLIDES_STREAM: BaseSlidesStreamComponent,
     ComponentType.MONITOR_LOGGER: LoggerMonitorComponent,
     ComponentType.UI_MAIN: MainUIComponent,
 }
 
 
 class Components:
-    def __init__(self, host=..., config: list[ComponentConfig] = ...):
+    def __init__(self, host, config: list[Type[ComponentConfig]]) -> None:
         self.host = host
         self._components: dict[str, Any] = {}
         for component_config in config:
             component = self.create_component(component_config)
             self._components[component.name] = component
 
-    def create_component(self, config: ComponentConfig):
+    def create_component(self, config: ComponentConfig) -> BaseComponent:
         klass = _map[config.type]
         logger.info("component config %s.", config)
         component = klass(parent=self.host, config=config)
@@ -41,13 +41,13 @@ class Components:
     def __iter__(self) -> Iterator[BaseComponent]:
         return iter(self._components.values())
 
-    def get_by_name(self, name: str):
+    def get_by_name(self, name: str) -> BaseComponent:
         return self._components[name]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"Components({self._components.values})"
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return str(self)
 
 

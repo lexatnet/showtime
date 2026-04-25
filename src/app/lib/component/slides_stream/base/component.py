@@ -1,53 +1,57 @@
-from app.lib.component.metadata.json.metadata_provider import MetadataProvider
-from app.lib.dto.component.slides_source.slide import Slide
+from typing import TypeVar
+
+from app.lib.channel.base import (
+    ExceptionConnectSourceAsTarget,
+    ExceptionConnectTargetAsSource,
+)
+from app.lib.channel.beats_stream import BeatsStreamChannel
+from app.lib.channel.connection_role import ConnectionRole
+from app.lib.channel.metadata import (
+    GetMetadataRequest,
+    GetMetadataResponse,
+    MetadataChannel,
+)
 from app.lib.channel.slides_source import (
     SlidesData,
     SlidesSourceChannel,
     SlidesSourceState,
     SlidesSourceStateData,
 )
-from app.lib.channel.beats_stream import BeatsStreamChannel
-from app.lib.channel.metadata import (
-    MetadataChannel,
-    GetMetadataReresponse,
-    GetMetadataRequest,
-)
-from app.lib.component.base import BaseComponent
 from app.lib.channel.slides_stream import SlidesStreamChannel
 from app.lib.channel.slides_stream_control import (
+    SlidesStreamControlAction,
     SlidesStreamControlActionData,
     SlidesStreamControlChannel,
-    SlidesStreamControlAction,
+    SlidesStreamControlStateData,
 )
+from app.lib.component.base import BaseComponent
+from app.lib.component.metadata.json.metadata_provider import MetadataProvider
+from app.lib.dto.component.beats_stream.beat import Beat
+from app.lib.dto.component.slides_source.slide import Slide
 from app.lib.dto.component.slides_stream.base.config import (
     BaseSlidesStreamComponentConfig,
 )
-from app.lib.dto.component.beats_stream.beat import Beat
 from app.lib.dto.connection.protocol import Protocol
-from app.lib.channel.connection_role import ConnectionRole
-from app.lib.channel.base import (
-    ExceptionConnectSourceAsTarget,
-    ExceptionConnectTargetAsSource,
-)
 
-
-from typing import TypeVar
+from .api import BaseSlidesStreamAPI
 
 T = TypeVar("T")
 
 
 class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponent[T]):
-
-    def __init__(self, /, parent=..., *, config=...):
+    def __init__(self, /, parent=..., *, config=...) -> None:
         super().__init__(parent, config=config)
-        self._beats_stream_channel = None
-        self._slides_source_channel = None
-        self._slides_stream_channel = None
-        self._slides_stream_control_channel = None
-        self._metadata_channel = None
+        self._beats_stream_channel: BeatsStreamChannel | None = None
+        self._slides_source_channel: SlidesSourceChannel | None = None
+        self._slides_stream_channel: SlidesStreamChannel | None = None
+        self._slides_stream_control_channel: SlidesStreamControlChannel | None = None
+        self._metadata_channel: MetadataChannel | None = None
         self.metadata_provider = MetadataProvider()
         self._slides: list[Slide] = []
         self._current_slide_index = 0
+        self.api: BaseSlidesStreamAPI = BaseSlidesStreamAPI(
+            component=self, logger=self.logger, params=config.hooks
+        )
 
     def connect_channel(self, role: ConnectionRole, channel):
         super().connect_channel(role, channel)
@@ -146,13 +150,14 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
         return self._metadata_channel
 
     @property
-    def metadata_channel_conneced(self) -> bool:
+    def metadata_channel_connected(self) -> bool:
         return self._metadata_channel is not None
 
     def on_signal_beats_stream_beat(self, beat: Beat):
         if len(self._slides) > 0:
             self._set_next_slide()
             self.slides_stream_channel.signal_slide.emit(self.current_slide)
+            self.send_state()
 
     def on_signal_slides_source_state(self, data: SlidesSourceStateData):
         if data.state == SlidesSourceState.READY:
@@ -160,7 +165,7 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
 
     def on_signal_slides_source_slides(self, data: SlidesData):
         self._slides = data.slides
-        if self.metadata_channel_conneced:
+        if self.metadata_channel_connected:
             self.load_metedata()
 
     def load_metedata(self):
@@ -180,8 +185,9 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
         else:
             self.logger.info("Slides is empty")
 
-    def on_signal_metadata_metadata(self, data: GetMetadataReresponse):
+    def on_signal_metadata_metadata(self, data: GetMetadataResponse):
         self.metadata_provider.set(metas=data.data)
+        self.api.on_after_metadata_loaded()
 
     @property
     def current_slide(self):
@@ -205,6 +211,22 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
 
     def on_signal_host_connected(self):
         self.slides_source_channel.signal_get_state.emit()
+
+    def send_state(self):
+        self.slides_stream_control_channel.signal_state.emit(
+            SlidesStreamControlStateData(
+                slides_count=len(self._slides),
+                current_slide_index=self._current_slide_index,
+            )
+        )
+
+    @property
+    def slides(self) -> list[Slide]:
+        return self._slides
+
+    @slides.setter
+    def slides(self, slides: list[Slide]):
+        self._slides = slides
 
 
 __all__ = ["BaseSlidesStreamComponent"]

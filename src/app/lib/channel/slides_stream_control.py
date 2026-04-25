@@ -21,7 +21,8 @@ class SlidesStreamControlActionData:
 
 @dataclass
 class SlidesStreamControlStateData:
-    pass
+    slides_count: int
+    current_slide_index: int
 
 
 class SlidesStreamControlChannel(BaseChannel):
@@ -35,18 +36,18 @@ class SlidesStreamControlChannel(BaseChannel):
         parent=...,
         *,
         objectName=...,
-    ):
+    ) -> None:
         super().__init__(
             parent, objectName=objectName, protocol=Protocol.SLIDES_STREAM_CONTROL
         )
 
-    def connect_source_channel(self, channel: Self):
+    def connect_source_channel(self, channel: Self) -> None:
         channel.signal_get_state.connect(self.signal_get_state)
         channel.signal_action.connect(self.signal_action)
 
         self.signal_state.connect(channel.signal_state)
 
-    def connect_target_channel(self, channel: Self):
+    def connect_target_channel(self, channel: Self) -> None:
         self.signal_get_state.connect(channel.signal_get_state)
         self.signal_action.connect(channel.signal_action)
 

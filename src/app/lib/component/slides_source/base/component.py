@@ -1,32 +1,31 @@
-from typing import TypeVar
 from abc import abstractmethod
+from typing import TypeVar
+
 from app.lib.channel.base import ExceptionConnectSourceAsTarget
+from app.lib.channel.connection_role import ConnectionRole
+from app.lib.channel.slides_source import SlidesSourceChannel
+from app.lib.component.base import BaseComponent
 from app.lib.dto.component.slides_source.base.config import (
     BaseSlidesSourceComponentConfig,
 )
-from app.lib.component.base import BaseComponent
-from app.lib.channel.slides_source import SlidesSourceChannel
 from app.lib.dto.connection.protocol import Protocol
-from app.lib.channel.connection_role import ConnectionRole
-
 
 T = TypeVar("T")
 
 
 class BaseSlidesSourceComponent[T: BaseSlidesSourceComponentConfig](BaseComponent[T]):
-
-    def __init__(self, /, parent=..., *, config=...):
+    def __init__(self, /, parent=..., *, config=...) -> None:
         super().__init__(parent, config=config)
-        self._slides_source_channel = None
+        self._slides_source_channel: SlidesSourceChannel | None = None
 
-    def connect_channel(self, role: ConnectionRole, channel):
+    def connect_channel(self, role: ConnectionRole, channel) -> None:
         super().connect_channel(role, channel)
         if isinstance(channel, SlidesSourceChannel):
             self.connect_slides_source_channel(role=role, channel=channel)
 
     def connect_slides_source_channel(
         self, role: ConnectionRole, channel: SlidesSourceChannel
-    ):
+    ) -> None:
         if role == ConnectionRole.SOURCE:
             channel.connect_source_channel(self.slides_source_channel)
             return
@@ -43,11 +42,11 @@ class BaseSlidesSourceComponent[T: BaseSlidesSourceComponentConfig](BaseComponen
         return self._slides_source_channel
 
     @abstractmethod
-    def on_signal_slides_source_get_slides(self):
+    def on_signal_slides_source_get_slides(self) -> None:
         raise NotImplementedError("Subclasses must implement this method")
 
     @abstractmethod
-    def on_signal_slides_source_get_state(self):
+    def on_signal_slides_source_get_state(self) -> None:
         raise NotImplementedError("Subclasses must implement this method")
 
 

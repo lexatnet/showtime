@@ -1,10 +1,12 @@
 import json
 import logging
 from dataclasses import dataclass
+
 from marshmallow import ValidationError
 
 from app.lib.args import ArgNamespace
 from app.lib.dto.connection.config import ConnectionConfig
+
 from .data import ConfigDataSchema
 
 logger = logging.getLogger(__name__)
