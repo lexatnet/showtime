@@ -1,6 +1,7 @@
 import ast
 import os
 from pathlib import Path
+from typing import Any, Union
 
 
 def is_script_file(file_path: str):
@@ -48,7 +49,7 @@ class ContextInvalidValueException(Exception):
 
 
 class ContextValue:
-    def __init__(self, adapter: str | int | float, value) -> None:
+    def __init__(self, adapter: type, value: Any) -> None:
         self._value = value
         self._adapter = adapter
 
@@ -56,15 +57,18 @@ class ContextValue:
         return self._adapter(self._value)
 
 
+ContextValueUnion = Union[str, int, float, ContextValue]
+
+
 class Context:
     def __init__(self) -> None:
-        self.store = {}
+        self.store: dict[str, ContextValueUnion] = {}
 
-    def add(self, key, value):
+    def add(self, key: str, value: ContextValueUnion) -> None:
         if not isinstance(key, str):
             raise ContextInvalidKeyTypeException("Only string keys allowed")
 
-        value_types = [str, int, float, ContextValue]
+        value_types: list[type] = [str, int, float, ContextValue]
         if not any([isinstance(value, t) for t in value_types]):
             raise ContextInvalidValueException(f"Only {value_types} values allowed")
 
@@ -73,7 +77,7 @@ class Context:
 
         self.store[key] = value
 
-    def get(self, key):
+    def get(self, key: str) -> str | int | float | None:
         if not isinstance(key, str):
             raise ContextInvalidKeyTypeException("Only string keys allowed")
         if key not in self.store.keys():
@@ -99,7 +103,7 @@ class Expression:
         self._definition = definition
         self._code = compile(self._definition, "<string>", "eval")
 
-    def eval(self, context: dict):
+    def eval(self, context: dict[str, Any]):
         for name in self._code.co_names:
             if name not in context:
                 raise NameError(f"The use of '{name}' is not allowed")
@@ -107,7 +111,7 @@ class Expression:
         # pylint: disable-next=eval-used
         return eval(self._code, {"__builtins__": {}}, context)
 
-    def exec(self, context: dict):
+    def exec(self, context: dict[str, Any]):
         for name in self._code.co_names:
             if name not in context:
                 raise NameError(f"The use of '{name}' is not allowed")
@@ -124,7 +128,7 @@ class Script:
             self._definition = definition
         self._code = compile(self._definition, "<string>", "exec")
 
-    def exec(self, context: dict):
+    def exec(self, context: dict[str, Any]):
         # TODO: secutity analyse
         # >>> import ast
         # >>> ast.parse('x.y',  mode="exec")

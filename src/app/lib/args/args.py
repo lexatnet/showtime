@@ -59,17 +59,17 @@ parser.add_argument(
 )
 
 
-# parser.add_argument(
-#     "-m",
-#     "--metadata",
-#     type=str,
-#     dest="metadata",
-#     help=(
-#         f"R|(default value: {default_metadata_path})\n"
-#         "path to json file to store/load slides metadata"
-#     ),
-#     default=default_metadata_path,
-# )
+parser.add_argument(
+    "-m",
+    "--metadata",
+    type=str,
+    dest="metadata",
+    help=(
+        f"R|(default value: {default_metadata_path})\n"
+        "path to json file to store/load slides metadata"
+    ),
+    default=default_metadata_path,
+)
 
 parser.add_argument(
     "--log",

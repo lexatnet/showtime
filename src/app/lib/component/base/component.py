@@ -31,7 +31,7 @@ class BaseComponentLoggerAdapter(logging.LoggerAdapter):
 class BaseComponent(
     QObject, Connectable, ABC, Generic[T], metaclass=ConnectableQObjectMeta
 ):
-    def __init__(self, /, parent=..., *, config: T = ...) -> None:
+    def __init__(self, /, parent: QObject | None, *, config: T) -> None:
         super().__init__(parent, objectName=config.name)
         self.config = config
         self.name = config.name

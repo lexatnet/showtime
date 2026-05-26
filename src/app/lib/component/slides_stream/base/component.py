@@ -1,5 +1,8 @@
 from typing import TypeVar
 
+# pylint: disable-next=no-name-in-module
+from PySide6.QtCore import QObject
+
 from app.lib.channel.base import (
     ExceptionConnectSourceAsTarget,
     ExceptionConnectTargetAsSource,
@@ -39,7 +42,7 @@ T = TypeVar("T")
 
 
 class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponent[T]):
-    def __init__(self, /, parent=..., *, config=...) -> None:
+    def __init__(self, /, parent: QObject | None, *, config: T) -> None:
         super().__init__(parent, config=config)
         self._beats_stream_channel: BeatsStreamChannel | None = None
         self._slides_source_channel: SlidesSourceChannel | None = None
@@ -154,8 +157,14 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
         return self._metadata_channel is not None
 
     def on_signal_beats_stream_beat(self, beat: Beat):
-        if len(self._slides) > 0:
-            self._set_next_slide()
+        if self.api.on_recept_beat_script:
+            self.api.on_recept_beat(beat=beat)
+        else:
+            self.set_next_slide()
+            self.emit_current_slide()
+
+    def emit_current_slide(self):
+        if self.current_slide:
             self.slides_stream_channel.signal_slide.emit(self.current_slide)
             self.send_state()
 
@@ -166,9 +175,9 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
     def on_signal_slides_source_slides(self, data: SlidesData):
         self._slides = data.slides
         if self.metadata_channel_connected:
-            self.load_metedata()
+            self.load_metadata()
 
-    def load_metedata(self):
+    def load_metadata(self):
         ids = [slide.path for slide in self._slides]
         self.metadata_channel.signal_get_metadata.emit(GetMetadataRequest(ids=ids))
 
@@ -177,36 +186,41 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
     ):
         if len(self._slides) > 0:
             if action.action == SlidesStreamControlAction.NEXT_SLIDE:
-                self._set_next_slide()
-                self.slides_stream_channel.signal_slide.emit(self.current_slide)
+                self.set_next_slide()
+                self.emit_current_slide()
             elif action.action == SlidesStreamControlAction.PREV_SLIDE:
-                self._set_previous_slide()
-                self.slides_stream_channel.signal_slide.emit(self.current_slide)
+                self.set_previous_slide()
+                self.emit_current_slide()
         else:
             self.logger.info("Slides is empty")
 
     def on_signal_metadata_metadata(self, data: GetMetadataResponse):
         self.metadata_provider.set(metas=data.data)
-        self.api.on_after_metadata_loaded()
+        if self.api.on_after_metadata_loaded_script:
+            self.api.on_after_metadata_loaded()
 
     @property
-    def current_slide(self):
+    def current_slide(self) -> Slide | None:
         return self._slides[self._current_slide_index]
 
     @property
     def next_slide_index(self):
         if len(self._slides) > 0:
             return (self._current_slide_index + 1) % len(self._slides)
-        return
+        return self._current_slide_index
 
     @property
     def previous_slide_index(self):
-        return (len(self._slides) + self._current_slide_index - 1) % len(self._slides)
+        if len(self._slides) > 0:
+            return (len(self._slides) + self._current_slide_index - 1) % len(
+                self._slides
+            )
+        return self._current_slide_index
 
-    def _set_next_slide(self):
+    def set_next_slide(self):
         self._current_slide_index = self.next_slide_index
 
-    def _set_previous_slide(self):
+    def set_previous_slide(self):
         self._current_slide_index = self.previous_slide_index
 
     def on_signal_host_connected(self):

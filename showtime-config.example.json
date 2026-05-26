@@ -1,19 +1,10 @@
 {
-  "tick_delta": 0.1,
   "components": [
     {
       "type": "slides_source_folder",
       "name": "main-slides-source",
       "path": "</home/user/photos/>",
-      "slides_extensions": [
-        "jpg",
-        "jpeg",
-        "png",
-        "gif",
-        "bmp",
-        "tiff",
-        "tif"
-      ],
+      "slides_extensions": ["jpg", "jpeg", "png", "gif", "bmp", "tiff", "tif"],
       "hooks": {
         "on_load": ""
       }
@@ -21,7 +12,7 @@
     {
       "type": "metadata_json",
       "name": "main-metadata",
-      "path": "</home/user/showtime-metadata.json>"
+      "path": "</home/user/bin/showtime/showtime-metadata.json>"
     },
     {
       "type": "beats_stream_timeline",
@@ -39,10 +30,10 @@
       }
     },
     {
-      "type": "slides_stream_random",
+      "type": "slides_stream",
       "name": "main-slide-stream",
       "hooks": {
-        "on_recept_beat": "if load_from_context('beat.pattern_accent') > 0: next()"
+        "on_after_metadata_loaded": "</home/user/bin/showtime/on_after_metadata_loaded.py>"
       }
     },
     {
@@ -51,12 +42,163 @@
     },
     {
       "type": "ui_main",
-      "name": "main-ui"
+      "name": "main-ui",
+      "main_window": {
+        "overlay": {
+          "widgets": [
+            {
+              "type": "beat_info",
+              "area": "top-left",
+              "styles": {
+                "background": "white"
+              }
+            },
+            {
+              "type": "spacer",
+              "area": "top-left"
+            },
+            {
+              "type": "bpm_info",
+              "area": "top-right",
+              "sizing": {
+                "horizontal": "maximum",
+                "vertical": "maximum"
+              }
+            },
+            {
+              "type": "spacer",
+              "area": "bottom-right"
+            },
+            {
+              "type": "slides_stream_info",
+              "area": "bottom-right",
+              "sizing": {
+                "horizontal": "maximum",
+                "vertical": "maximum"
+              }
+            },
+            {
+              "type": "spacer",
+              "area": "middle-top"
+            },
+            {
+              "type": "spacer",
+              "area": "middle-right"
+            },
+            {
+              "type": "spacer",
+              "area": "middle-bottom"
+            },
+            {
+              "type": "spacer",
+              "area": "middle-left"
+            },
+            {
+              "type": "spacer",
+              "area": "middle-middle"
+            }
+          ],
+          "layout": {
+            "debug": true,
+            "type": "grid",
+            "rows": [
+              {
+                "row": 0,
+                "stretch_factor": 1
+              },
+              {
+                "row": 1,
+                "stretch_factor": 3
+              },
+              {
+                "row": 2,
+                "stretch_factor": 1
+              }
+            ],
+            "columns": [
+              {
+                "column": 0,
+                "stretch_factor": 1
+              },
+              {
+                "column": 1,
+                "stretch_factor": 3
+              },
+              {
+                "column": 2,
+                "stretch_factor": 1
+              }
+            ],
+            "areas": [
+              {
+                "name": "top-left",
+                "row": 0,
+                "column": 0,
+                "layout": { "type": "hbox" }
+              },
+              {
+                "name": "middle-top",
+                "row": 0,
+                "column": 1
+              },
+              {
+                "name": "top-right",
+                "row": 0,
+                "column": 2,
+                "layout": {
+                  "type": "vbox",
+                  "nested": {
+                    "alignment": ["top","right"]
+                  }
+                }
+              },
+              {
+                "name": "middle-right",
+                "row": 1,
+                "column": 2
+              },
+              {
+                "name": "bottom-right",
+                "row": 2,
+                "column": 2,
+                "layout": {
+                  "type": "vbox",
+                  "nested": {
+                    "alignment": ["bottom","right"]
+                  }
+                }
+              },
+              {
+                "name": "middle-bottom",
+                "row": 2,
+                "column": 1
+              },
+              {
+                "name": "bottom-left",
+                "row": 2,
+                "column": 0,
+                "layout": {
+                  "type": "vbox"
+                }
+              },
+              {
+                "name": "middle-left",
+                "row": 1,
+                "column": 0
+              },
+              {
+                "name": "middle-middle",
+                "row": 1,
+                "column": 1
+              }
+            ]
+          }
+        }
+      }
     }
   ],
   "connections": [
     {
-      
       "protocols": ["beats_stream"],
       "sources": ["main-beats-stream"],
       "targets": ["beat-stream-monitor", "main-ui"]

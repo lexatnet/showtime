@@ -1,6 +1,9 @@
 from typing import Protocol
 
+from app.lib.dto.component.beats_stream.beat import Beat
+
 
 class BaseSlidesStreamAPIProto(Protocol):
     def __init__(self, x: int) -> None: ...
     def on_after_metadata_loaded(self) -> None: ...
+    def on_recept_beat(self, beat: Beat) -> None: ...
