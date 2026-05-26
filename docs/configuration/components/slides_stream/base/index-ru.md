@@ -13,7 +13,8 @@
   "type": "slides_stream",
   "name": "main-slide-stream",
   "hooks": {
-    "on_recept_beat": "if load_from_context('beat.pattern_accent') > 0: next()"
+    "on_after_metadata_loaded": "/home/user/bin/showtime/on_after_metadata_loaded.py",
+    "on_recept_beat": "/home/user/bin/showtime/on_recept_beat.script.py"
   }
 },
 ```
@@ -45,6 +46,39 @@
 
 Секция содержащая настройки скриптов позволяющая вмешиваться в процесс функционирования компонента на различных этапах его жизненного цикла.
 
-### `on_load`
+### `on_after_metadata_loaded`
 
-не описан
+Вызывается после загрузки метаданных. Может быть использован для изменения очереди слайдов.
+
+пример:
+```python
+var_slides = []
+for var_slide in get_slides():
+    var_rate = get_slide_rate(var_slide)
+    var_ext = [var_slide]
+    if var_rate:
+        var_ext = var_ext * var_rate
+
+    var_slides = var_slides + var_ext
+
+var_slides = shuffling(var_slides)
+set_slides(var_slides)
+```
+
+### `on_recept_beat`
+
+Вызвается при получении `Beat`. Может быть использован для изменения поведения при получении `Beat`. 
+
+
+Например для выдачи слайдов не на каждый бит а только на сильную долю.
+
+
+```python
+var_bpa = load_from_context("beat.pattern_accent")
+if var_bpa < 1:
+    log(f"Beat skipped beat.pattern_accent = {var_bpa}")
+    pass
+else:
+    set_next_slide()
+    emit_current_slide()
+```

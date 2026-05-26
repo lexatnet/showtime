@@ -33,7 +33,8 @@
       "type": "slides_stream",
       "name": "main-slide-stream",
       "hooks": {
-        "on_after_metadata_loaded": "</home/user/bin/showtime/on_after_metadata_loaded.py>"
+        "on_after_metadata_loaded": "</home/user/bin/showtime/on_after_metadata_loaded.py>",
+        "on_recept_beat": "</home/user/bin/showtime/on_recept_beat.script.py>"
       }
     },
     {
