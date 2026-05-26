@@ -1,40 +1,32 @@
 import logging
-from typing import cast
-
-# pylint: disable-next=no-name-in-module
-from PySide6.QtCore import Qt, Signal, Slot
-
-# pylint: disable-next=no-name-in-module
-from PySide6.QtGui import QColor, QFont, QPainter, QPalette
+from typing import Any, cast
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import (
-    QBoxLayout,
     QGridLayout,
     QHBoxLayout,
-    QLayout,
     QSizePolicy,
-    QStyle,
-    QStyleOption,
     QVBoxLayout,
     QWidget,
 )
 
+from app.lib.component.ui.main.base_layout_widget import BaseLayoutWidget
 from app.lib.dto.component.ui.main.config import (
+    MainUIAlignment,
     MainUIGridLayoutConfig,
     MainUIHBoxLayoutConfig,
     MainUILayoutConfig,
     MainUIVBoxLayoutConfig,
-    MainUIVDirection,
 )
 
 logger = logging.getLogger(__name__)
 
 
-class AreasLayout(QWidget):
+class AreasLayout(BaseLayoutWidget):
     def __init__(self, *args, config: MainUILayoutConfig, **kwargs) -> None:
         logger.info("init AreasLayout")
         super().__init__(*args, **kwargs)
+        self.debug = config.debug
         self.areas: dict[str, AreasLayout] = dict()
         self.config: MainUILayoutConfig = config
 
@@ -52,7 +44,7 @@ class AreasLayout(QWidget):
         logger.info("QVBoxLayout")
 
         if config.alignment:
-            layout.setAlignment(config.alignment.to_qt_alignment_flag())
+            layout.setAlignment(MainUIAlignment.merge_qt_flags(config.alignment))
         if config.direction:
             layout.setDirection(config.direction.to_q_box_layout_direction())
         if config.areas:
@@ -76,7 +68,7 @@ class AreasLayout(QWidget):
         logger.info("QHBoxLayout")
 
         if config.alignment:
-            layout.setAlignment(config.alignment.to_qt_alignment_flag())
+            layout.setAlignment(MainUIAlignment.merge_qt_flags(config.alignment))
         if config.direction:
             layout.setDirection(config.direction.to_q_box_layout_direction())
 
@@ -135,46 +127,43 @@ class AreasLayout(QWidget):
         logger.info(f"create_layout {config}")
         if isinstance(config, MainUIVBoxLayoutConfig):
             return self.create_vertical_box_layout(config=config)
-
         elif isinstance(config, MainUIHBoxLayoutConfig):
             return self.create_horizontal_box_layout(config=config)
-
-        elif isinstance(config, MainUIGridLayoutConfig):
+        else:
             return self.create_grid_layout(config=config)
 
     def _addWidget(self, widget: QWidget):
-        if isinstance(self._layout, QVBoxLayout) or isinstance(
-            self._layout, QHBoxLayout
-        ):
-            self._layout.addWidget(widget)
+        if isinstance(self._layout, QVBoxLayout):
+            self._addWidgetToVerticalBoxLayout(widget)
+        elif isinstance(self._layout, QHBoxLayout):
+            self._addWidgetToHorizontalBoxLayout(widget)
         else:
             raise Exception("Cant add widget to layout")
 
-    def addWidget(self, widget: QWidget, area_name: str):
+    def _addWidgetToHorizontalBoxLayout(self, widget: QWidget):
+        kwargs: dict[str, Any] = {}
+        config = cast(MainUIHBoxLayoutConfig, self.config)
+        if config.nested:
+            if config.nested.alignment:
+                kwargs["alignment"] = MainUIAlignment.merge_qt_flags(
+                    config.nested.alignment
+                )
+
+        self._layout.addWidget(widget, **kwargs)
+
+    def _addWidgetToVerticalBoxLayout(self, widget: QWidget):
+        kwargs: dict[str, Any] = {}
+        config = cast(MainUIVBoxLayoutConfig, self.config)
+        if config.nested:
+            if config.nested.alignment:
+                kwargs["alignment"] = MainUIAlignment.merge_qt_flags(
+                    config.nested.alignment
+                )
+        self._layout.addWidget(widget, **kwargs)
+
+    def addWidget(self, widget: BaseLayoutWidget, area_name: str):
         area = self.areas.get(area_name)
         if area:
+            if self.config.debug:
+                widget.debug = True
             area._addWidget(widget=widget)
-
-    def render_area_name(self):
-        if self.objectName():
-            # 2. Set up painter
-            painter = QPainter(self)
-
-            # 3. Customize Font/Color
-            font = QFont("Arial", 20)
-            painter.setFont(font)
-            painter.setPen(QColor(200, 200, 200, 100))  # Light gray, transparent
-
-            # 4. Draw object name in the center
-            painter.drawText(
-                self.rect(), Qt.AlignmentFlag.AlignCenter, self.objectName()
-            )
-            painter.end()
-
-    def paintEvent(self, event):
-        # 1. Call super().paintEvent(event) first for standard painting
-        # (if you want the text ON TOP of the background)
-        super().paintEvent(event)
-
-        if self.config.debug:
-            self.render_area_name()

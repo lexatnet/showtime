@@ -9,10 +9,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.lib.component.ui.main.base_layout_widget import BaseLayoutWidget
+
 logger = logging.getLogger(__name__)
 
 
-class Spacer(QWidget):
+class Spacer(BaseLayoutWidget):
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)

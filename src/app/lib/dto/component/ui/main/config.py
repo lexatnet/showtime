@@ -1,14 +1,14 @@
 from dataclasses import dataclass, field
 from enum import StrEnum, auto
-from typing import Optional, Union, cast
+from functools import reduce
+from operator import or_
+from typing import Optional, Self, Union, cast
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import Qt
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtWidgets import (
-    QBoxLayout,
-)
+from PySide6.QtWidgets import QBoxLayout, QSizePolicy
 
 from app.lib.dto.component.ui.base.config import BaseUIComponentConfig
 
@@ -86,6 +86,11 @@ class MainUIAlignment(StrEnum):
         }
         return mapping[self]
 
+    @classmethod
+    def merge_qt_flags(cls, alignments: list[Self]):
+        flags = [alignment.to_qt_alignment_flag() for alignment in alignments]
+        return reduce(or_, flags)
+
 
 class MainUISizingPolicyType(StrEnum):
     # The sizeHint() is the only acceptable alternative, so the widget can never grow or shrink (e.g. the vertical direction of a push button).
@@ -103,29 +108,41 @@ class MainUISizingPolicyType(StrEnum):
     # The sizeHint() is ignored. The widget will get as much space as possible.
     IGNORED = auto()
 
+    def to_qt_sizing_policy(self) -> QSizePolicy.Policy:
+        mapping = {
+            MainUISizingPolicyType.FIXED: QSizePolicy.Policy.Fixed,
+            MainUISizingPolicyType.MINIMUM: QSizePolicy.Policy.Minimum,
+            MainUISizingPolicyType.MAXIMUM: QSizePolicy.Policy.Maximum,
+            MainUISizingPolicyType.PREFERRED: QSizePolicy.Policy.Preferred,
+            MainUISizingPolicyType.EXPANDING: QSizePolicy.Policy.Expanding,
+            MainUISizingPolicyType.MINIMUM_EXPANDING: QSizePolicy.Policy.MinimumExpanding,
+            MainUISizingPolicyType.IGNORED: QSizePolicy.Policy.Ignored,
+        }
+        return mapping[self]
+
 
 @dataclass(kw_only=True)
 class MainUIWidgetStylesConfig:
-    background: Optional[str] = None  # color string
+    background: str | None = None  # color string
 
 
 @dataclass(kw_only=True)
 class MainUIWidgetSizingConfig:
-    horizontal: Optional[MainUISizingPolicyType] = None
-    vertical: Optional[MainUISizingPolicyType] = None
+    horizontal: MainUISizingPolicyType | None = None
+    vertical: MainUISizingPolicyType | None = None
 
 
 @dataclass(kw_only=True)
 class MainUIWidgetConfig:
     type: MainUIWidgetType
     area: str
-    styles: Optional[MainUIWidgetStylesConfig] = None
-    sizing: Optional[MainUIWidgetSizingConfig] = None
+    styles: MainUIWidgetStylesConfig | None = None
+    sizing: MainUIWidgetSizingConfig | None = None
 
 
 @dataclass(kw_only=True)
 class MainUIAreaConfig:
-    name: Optional[str]
+    name: str | None
     layout: Optional["MainUILayoutConfig"] = field(
         default_factory=lambda: MainUIVBoxLayoutConfig()
     )
@@ -154,14 +171,14 @@ MainUILayoutConfig = Union[
 
 @dataclass(kw_only=True)
 class MainUIGridLayoutRowConfig:
-    stretch_factor: Optional[int]
-    row: Optional[int]
+    stretch_factor: int | None
+    row: int | None
 
 
 @dataclass(kw_only=True)
 class MainUIGridLayoutColumnConfig:
-    stretch_factor: Optional[int]
-    column: Optional[int]
+    stretch_factor: int | None
+    column: int | None
 
 
 @dataclass(kw_only=True)
@@ -177,17 +194,24 @@ class MainUIGridLayoutConfig(MainUIBaseLayoutConfig):
 
 
 @dataclass(kw_only=True)
+class MainUIBaseLayoutNestedConfig:
+    alignment: list[MainUIAlignment] | None = None
+
+
+@dataclass(kw_only=True)
 class MainUIVBoxLayoutConfig(MainUIBaseLayoutConfig):
-    direction: Optional[MainUIVDirection] = None
-    alignment: Optional[MainUIAlignment] = None
-    areas: Optional[list[MainUIVBoxAreaConfig]] = field(default=None)
+    direction: MainUIVDirection | None = None
+    alignment: list[MainUIAlignment] | None = None
+    nested: MainUIBaseLayoutNestedConfig | None = None
+    areas: list[MainUIVBoxAreaConfig] | None = field(default=None)
 
 
 @dataclass(kw_only=True)
 class MainUIHBoxLayoutConfig(MainUIBaseLayoutConfig):
-    direction: Optional[MainUIHDirection] = None
-    alignment: Optional[MainUIAlignment] = None
-    areas: Optional[list[MainUIHBoxAreaConfig]] = field(default=None)
+    direction: MainUIHDirection | None = None
+    alignment: list[MainUIAlignment] | None = None
+    nested: MainUIBaseLayoutNestedConfig | None = None
+    areas: list[MainUIHBoxAreaConfig] | None = field(default=None)
 
 
 @dataclass(kw_only=True)
@@ -198,9 +222,9 @@ class MainUIMainWindowOverlayConfig:
 
 @dataclass(kw_only=True)
 class MainUIMainWindowConfig:
-    overlay: Optional[MainUIMainWindowOverlayConfig] = None
+    overlay: MainUIMainWindowOverlayConfig | None = None
 
 
 @dataclass(kw_only=True)
 class MainUIComponentConfig(BaseUIComponentConfig):
-    main_window: Optional[MainUIMainWindowConfig] = None
+    main_window: MainUIMainWindowConfig | None = None

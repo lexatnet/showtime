@@ -157,6 +157,7 @@ class TimelineBeatsStreamComponent(
 
     def set_bpm(self, bpm: float):
         self.bpm.value = bpm
+        self.timer.setInterval(self.timer_interval.milliseconds)
         return self.beats_stream_control_channel.signal_bpm_updated.emit(bpm)
 
     def on_signal_beats_stream_control_action(
@@ -172,7 +173,7 @@ class TimelineBeatsStreamComponent(
         self.set_bpm(bpm=bpm)
 
     def on_signal_beats_stream_control_get_state(self) -> None:
-        self.beats_stream_control_channel.emit(
+        self.beats_stream_control_channel.signal_state.emit(
             BeatsStreamControlStateData(status=self.status, bpm=self.bpm.value)
         )
 

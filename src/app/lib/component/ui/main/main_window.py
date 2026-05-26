@@ -1,5 +1,4 @@
 from contextlib import contextmanager
-from dataclasses import asdict
 from logging import Logger, getLogger
 from pprint import pprint
 from typing import Optional
@@ -8,7 +7,15 @@ from typing import Optional
 from PySide6.QtCore import Qt, Signal, Slot
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtGui import QColor, QKeySequence, QPalette, QShortcut
+from PySide6.QtGui import (
+    QCloseEvent,
+    QColor,
+    QKeyEvent,
+    QKeySequence,
+    QPalette,
+    QResizeEvent,
+    QShortcut,
+)
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import (
@@ -20,6 +27,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.lib.channel.beats_stream_control import BeatsStreamControlStateData
 from app.lib.channel.beats_stream_timeline_control import (
     BeatsStreamTimelineControlStateData,
 )
@@ -67,7 +75,6 @@ def configure_widget_palette(widget: QWidget, config: MainUIWidgetStylesConfig):
     palette = widget.palette()
     updated = False
     if config.background:
-        pprint("GGGGGG")
         updated = True
         color = QColor.fromString(config.background)
         palette.setColor(QPalette.ColorRole.Window, color)
@@ -78,7 +85,18 @@ def configure_widget_palette(widget: QWidget, config: MainUIWidgetStylesConfig):
 
 
 def configure_widget_sizing(widget: QWidget, config: MainUIWidgetSizingConfig):
-    pass
+    policy = widget.sizePolicy()
+    updated = False
+    if config.horizontal:
+        policy.setHorizontalPolicy(config.horizontal.to_qt_sizing_policy())
+        updated = True
+
+    if config.vertical:
+        policy.setVerticalPolicy(config.vertical.to_qt_sizing_policy())
+        updated = True
+
+    if updated:
+        widget.setSizePolicy(policy)
 
 
 class MainWindow(QMainWindow):
@@ -96,7 +114,7 @@ class MainWindow(QMainWindow):
     def __init__(
         self,
         logger: Logger = getLogger(__name__),
-        config: Optional[MainUIMainWindowConfig] = None,
+        config: MainUIMainWindowConfig | None = None,
     ) -> None:
         super().__init__()
         self.logger = logger
@@ -121,7 +139,7 @@ class MainWindow(QMainWindow):
         self.initUI()
 
     def initUI(self) -> None:
-        self.setWindowTitle()
+        self.setWindowTitle(self.main_window_title)
         self.init_main_view()
 
         self.create_shortcuts()
@@ -213,7 +231,7 @@ class MainWindow(QMainWindow):
     def toggle_listen_hotkeys(self):
         self._listen_hotkeys = not self._listen_hotkeys
 
-    def keyPressEvent(self, event):
+    def keyPressEvent(self, event: QKeyEvent):
         self.logger.info("key pressed")
         if not self._listen_hotkeys:
             self.logger.info("hotkeys disabled")
@@ -294,7 +312,7 @@ class MainWindow(QMainWindow):
         else:
             self.enter_fullscreen()
 
-    def resizeEvent(self, event) -> None:
+    def resizeEvent(self, event: QResizeEvent) -> None:
         self.logger.info("Resize")
         self.display.resizeEvent(event)
 
@@ -327,7 +345,7 @@ class MainWindow(QMainWindow):
         self.slide = slide
         self.display.display_slide(slide)
 
-    def closeEvent(self, event) -> None:
+    def closeEvent(self, event: QCloseEvent) -> None:
         self.signal_exit.emit()
         return super().closeEvent(event)
 
@@ -348,7 +366,7 @@ class MainWindow(QMainWindow):
     def status(self, value: Status):
         if self._status != value:
             self._status = value
-            self.setWindowTitle()
+            self.setWindowTitle(self.main_window_title)
 
     @Slot(Status)
     def update_status(self, value) -> None:
@@ -357,9 +375,6 @@ class MainWindow(QMainWindow):
     @property
     def main_window_title(self):
         return f"Showtime({self.status})"
-
-    def setWindowTitle(self):
-        super().setWindowTitle(self.main_window_title)
 
     @property
     def is_paused(self):
@@ -413,8 +428,12 @@ class MainWindow(QMainWindow):
         if self.slides_stream_info_widget:
             self.slides_stream_info_widget.on_state(state=state)
 
+    def on_signal_beats_stream_control_state(self, state: BeatsStreamControlStateData):
+        if self.bpm_info_widget:
+            self.bpm_info_widget.bpm_display.setValue(str(state.bpm))
+
     def on_signal_beats_stream_timeline_control_state(
         self, state: BeatsStreamTimelineControlStateData
     ):
-        if self.slides_stream_info_widget:
-            self.slides_stream_info_widget.on_state(state=state)
+        if self.bpm_info_widget:
+            self.bpm_info_widget.bpm_display.setValue(str(state.bpm))

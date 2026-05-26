@@ -1,12 +1,12 @@
-from typing import List, Optional
 from dataclasses import dataclass, field
+from typing import Callable, List, cast
 
 
 @dataclass
 class Metadata:
     id: str
-    tags: Optional[List[str]] = field(default_factory=list)
-    rate: Optional[int] = 0
+    tags: List[str] | None = field(default_factory=cast(Callable[[], List[str]], list))
+    rate: int | None = 0
 
     def __bool__(self) -> bool:
         if self.rate:

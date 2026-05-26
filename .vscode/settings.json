@@ -1,4 +1,12 @@
 {
+    // "editor.rulers": [120],
+    // "editor.wordWrap": "wordWrapColumn",
+    // "editor.wordWrapColumn": 120,
+    "[markdown]": {
+        "editor.rulers": [120],
+        "editor.wordWrap": "wordWrapColumn",
+        "editor.wordWrapColumn": 120,
+    },
     "[python]": {
         "editor.formatOnSave": true,
         "editor.codeActionsOnSave": {
@@ -18,12 +26,12 @@
         "import sys; sys.path.append('./src')"
         // "import sys; sys.path.append('${workspaceRoot}/src')"
     ],
+    "python.analysis.typeCheckingMode": "strict",
     "pylint.importStrategy": "fromEnvironment", 
     "mypy-type-checker.args": [
         "--follow-untyped-imports"
     ],
     "python-envs.pythonProjects": [
-
         {
             "path": ".",
             "envManager": "ms-python.python:pipenv",

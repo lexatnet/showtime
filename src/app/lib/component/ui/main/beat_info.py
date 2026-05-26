@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.lib.component.ui.main.base_layout_widget import BaseLayoutWidget
 from app.lib.dto.component.beats_stream.beat import Beat
 
 from .fract_val_hist import FractValHist
@@ -25,7 +26,7 @@ from .steps_bar import StepsBar
 logger = logging.getLogger(__name__)
 
 
-class BeatInfo(QWidget):
+class BeatInfo(BaseLayoutWidget):
     def __init__(self, *args, opacity: float = 0.5, **kwargs) -> None:
         logger.info("Overlay args %s", args)
         super().__init__(*args, **kwargs)

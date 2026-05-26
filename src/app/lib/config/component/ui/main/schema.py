@@ -1,23 +1,25 @@
 import pprint
-from typing import Any, Dict
+from typing import Any, Type
 
 from marshmallow import Schema, ValidationError, fields, post_load, pre_load
 
 from app.lib.config.component.ui.base.schema import BaseUIComponentConfigSchema
 from app.lib.dto.component.ui.main.config import (
     MainUIAlignment,
+    MainUIBaseLayoutNestedConfig,
     MainUIComponentConfig,
     MainUIGridAreaConfig,
     MainUIGridLayoutColumnConfig,
     MainUIGridLayoutConfig,
     MainUIGridLayoutRowConfig,
+    MainUIHBoxAreaConfig,
     MainUIHBoxLayoutConfig,
     MainUIHDirection,
-    MainUILayoutConfig,
     MainUILayoutType,
     MainUIMainWindowConfig,
     MainUIMainWindowOverlayConfig,
     MainUISizingPolicyType,
+    MainUIVBoxAreaConfig,
     MainUIVBoxLayoutConfig,
     MainUIVDirection,
     MainUIWidgetConfig,
@@ -31,7 +33,7 @@ class MainUIWidgetStylesSchema(Schema):
     background = fields.String()
 
     @post_load
-    def _to_obj(self, data: Dict[str, Any], **kwargs) -> MainUIWidgetStylesConfig:
+    def _to_obj(self, data: dict[str, Any], **kwargs: Any) -> MainUIWidgetStylesConfig:
         return MainUIWidgetStylesConfig(**data)
 
 
@@ -40,7 +42,7 @@ class MainUIWidgetSizingSchema(Schema):
     vertical = fields.Enum(MainUISizingPolicyType, by_value=True)
 
     @post_load
-    def _to_obj(self, data: Dict[str, Any], **kwargs) -> MainUIWidgetSizingConfig:
+    def _to_obj(self, data: dict[str, Any], **kwargs: Any) -> MainUIWidgetSizingConfig:
         return MainUIWidgetSizingConfig(**data)
 
 
@@ -51,7 +53,7 @@ class MainUIWidgetConfigSchema(Schema):
     sizing = fields.Nested(MainUIWidgetSizingSchema)
 
     @post_load
-    def _to_obj(self, data: Dict[str, Any], **kwargs) -> MainUIWidgetConfig:
+    def _to_obj(self, data: dict[str, Any], **kwargs: Any) -> MainUIWidgetConfig:
         return MainUIWidgetConfig(**data)
 
 
@@ -60,30 +62,12 @@ class MainUILayoutConfigSchema(Schema):
     type = fields.Enum(MainUILayoutType, by_value=True)
 
 
-class MainUIVBoxLayoutConfigSchema(MainUILayoutConfigSchema):
-    direction = fields.Enum(MainUIVDirection, by_value=True)
-    alignment = fields.Enum(MainUIAlignment, by_value=True)
-
-    @post_load
-    def _to_obj(self, data: Dict[str, Any], **kwargs) -> MainUIVBoxLayoutConfig:
-        return MainUIVBoxLayoutConfig(**{k: v for k, v in data.items() if k != "type"})
-
-
-class MainUIHBoxLayoutConfigSchema(MainUILayoutConfigSchema):
-    direction = fields.Enum(MainUIHDirection, by_value=True)
-    alignment = fields.Enum(MainUIAlignment, by_value=True)
-
-    @post_load
-    def _to_obj(self, data: Dict[str, Any], **kwargs) -> MainUIHBoxLayoutConfig:
-        return MainUIHBoxLayoutConfig(**{k: v for k, v in data.items() if k != "type"})
-
-
 class MainUIGridLayoutRowConfigSchema(Schema):
     stretch_factor = fields.Integer()
     row = fields.Integer()
 
     @post_load
-    def _to_obj(self, data, **kwargs) -> MainUIGridLayoutRowConfig:
+    def _to_obj(self, data: dict[str, Any], **kwargs: Any) -> MainUIGridLayoutRowConfig:
         return MainUIGridLayoutRowConfig(**data)
 
 
@@ -92,7 +76,9 @@ class MainUIGridLayoutColumnConfigSchema(Schema):
     column = fields.Integer()
 
     @post_load
-    def _to_obj(self, data, **kwargs) -> MainUIGridLayoutColumnConfig:
+    def _to_obj(
+        self, data: dict[str, Any], **kwargs: Any
+    ) -> MainUIGridLayoutColumnConfig:
         return MainUIGridLayoutColumnConfig(**data)
 
 
@@ -100,8 +86,8 @@ class LayoutFieldMixin(Schema):
     layout = fields.Raw()
 
     @pre_load
-    def process_items(self, data: Dict[str, Any], **kwargs):
-        _map = {
+    def process_items(self, data: dict[str, Any], **kwargs: Any):
+        _map: dict[MainUILayoutType, Type[Schema]] = {
             MainUILayoutType.GRID: MainUIGridLayoutConfigSchema,
             MainUILayoutType.VBOX: MainUIVBoxLayoutConfigSchema,
             MainUILayoutType.HBOX: MainUIHBoxLayoutConfigSchema,
@@ -125,31 +111,83 @@ class LayoutFieldMixin(Schema):
         return data
 
 
-class MainUIGridAreaConfigSchema(LayoutFieldMixin):
+class MainUIBaseAreaConfigSchema(LayoutFieldMixin):
+    name = fields.String()
+
+
+class MainUIBaseLayoutNestedConfigSchema(Schema):
+    alignment = fields.List(fields.Enum(MainUIAlignment, by_value=True))
+
+    @post_load
+    def _to_obj(
+        self, data: dict[str, Any], **kwargs: Any
+    ) -> MainUIBaseLayoutNestedConfig:
+        return MainUIBaseLayoutNestedConfig(**data)
+
+
+class MainUIVBoxAreaConfigSchema(MainUIBaseAreaConfigSchema):
+    @post_load
+    def _to_obj(self, data: dict[str, Any], **kwargs: Any) -> MainUIVBoxAreaConfig:
+        return MainUIVBoxAreaConfig(**data)
+
+
+class MainUIHBoxAreaConfigSchema(MainUIBaseAreaConfigSchema):
+    @post_load
+    def _to_obj(self, data: dict[str, Any], **kwargs: Any) -> MainUIHBoxAreaConfig:
+        return MainUIHBoxAreaConfig(**data)
+
+
+class MainUIVBoxLayoutConfigSchema(MainUILayoutConfigSchema):
+    direction = fields.Enum(MainUIVDirection, by_value=True)
+    alignment = fields.List(fields.Enum(MainUIAlignment, by_value=True))
+    areas: fields.List[Any] = fields.List(fields.Nested(MainUIVBoxAreaConfigSchema))
+    nested = fields.Nested(MainUIBaseLayoutNestedConfigSchema)
+
+    @post_load
+    def _to_obj(self, data: dict[str, Any], **kwargs: Any) -> MainUIVBoxLayoutConfig:
+        return MainUIVBoxLayoutConfig(**{k: v for k, v in data.items() if k != "type"})
+
+
+class MainUIHBoxLayoutConfigSchema(MainUILayoutConfigSchema):
+    direction = fields.Enum(MainUIHDirection, by_value=True)
+    alignment = fields.List(fields.Enum(MainUIAlignment, by_value=True))
+    areas: fields.List[Any] = fields.List(fields.Nested(MainUIHBoxAreaConfigSchema))
+    nested = fields.Nested(MainUIBaseLayoutNestedConfigSchema)
+
+    @post_load
+    def _to_obj(self, data: dict[str, Any], **kwargs: Any) -> MainUIHBoxLayoutConfig:
+        return MainUIHBoxLayoutConfig(**{k: v for k, v in data.items() if k != "type"})
+
+
+class MainUIGridAreaConfigSchema(MainUIBaseAreaConfigSchema):
     name = fields.String()
     row = fields.Integer()
     column = fields.Integer()
 
     @post_load
-    def _to_obj(self, data: Dict[str, Any], **kwargs) -> MainUIGridAreaConfig:
+    def _to_obj(self, data: dict[str, Any], **kwargs: Any) -> MainUIGridAreaConfig:
         return MainUIGridAreaConfig(**data)
 
 
 class MainUIGridLayoutConfigSchema(MainUILayoutConfigSchema):
-    rows = fields.List(fields.Nested(MainUIGridLayoutRowConfigSchema))
-    columns = fields.List(fields.Nested(MainUIGridLayoutColumnConfigSchema))
-    areas = fields.List(fields.Nested(MainUIGridAreaConfigSchema))
+    rows: fields.List[Any] = fields.List(fields.Nested(MainUIGridLayoutRowConfigSchema))
+    columns: fields.List[Any] = fields.List(
+        fields.Nested(MainUIGridLayoutColumnConfigSchema)
+    )
+    areas: fields.List[Any] = fields.List(fields.Nested(MainUIGridAreaConfigSchema))
 
     @post_load
-    def _to_obj(self, data: Dict[str, Any], **kwargs: Any) -> MainUIGridLayoutConfig:
+    def _to_obj(self, data: dict[str, Any], **kwargs: Any) -> MainUIGridLayoutConfig:
         return MainUIGridLayoutConfig(**{k: v for k, v in data.items() if k != "type"})
 
 
 class MainUIMainWindowOverlayConfigSchema(LayoutFieldMixin):
-    widgets = fields.List(fields.Nested(MainUIWidgetConfigSchema))
+    widgets: fields.List[Any] = fields.List(fields.Nested(MainUIWidgetConfigSchema))
 
     @post_load
-    def _to_obj(self, data: Dict[str, Any], **kwargs) -> MainUIMainWindowOverlayConfig:
+    def _to_obj(
+        self, data: dict[str, Any], **kwargs: Any
+    ) -> MainUIMainWindowOverlayConfig:
         return MainUIMainWindowOverlayConfig(**data)
 
 
@@ -157,7 +195,7 @@ class MainUIMainWindowConfigSchema(Schema):
     overlay = fields.Nested(MainUIMainWindowOverlayConfigSchema)
 
     @post_load
-    def _to_obj(self, data: Dict[str, Any], **kwargs) -> MainUIMainWindowConfig:
+    def _to_obj(self, data: dict[str, Any], **kwargs: Any) -> MainUIMainWindowConfig:
         return MainUIMainWindowConfig(**data)
 
 
@@ -165,5 +203,5 @@ class MainUIComponentConfigSchema(BaseUIComponentConfigSchema):
     main_window = fields.Nested(MainUIMainWindowConfigSchema)
 
     @post_load
-    def _to_obj(self, data: Dict[str, Any], **kwargs) -> MainUIComponentConfig:
+    def _to_obj(self, data: dict[str, Any], **kwargs: Any) -> MainUIComponentConfig:
         return MainUIComponentConfig(**data)

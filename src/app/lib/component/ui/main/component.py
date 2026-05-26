@@ -136,6 +136,7 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
         if self._beats_stream_control_channel is None:
             channel_name = f"{self.objectName()}/{Protocol.BEATS_STREAM_CONTROL}"
             channel = BeatsStreamControlChannel(parent=self, objectName=channel_name)
+            channel.signal_state.connect(self.on_signal_beats_stream_control_state)
             channel.signal_status_updated.connect(
                 self.on_signal_beats_stream_control_status_updated
             )
@@ -228,6 +229,11 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
     ) -> None:
         self.ui_main_window.on_signal_slides_stream_control_state(state)
 
+    def on_signal_beats_stream_control_state(
+        self, state: BeatsStreamControlStateData
+    ) -> None:
+        self.ui_main_window.on_signal_beats_stream_control_state(state)
+
     def on_signal_beats_stream_timeline_control_state(
         self, state: BeatsStreamTimelineControlStateData
     ) -> None:
@@ -295,7 +301,7 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
             )
 
     def on_signal_host_connected(self):
-        pass
+        self.beats_stream_control_channel.signal_get_state.emit()
 
     @property
     def tap_receptor(self) -> TapReceptor:

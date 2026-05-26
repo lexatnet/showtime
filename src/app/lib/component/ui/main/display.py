@@ -1,19 +1,19 @@
 import logging
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtWidgets import (
-    QWidget,
-    QGraphicsPixmapItem,
-    QGraphicsView,
-    QGraphicsScene,
-    QFrame,
-)
-
-# pylint: disable-next=no-name-in-module
 from PySide6.QtCore import Qt
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtGui import QImage, QPixmap, QColor
+from PySide6.QtGui import QColor, QImage, QPixmap, QResizeEvent
+
+# pylint: disable-next=no-name-in-module
+from PySide6.QtWidgets import (
+    QFrame,
+    QGraphicsPixmapItem,
+    QGraphicsScene,
+    QGraphicsView,
+    QWidget,
+)
 
 from app.lib.dto.component.slides_source.slide import Slide
 
@@ -26,7 +26,7 @@ class Display(QWidget):
         self._scene = None
         self._view = None
 
-    def resizeEvent(self, event):
+    def resizeEvent(self, event: QResizeEvent):
         logger.info("Resize")
         self.view.fitInView(self.scene.sceneRect(), Qt.KeepAspectRatio)
 

@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 from app.lib.channel.slides_stream_control import (
     SlidesStreamControlStateData,
 )
+from app.lib.component.ui.main.base_layout_widget import BaseLayoutWidget
 
 from .label_progressbar import LabelProgressBar
 from .label_text import LabelText
@@ -27,7 +28,7 @@ from .label_text import LabelText
 logger = logging.getLogger(__name__)
 
 
-class SlidesStreamInfo(QWidget):
+class SlidesStreamInfo(BaseLayoutWidget):
     def __init__(self, *args, opacity: float = 0.5, **kwargs) -> None:
         logger.info("Overlay args %s", args)
         super().__init__(*args, **kwargs)

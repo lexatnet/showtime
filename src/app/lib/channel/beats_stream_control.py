@@ -50,6 +50,7 @@ class BeatsStreamControlChannel(BaseChannel):
         channel.signal_get_state.connect(self.signal_get_state)
         channel.signal_set_bpm.connect(self.signal_set_bpm)
 
+        self.signal_state.connect(channel.signal_state)
         self.signal_status_updated.connect(channel.signal_status_updated)
         self.signal_bpm_updated.connect(channel.signal_bpm_updated)
 
@@ -58,6 +59,7 @@ class BeatsStreamControlChannel(BaseChannel):
         self.signal_get_state.connect(channel.signal_get_state)
         self.signal_set_bpm.connect(channel.signal_set_bpm)
 
+        channel.signal_state.connect(self.signal_state)
         channel.signal_status_updated.connect(self.signal_status_updated)
         channel.signal_bpm_updated.connect(self.signal_bpm_updated)
 

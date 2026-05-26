@@ -2,7 +2,7 @@ import logging
 from fractions import Fraction
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtCore import Qt, Signal, Slot
+from PySide6.QtCore import QSize, Qt, Signal, Slot
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtGui import QColor, QPalette
@@ -16,16 +16,17 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.lib.component.ui.main.base_layout_widget import BaseLayoutWidget
+
 from .label_text import LabelText
 
 logger = logging.getLogger(__name__)
 
 
-class BpmInfo(QWidget):
+class BpmInfo(BaseLayoutWidget):
     def __init__(self, *args, opacity: float = 0.5, **kwargs) -> None:
         logger.info("Overlay args %s", args)
         super().__init__(*args, **kwargs)
-        self._layout = None
         self._opacity = opacity
         self._palette: QPalette | None = None
         self._bpm_display: LabelText | None = None
@@ -35,14 +36,12 @@ class BpmInfo(QWidget):
         #  "prefers to be fill available space"
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
 
+        self._init_layout()
         self._apply_styles()
 
-    # @property
-    # def palette(self) -> QPalette:
-    #     if self._palette is None:
-    #         self._palette = QPalette()
-    #         self._palette.setColor(QPalette.ColorRole.Window, QColor(255, 255, 255))
-    #     return self._palette
+    # def sizeHint(self):
+    #     # Returns the ideal width and height (80x80 pixels)
+    #     return QSize(80, 80)
 
     def _apply_styles(self) -> None:
         self.setAutoFillBackground(True)
@@ -55,18 +54,14 @@ class BpmInfo(QWidget):
         op.setOpacity(self._opacity)
         self.setGraphicsEffect(op)
 
-    @property
-    def layout(self):
-        if self._layout is None:
-            self._layout = QVBoxLayout(self)
-            self._layout.setContentsMargins(5, 5, 5, 5)
-        return self._layout
+    def _init_layout(self):
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(5, 5, 5, 5)
+        self._bpm_display = LabelText(self, label_text="BPM")
+        layout.addWidget(self._bpm_display)
 
     @property
     def bpm_display(self) -> LabelText:
-        if self._bpm_display is None:
-            self._bpm_display = LabelText(self, label_text="BPM")
-            self.layout.addWidget(self._bpm_display)
         return self._bpm_display
 
     @Slot(int)
