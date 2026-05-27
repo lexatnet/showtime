@@ -20,4 +20,4 @@ ruff = "*"
 mypy = "*"
 
 [requires]
-python_version = "3.14.3"
+python_version = "3.14.5"
