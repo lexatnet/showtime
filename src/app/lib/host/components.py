@@ -1,5 +1,5 @@
 import logging
-from typing import Any, Iterator, Type
+from typing import TYPE_CHECKING, Any, Iterator, Type
 
 from app.lib.component.base.component import BaseComponent
 from app.lib.component.beats_stream import TimelineBeatsStreamComponent
@@ -11,9 +11,12 @@ from app.lib.component.ui import MainUIComponent
 from app.lib.dto.component import ComponentConfig
 from app.lib.dto.component.component_type import ComponentType
 
+if TYPE_CHECKING:
+    from .host import Host
+
 logger = logging.getLogger(__name__)
 
-_map: dict[ComponentType, Type[BaseComponent]] = {
+_map: dict[ComponentType, Type[BaseComponent[Any]]] = {
     ComponentType.BEATS_STREAM_TIMELINE: TimelineBeatsStreamComponent,
     ComponentType.SLIDES_SOURCE_FOLDER: FolderSlidesSourceComponent,
     ComponentType.METADATA_JSON: JsonMetadataComponent,
@@ -24,24 +27,24 @@ _map: dict[ComponentType, Type[BaseComponent]] = {
 
 
 class Components:
-    def __init__(self, host, config: list[Type[ComponentConfig]]) -> None:
+    def __init__(self, host: Host, config: list[Type[ComponentConfig]]) -> None:
         self.host = host
         self._components: dict[str, Any] = {}
         for component_config in config:
             component = self.create_component(component_config)
             self._components[component.name] = component
 
-    def create_component(self, config: ComponentConfig) -> BaseComponent:
+    def create_component(self, config: ComponentConfig) -> BaseComponent[Any]:
         klass = _map[config.type]
         logger.info("component config %s.", config)
         component = klass(parent=self.host, config=config)
         logger.info("component %s created.", config.name)
         return component
 
-    def __iter__(self) -> Iterator[BaseComponent]:
+    def __iter__(self) -> Iterator[BaseComponent[Any]]:
         return iter(self._components.values())
 
-    def get_by_name(self, name: str) -> BaseComponent:
+    def get_by_name(self, name: str) -> BaseComponent[Any]:
         return self._components[name]
 
     def __str__(self) -> str:

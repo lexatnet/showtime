@@ -3,7 +3,7 @@ from enum import StrEnum, auto
 from typing import Self
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtCore import Signal
+from PySide6.QtCore import QObject, Signal
 
 from app.lib.channel.base import BaseChannel
 from app.lib.dto.connection.protocol import Protocol
@@ -25,7 +25,7 @@ class SlidesStreamControlStateData:
     current_slide_index: int
 
 
-class SlidesStreamControlChannel(BaseChannel):
+class SlidesStreamControlChannel(BaseChannel["SlidesStreamControlChannel"]):
     signal_get_state = Signal()
     signal_state = Signal(SlidesStreamControlStateData)
     signal_action = Signal(SlidesStreamControlActionData)
@@ -33,9 +33,9 @@ class SlidesStreamControlChannel(BaseChannel):
     def __init__(
         self,
         /,
-        parent=...,
+        parent: QObject | None,
         *,
-        objectName=...,
+        objectName: str,
     ) -> None:
         super().__init__(
             parent, objectName=objectName, protocol=Protocol.SLIDES_STREAM_CONTROL

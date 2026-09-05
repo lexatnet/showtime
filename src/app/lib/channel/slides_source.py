@@ -3,7 +3,7 @@ from enum import StrEnum, auto
 from typing import Self
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtCore import Signal
+from PySide6.QtCore import QObject, Signal
 
 from app.lib.channel.base import BaseChannel
 from app.lib.dto.component.slides_source.slide import Slide
@@ -24,7 +24,7 @@ class SlidesData:
     slides: list[Slide]
 
 
-class SlidesSourceChannel(BaseChannel):
+class SlidesSourceChannel(BaseChannel["SlidesSourceChannel"]):
     signal_get_state = Signal()
     signal_state = Signal(SlidesSourceStateData)
     signal_get_slides = Signal()
@@ -33,9 +33,9 @@ class SlidesSourceChannel(BaseChannel):
     def __init__(
         self,
         /,
-        parent=...,
+        parent: QObject | None,
         *,
-        objectName=...,
+        objectName: str,
     ) -> None:
         super().__init__(parent, objectName=objectName, protocol=Protocol.SLIDES_SOURCE)
 

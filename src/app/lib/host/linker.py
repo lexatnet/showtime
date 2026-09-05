@@ -9,6 +9,9 @@ from PySide6.QtCore import QObject
 from app.lib.channel.base import BaseChannel
 from app.lib.channel.beats_stream import BeatsStreamChannel
 from app.lib.channel.beats_stream_control import BeatsStreamControlChannel
+from app.lib.channel.beats_stream_timeline_control import (
+    BeatsStreamTimelineControlChannel,
+)
 from app.lib.channel.host import HostChannel
 from app.lib.channel.metadata import MetadataChannel
 from app.lib.channel.slides_source import SlidesSourceChannel
@@ -39,6 +42,7 @@ protocol_to_channels_map: Dict[Protocol, Type[BaseChannel]] = {
     Protocol.HOST: HostChannel,
     Protocol.BEATS_STREAM: BeatsStreamChannel,
     Protocol.BEATS_STREAM_CONTROL: BeatsStreamControlChannel,
+    Protocol.BEATS_STREAM_TIMELINE_CONTROL: BeatsStreamTimelineControlChannel,
     Protocol.SLIDES_SOURCE: SlidesSourceChannel,
     Protocol.SLIDES_STREAM: SlidesStreamChannel,
     Protocol.SLIDES_STREAM_CONTROL: SlidesStreamControlChannel,

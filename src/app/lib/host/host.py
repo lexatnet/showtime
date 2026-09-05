@@ -4,7 +4,6 @@ import logging
 from PySide6.QtCore import QCoreApplication, QObject, QTimer, Slot
 
 from app.lib.channel.base import ExceptionConnectSourceAsTarget
-from app.lib.channel.connectable import Connectable, ConnectableQObjectMeta
 from app.lib.channel.connection_role import ConnectionRole
 from app.lib.channel.host import HostChannel
 from app.lib.config import Config
@@ -17,7 +16,7 @@ from .linker import Linker
 logger = logging.getLogger(__name__)
 
 
-class Host(QObject, Connectable, metaclass=ConnectableQObjectMeta):
+class Host(QObject):
     def __init__(self, *, app: QCoreApplication, config: Config):
         super().__init__(parent=None, objectName=CORE_HOST_NAME)
         self.name = CORE_HOST_NAME

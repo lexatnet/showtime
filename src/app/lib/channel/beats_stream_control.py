@@ -3,7 +3,7 @@ from enum import StrEnum, auto
 from typing import Self
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtCore import Signal
+from PySide6.QtCore import QObject, Signal
 
 from app.lib.channel.base import BaseChannel
 from app.lib.dto.component.beats_stream.timeline.status import Status
@@ -26,7 +26,7 @@ class BeatsStreamControlStateData:
     bpm: float
 
 
-class BeatsStreamControlChannel(BaseChannel):
+class BeatsStreamControlChannel(BaseChannel["BeatsStreamControlChannel"]):
     signal_get_state = Signal()
     signal_state = Signal(BeatsStreamControlStateData)
     signal_status_updated = Signal(Status)
@@ -37,9 +37,9 @@ class BeatsStreamControlChannel(BaseChannel):
     def __init__(
         self,
         /,
-        parent=...,
+        parent: QObject | None,
         *,
-        objectName=...,
+        objectName: str,
     ) -> None:
         super().__init__(
             parent, objectName=objectName, protocol=Protocol.BEATS_STREAM_CONTROL

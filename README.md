@@ -14,24 +14,12 @@ linux kde screenshot example:<br>
 
 # usage
 - you should use configuration file for configuration of application
-- you should create configuration file based on [example](./showtime-config.example.json) more details [here](./docs/configuration.md)
+- you should create configuration file based on [example](./showtime-config.example.json) more details [here](./docs/usage/configuration.md)
 - run application with command line:
   - with application folder nested configuration file ```<path-to-application>```
   - with specific configuration file `<path-to-application> --config <path-to-config-file>`
   - you can specify more available arguments according to [specification](docs/cmd-args.md): `<path-to-application> --help`
 
-## hotkeys/shortcuts
-
-- `Ctrl+F` - toggle fullscreen
-- `Esc` - exit fullscreen
-- `right arrow` - next image
-- `left arrow` - previous image
-- `b` - tap tempo for selected beat stream
-- `r` - reset tap tempo
-- `t` - edit slide tags
-- `v` - edit slide rate
-- `space` - toggle Pause
- 
 
 ## windows script 
 To use installed utils from command line without any additional preparing 

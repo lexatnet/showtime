@@ -221,8 +221,18 @@ class MainUIMainWindowOverlayConfig:
 
 
 @dataclass(kw_only=True)
+class MainUIMainWindowShortcutConfig:
+    trigger: str
+    action: str | None
+    script: str | None
+
+
+@dataclass(kw_only=True)
 class MainUIMainWindowConfig:
     overlay: MainUIMainWindowOverlayConfig | None = None
+    shortcuts: list[MainUIMainWindowShortcutConfig] = field(
+        default_factory=list[MainUIMainWindowShortcutConfig]
+    )
 
 
 @dataclass(kw_only=True)

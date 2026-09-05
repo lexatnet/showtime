@@ -10,6 +10,7 @@ from app.lib.channel.beats_stream_control import (
     BeatsStreamControlStateData,
 )
 from app.lib.channel.beats_stream_timeline_control import (
+    BeatsStreamTimelineControlAction,
     BeatsStreamTimelineControlActionData,
     BeatsStreamTimelineControlChannel,
     BeatsStreamTimelineControlStateData,
@@ -43,9 +44,9 @@ class TimelineBeatsStreamComponent(
 ):
     def __init__(self, /, parent=..., *, config=...) -> None:
         super().__init__(parent, config=config)
-        self._beats_stream_control_channel: BeatsStreamTimelineControlChannel | None = (
-            None
-        )
+        self._beats_stream_timeline_control_channel: (
+            BeatsStreamTimelineControlChannel | None
+        ) = None
         self._timer: QTimer | None = None
         self._bpm: BeatsPerMinute | None = None
         self._timeline: Timeline | None = None
@@ -62,7 +63,13 @@ class TimelineBeatsStreamComponent(
         self, role: ConnectionRole, channel: BeatsStreamTimelineControlChannel
     ) -> None:
         if role == ConnectionRole.TARGET:
+            self.logger.debug("connect_beats_stream_timeline_control_channel")
             channel.connect_target_channel(self.beats_stream_timeline_control_channel)
+            self.beats_stream_timeline_control_channel.signal_action.emit(
+                BeatsStreamTimelineControlActionData(
+                    action=BeatsStreamTimelineControlAction.RESET_BEAT
+                )
+            )
             return
         raise ExceptionConnectTargetAsSource(channel=channel)
 
@@ -70,7 +77,7 @@ class TimelineBeatsStreamComponent(
     def beats_stream_timeline_control_channel(
         self,
     ) -> BeatsStreamTimelineControlChannel:
-        if self._beats_stream_control_channel is None:
+        if self._beats_stream_timeline_control_channel is None:
             channel_name = (
                 f"{self.objectName()}/{Protocol.BEATS_STREAM_TIMELINE_CONTROL}"
             )
@@ -83,15 +90,35 @@ class TimelineBeatsStreamComponent(
             channel.signal_get_state.connect(
                 self.on_signal_beats_stream_timeline_control_get_state
             )
-            self._beats_stream_control_channel = channel
-        return self._beats_stream_control_channel
+            self._beats_stream_timeline_control_channel = channel
+        return self._beats_stream_timeline_control_channel
 
     def on_signal_beats_stream_timeline_control_action(
         self, action: BeatsStreamTimelineControlActionData
     ) -> None:
-        raise NotImplementedError("Subclasses must implement this method")
+
+        self.logger.debug("on_signal_beats_stream_timeline_control_action")
+        if action.action == BeatsStreamTimelineControlAction.RESET_BEAT:
+            self.timeline.reset_beat_progress()
+            # reset timer interval
+            if self.status == Status.STARTED:
+                self.start()
+        elif action.action == BeatsStreamTimelineControlAction.NEXT_BEAT:
+            raise NotImplementedError("Subclasses must implement this method")
+        elif action.action == BeatsStreamTimelineControlAction.PREV_BEAT:
+            raise NotImplementedError("Subclasses must implement this method")
+        elif action.action == BeatsStreamTimelineControlAction.RESET_PATTERN:
+            self.timeline.reset_pattern_progress()
+            # reset timer interval
+            if self.status == Status.STARTED:
+                self.start()
+        elif action.action == BeatsStreamTimelineControlAction.NEXT_PATTERN:
+            raise NotImplementedError("Subclasses must implement this method")
+        elif action.action == BeatsStreamTimelineControlAction.PREV_PATTERN:
+            raise NotImplementedError("Subclasses must implement this method")
 
     def on_signal_beats_stream_timeline_control_get_state(self) -> None:
+        self.logger.debug("on_signal_beats_stream_timeline_control_get_state")
         self.beats_stream_timeline_control_channel.emit(
             BeatsStreamTimelineControlStateData(status=self.status, bpm=self.bpm.value)
         )
@@ -119,6 +146,7 @@ class TimelineBeatsStreamComponent(
         self.logger.info("start")
         self.timer.start(self.timer_interval.milliseconds)
         self.status = Status.STARTED
+        self.tick()
 
     def stop(self) -> None:
         self.logger.info("stop")

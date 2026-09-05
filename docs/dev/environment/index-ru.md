@@ -1,3 +1,5 @@
+[Select Language](index.md)
+
 # Настройка окружениия для локальной разработки
 
 `Linux`
@@ -17,8 +19,7 @@ pipenv install  --dev
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -U pip setuptools
+pip install pipenv
 $env:PIPENV_VENV_IN_PROJECT=1
 pipenv install  --dev
-pipenv install --dev pywin32-ctypes
-pipenv run pyinstaller --onefile --name showtime.exe src\main.py
 ```

@@ -18,6 +18,7 @@ from app.lib.dto.component.ui.main.config import (
     MainUILayoutType,
     MainUIMainWindowConfig,
     MainUIMainWindowOverlayConfig,
+    MainUIMainWindowShortcutConfig,
     MainUISizingPolicyType,
     MainUIVBoxAreaConfig,
     MainUIVBoxLayoutConfig,
@@ -191,8 +192,23 @@ class MainUIMainWindowOverlayConfigSchema(LayoutFieldMixin):
         return MainUIMainWindowOverlayConfig(**data)
 
 
+class MainUIMainWindowShortcutConfigSchema(Schema):
+    trigger = fields.String()
+    action = fields.String(load_default=None)
+    script = fields.String(load_default=None)
+
+    @post_load
+    def _to_obj(
+        self, data: dict[str, Any], **kwargs: Any
+    ) -> MainUIMainWindowShortcutConfig:
+        return MainUIMainWindowShortcutConfig(**{k: v for k, v in data.items()})
+
+
 class MainUIMainWindowConfigSchema(Schema):
     overlay = fields.Nested(MainUIMainWindowOverlayConfigSchema)
+    shortcuts = fields.List(
+        fields.Nested(MainUIMainWindowShortcutConfigSchema), load_default=list
+    )
 
     @post_load
     def _to_obj(self, data: dict[str, Any], **kwargs: Any) -> MainUIMainWindowConfig:

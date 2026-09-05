@@ -1,14 +1,13 @@
 import logging
-from abc import ABC
-from typing import Generic, TypeVar
+from typing import Any, Generic, MutableMapping, TypeVar
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import QObject
 
 from app.lib.channel.base import (
+    BaseChannel,
     ExceptionConnectSourceAsTarget,
 )
-from app.lib.channel.connectable import Connectable, ConnectableQObjectMeta
 from app.lib.channel.connection_role import ConnectionRole
 from app.lib.channel.host import HostChannel
 from app.lib.dto.component.base import BaseComponentConfig
@@ -20,7 +19,7 @@ T = TypeVar("T", bound=BaseComponentConfig)
 
 
 class BaseComponentLoggerAdapter(logging.LoggerAdapter):
-    def process(self, msg, kwargs):
+    def process(self, msg: str, kwargs: MutableMapping[str, Any]):
         kwargs["extra"] = kwargs.get("extra", {})
         kwargs["extra"].update(self.extra)
         msg = f"({{component}}): {msg}"
@@ -28,9 +27,7 @@ class BaseComponentLoggerAdapter(logging.LoggerAdapter):
         return msg, kwargs
 
 
-class BaseComponent(
-    QObject, Connectable, ABC, Generic[T], metaclass=ConnectableQObjectMeta
-):
+class BaseComponent(QObject, Generic[T]):
     def __init__(self, /, parent: QObject | None, *, config: T) -> None:
         super().__init__(parent, objectName=config.name)
         self.config = config
@@ -43,7 +40,9 @@ class BaseComponent(
         )
         self._host_channel: HostChannel | None = None
 
-    def connect_channel(self, role: ConnectionRole, channel) -> None:
+    def connect_channel(
+        self, role: ConnectionRole, channel: "BaseChannel[Any]"
+    ) -> None:
         if isinstance(channel, HostChannel):
             self.connect_host_channel(role=role, channel=channel)
 

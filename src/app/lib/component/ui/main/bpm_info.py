@@ -10,10 +10,8 @@ from PySide6.QtGui import QColor, QPalette
 # pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import (
     QGraphicsOpacityEffect,
-    QProgressBar,
     QSizePolicy,
     QVBoxLayout,
-    QWidget,
 )
 
 from app.lib.component.ui.main.base_layout_widget import BaseLayoutWidget

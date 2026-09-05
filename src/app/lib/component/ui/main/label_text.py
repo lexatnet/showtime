@@ -5,7 +5,6 @@ from PySide6.QtCore import Qt, Signal, Slot
 from PySide6.QtGui import QColor, QPalette
 
 # pylint: disable-next=no-name-in-module
-# pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,

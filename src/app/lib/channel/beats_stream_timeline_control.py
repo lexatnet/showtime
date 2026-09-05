@@ -3,7 +3,7 @@ from enum import StrEnum, auto
 from typing import Self
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtCore import Signal
+from PySide6.QtCore import QObject, Signal
 
 from app.lib.channel.base import BaseChannel
 from app.lib.dto.component.beats_stream.timeline.config import PatternConfig
@@ -11,6 +11,10 @@ from app.lib.dto.connection.protocol import Protocol
 
 
 class BeatsStreamTimelineControlAction(StrEnum):
+    RESET_BEAT = auto()
+    NEXT_BEAT = auto()
+    PREV_BEAT = auto()
+    RESET_PATTERN = auto()
     NEXT_PATTERN = auto()
     PREV_PATTERN = auto()
 
@@ -27,7 +31,9 @@ class BeatsStreamTimelineControlStateData:
     current_pattern_beat_index: int
 
 
-class BeatsStreamTimelineControlChannel(BaseChannel):
+class BeatsStreamTimelineControlChannel(
+    BaseChannel["BeatsStreamTimelineControlChannel"]
+):
     signal_get_state = Signal()
     signal_state = Signal(BeatsStreamTimelineControlStateData)
     signal_action = Signal(BeatsStreamTimelineControlActionData)
@@ -35,9 +41,9 @@ class BeatsStreamTimelineControlChannel(BaseChannel):
     def __init__(
         self,
         /,
-        parent=...,
+        parent: QObject | None,
         *,
-        objectName=...,
+        objectName: str,
     ) -> None:
         super().__init__(
             parent,

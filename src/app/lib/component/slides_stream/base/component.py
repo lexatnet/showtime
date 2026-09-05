@@ -201,7 +201,10 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
 
     @property
     def current_slide(self) -> Slide | None:
-        return self._slides[self._current_slide_index]
+        try:
+            return self._slides[self._current_slide_index]
+        except IndexError:
+            return None
 
     @property
     def next_slide_index(self):

@@ -16,42 +16,80 @@ class Timeline:
         self._flow = flow
         self._bpm = bpm
 
-    def tick(self) -> Beat | None:
-        self._ticks_count += 1
-        if self._bpm.next_beat(self._ticks_count):
-            return self.get_next_beat()
-        return None
-        # logger.info("_ticks_count = %s", self._ticks_count)
-        # logger.info("beat_progress = %s", self.beat_progress)
-        # logger.info("pattern_progress = %s", self.pattern_progress)
+    # def tick(self) -> Beat | None:
+    #     if self._bpm.next_beat(self._ticks_count):
+    #         self._ticks_count = 0
+    #         return self.get_beat()
+    #     else:
+    #         self._ticks_count += 1
 
-    def get_next_beat(self) -> Beat:
-        next_beat_index = self._current_pattern_beat_index + 1
-        beat = self.current_pattern.beat(next_beat_index)
-        if beat is None:
-            self.next_pattern()
-            beat = self.current_pattern.beat(self._current_pattern_beat_index)
-        else:
+    #     return None
+
+    # def get_beat(self) -> Beat:
+    #     beat = self.current_pattern.beat(self._current_pattern_beat_index)
+    #     if beat is None:
+    #         self._current_pattern_beat_index = 0
+    #         self.set_next_pattern_as_current()
+    #         beat = self.current_pattern.beat(self._current_pattern_beat_index)
+
+    #     self._current_pattern_beat_index += 1
+
+    #     if beat is None:
+    #         raise Exception("Beat not found")
+    #     return beat
+
+    def tick(self) -> Beat | None:
+        beat: Beat | None = None
+        if self._ticks_count == 0:  # is new beat
+            beat = self.get_beat()
+        if self._bpm.next_beat(self._ticks_count + 1):
             self.reset_beat_progress()
-            self._current_pattern_beat_index = next_beat_index
+        else:
+            self._ticks_count += 1
+
         return beat
 
-    def next_pattern(self):
-        self.reset_pattern_progress()
+    def get_beat(self) -> Beat:
+        beat = self.current_pattern.beat(self._current_pattern_beat_index)
+        if beat is None:
+            self._current_pattern_beat_index = 0
+            self.set_next_pattern_as_current()
+            beat = self.current_pattern.beat(self._current_pattern_beat_index)
+
+        self._current_pattern_beat_index += 1
+
+        if beat is None:
+            raise Exception("Beat not found")
+        return beat
+
+    def reset_beat_progress(self) -> None:
+        self._ticks_count = 0
+
+    def set_next_beat_as_current(self) -> None:
+        self.reset_beat_progress()
+
+    def set_prev_beat_as_current(self) -> None:
+        self.reset_beat_progress()
+
+    def reset_pattern_progress(self) -> None:
+        self.reset_beat_progress()
+        self._current_pattern_beat_index = 0
+
+    def set_next_pattern_as_current(self) -> None:
         self._current_pattern_index = (self._current_pattern_index + 1) % len(
+            self._flow
+        )
+
+    def set_prev_pattern_as_current(self) -> None:
+        if self._current_pattern_index == 0:
+            self._current_pattern_index = len(self._flow) - 1
+        self._current_pattern_index = (self._current_pattern_index - 1) % len(
             self._flow
         )
 
     @property
     def current_pattern(self):
         return self._flow[self._current_pattern_index]
-
-    def reset_beat_progress(self):
-        self._ticks_count = 0
-
-    def reset_pattern_progress(self):
-        self.reset_beat_progress()
-        self._current_pattern_beat_index = 0
 
     @property
     def beat_progress(self):

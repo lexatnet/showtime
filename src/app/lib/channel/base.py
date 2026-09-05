@@ -1,5 +1,5 @@
 from abc import abstractmethod
-from typing import Self
+from typing import Any, Generic, Self, TypeVar
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import QObject
@@ -14,7 +14,9 @@ class ExceptionConnectSourceAsTarget(Exception):
     """A custom exception for specific error conditions."""
 
     def __init__(
-        self, channel, message="Cant connect source component as target"
+        self,
+        channel: "BaseChannel[Any]",
+        message: str = "Cant connect source component as target",
     ) -> None:
         self.channel = channel
         self.message = message
@@ -25,31 +27,35 @@ class ExceptionConnectTargetAsSource(Exception):
     """A custom exception for specific error conditions."""
 
     def __init__(
-        self, channel, message="Cant connect source component as target"
+        self,
+        channel: "BaseChannel[Any]",
+        message: str = "Cant connect source component as target",
     ) -> None:
         self.channel = channel
         self.message = message
         super().__init__(self.message)
 
 
-class BaseChannel(QObject):
+TChannel = TypeVar("TChannel", bound="BaseChannel")
+
+
+class BaseChannel(QObject, Generic[TChannel]):
     def __init__(
-        self, /, parent=..., *, objectName=..., protocol: Protocol = ...
+        self, /, parent: QObject | None, *, objectName: str, protocol: Protocol
     ) -> None:
         super().__init__(parent, objectName=objectName)
         self.protocol = protocol
-        self.type = type
 
     def connect_components(self, source: Connectable, target: Connectable):
         source.connect_channel(ConnectionRole.SOURCE, self)
         target.connect_channel(ConnectionRole.TARGET, self)
 
     @abstractmethod
-    def connect_source_channel(self, channel: Self) -> None:
+    def connect_source_channel(self, channel: TChannel) -> None:
         raise NotImplementedError("Subclasses must implement this method")
 
     @abstractmethod
-    def connect_target_channel(self, channel: Self) -> None:
+    def connect_target_channel(self, channel: TChannel) -> None:
         raise NotImplementedError("Subclasses must implement this method")
 
 

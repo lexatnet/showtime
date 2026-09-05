@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 from fractions import Fraction
+from pprint import pprint
 
 from app.lib.dto.component.beats_stream.beat import Beat
 from app.lib.dto.component.beats_stream.pattern_accent import PatternAccent
@@ -49,7 +50,7 @@ class Pattern:
         except AttributeError:
             pass
 
-    def accent(self, beat_index) -> PatternAccent:
+    def accent(self, beat_index: int) -> PatternAccent:
         return PatternAccent(
             value=Fraction(
                 numerator=self.accents.index(self.structure[beat_index]) + 1,
@@ -57,15 +58,16 @@ class Pattern:
             ),
         )
 
-    def part(self, beat_index) -> PatternPart:
+    def part(self, beat_index: int) -> PatternPart:
         return PatternPart(
             value=Fraction(numerator=beat_index + 1, denominator=self.length)
         )
 
-    def has_beat(self, beat_index) -> bool:
+    def has_beat(self, beat_index: int) -> bool:
         return beat_index < self.length
 
-    def beat(self, beat_index) -> Beat | None:
+    def beat(self, beat_index: int) -> Beat | None:
+        # pprint(f"pattern get beat {beat_index}")
         if self.has_beat(beat_index):
             return Beat(
                 pattern_id=self.id,

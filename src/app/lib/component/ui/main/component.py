@@ -10,6 +10,8 @@ from app.lib.channel.beats_stream_control import (
     BeatsStreamControlStateData,
 )
 from app.lib.channel.beats_stream_timeline_control import (
+    BeatsStreamTimelineControlAction,
+    BeatsStreamTimelineControlActionData,
     BeatsStreamTimelineControlChannel,
     BeatsStreamTimelineControlStateData,
 )
@@ -217,6 +219,12 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
             mw.signal_tap.connect(self.tap_tempo)
             mw.signal_reset_tap.connect(self.reset_tap_tempo)
             mw.signal_set_slide_metadata.connect(self.set_slide_metadata)
+            mw.signal_reset_beat_progress.connect(self.reset_beat_progress)
+            mw.signal_next_beat.connect(self.next_beat)
+            mw.signal_prev_beat.connect(self.prev_beat)
+            mw.signal_reset_pattern_progress.connect(self.reset_pattern_progress)
+            mw.signal_next_pattern.connect(self.next_pattern)
+            mw.signal_prev_pattern.connect(self.prev_pattern)
             self._ui_main_window = mw
         return self._ui_main_window
 
@@ -324,6 +332,48 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
             self.metadata_channel.signal_set_metadata.emit(
                 SetMetadataRequest(data=[data])
             )
+
+    def reset_beat_progress(self) -> None:
+        self.beats_stream_timeline_control_channel.signal_action.emit(
+            BeatsStreamTimelineControlActionData(
+                action=BeatsStreamTimelineControlAction.RESET_BEAT
+            )
+        )
+
+    def next_beat(self) -> None:
+        self.beats_stream_timeline_control_channel.signal_action.emit(
+            BeatsStreamTimelineControlActionData(
+                action=BeatsStreamTimelineControlAction.NEXT_BEAT
+            )
+        )
+
+    def prev_beat(self) -> None:
+        self.beats_stream_timeline_control_channel.signal_action.emit(
+            BeatsStreamTimelineControlActionData(
+                action=BeatsStreamTimelineControlAction.PREV_BEAT
+            )
+        )
+
+    def reset_pattern_progress(self) -> None:
+        self.beats_stream_timeline_control_channel.signal_action.emit(
+            BeatsStreamTimelineControlActionData(
+                action=BeatsStreamTimelineControlAction.RESET_PATTERN
+            )
+        )
+
+    def next_pattern(self) -> None:
+        self.beats_stream_timeline_control_channel.signal_action.emit(
+            BeatsStreamTimelineControlActionData(
+                action=BeatsStreamTimelineControlAction.NEXT_PATTERN
+            )
+        )
+
+    def prev_pattern(self) -> None:
+        self.beats_stream_timeline_control_channel.signal_action.emit(
+            BeatsStreamTimelineControlActionData(
+                action=BeatsStreamTimelineControlAction.PREV_PATTERN
+            )
+        )
 
 
 __all__ = ["MainUIComponent"]

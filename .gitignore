@@ -4,3 +4,5 @@ scripts/config.sh
 showtime-metadata.json
 showtime-config.json
 __pycache__
+
+pidfile.pid

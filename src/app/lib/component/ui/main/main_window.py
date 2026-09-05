@@ -1,7 +1,8 @@
 from contextlib import contextmanager
+from itertools import accumulate
 from logging import Logger, getLogger
-from pprint import pprint
-from typing import Optional
+from pprint import pformat, pprint
+from typing import Any, Callable, List
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import Qt, Signal, Slot
@@ -20,6 +21,7 @@ from PySide6.QtGui import (
 # pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import (
     QApplication,
+    QDialog,
     QInputDialog,
     QLineEdit,
     QMainWindow,
@@ -39,10 +41,12 @@ from app.lib.dto.component.metadata.metadata import Metadata
 from app.lib.dto.component.slides_source.slide import Slide
 from app.lib.dto.component.ui.main.config import (
     MainUIMainWindowConfig,
+    MainUIMainWindowShortcutConfig,
     MainUIWidgetSizingConfig,
     MainUIWidgetStylesConfig,
     MainUIWidgetType,
 )
+from app.lib.expressions import Context, ContextValue, Script
 
 from .beat_info import BeatInfo
 from .bpm_info import BpmInfo
@@ -51,6 +55,7 @@ from .grid import Grid
 from .overlay import Overlay
 from .slides_stream_info import SlidesStreamInfo
 from .status import Status
+from .tags.tags_input_dialog import TagsInputDialog
 
 
 def tags_to_text(tags: list[str]):
@@ -59,6 +64,35 @@ def tags_to_text(tags: list[str]):
 
 def text_to_tags(text: str):
     return list(filter(lambda tag: len(tag) > 0, text.split(" ")))
+
+
+def get_tree_levels(tree_string: str, delimiter: str = ".") -> list[str]:
+    """Generates a progressive hierarchy of paths from a delimited classification string.
+
+    This function splits a deep classification tree string by a specified
+    delimiter and accumulates the parts to represent each level of the tree
+    from the root down to the leaf node.
+
+    Args:
+        tree_string: A string representing a hierarchical classification path
+          (e.g., "animal.mammal.canine.dog").
+        delimiter: The character or string used to separate the hierarchical
+          levels. Defaults to ".".
+
+    Returns:
+        A list of strings where each element represents an increasingly deeper
+        level of the classification hierarchy.
+
+    Examples:
+        >>> get_tree_levels("animal.mammal.canine")
+        ['animal', 'animal.mammal', 'animal.mammal.canine']
+
+        >>> get_tree_levels("hardware/cpu/intel", delimiter="/")
+        ['hardware', 'hardware/cpu', 'hardware/cpu/intel']
+    """
+    return list(
+        accumulate(tree_string.split(delimiter), lambda a, b: f"{a}{delimiter}{b}")
+    )
 
 
 class Color(QWidget):
@@ -72,6 +106,8 @@ class Color(QWidget):
 
 
 def configure_widget_palette(widget: QWidget, config: MainUIWidgetStylesConfig):
+    pprint("configure_widget_palette")
+    pprint(widget)
     palette = widget.palette()
     updated = False
     if config.background:
@@ -108,6 +144,12 @@ class MainWindow(QMainWindow):
     signal_display_previous_slide = Signal()
     signal_tap = Signal()
     signal_reset_tap = Signal()
+    signal_reset_beat_progress = Signal()
+    signal_reset_pattern_progress = Signal()
+    signal_next_beat = Signal()
+    signal_prev_beat = Signal()
+    signal_next_pattern = Signal()
+    signal_prev_pattern = Signal()
 
     signal_exit = Signal()
 
@@ -132,6 +174,11 @@ class MainWindow(QMainWindow):
         self.is_fullscreen = False
         self._status = Status.IDLE
         self._listen_hotkeys = True
+        self.tags_suggestions: List[str] = []
+
+        # --- Memory Store for Position and Size ---
+        # Storing raw geometry bytes lets us destroy the dialog object entirely
+        self._saved_dialog_geometry: bytes | None = None
 
         self.signal_slide_metadata.connect(self.set_slide_metadata)
         self.signal_unset_slide_metadata.connect(lambda: self.set_slide_metadata(None))
@@ -231,48 +278,48 @@ class MainWindow(QMainWindow):
     def toggle_listen_hotkeys(self):
         self._listen_hotkeys = not self._listen_hotkeys
 
-    def keyPressEvent(self, event: QKeyEvent):
-        self.logger.info("key pressed")
-        if not self._listen_hotkeys:
-            self.logger.info("hotkeys disabled")
-            return
-
-        if event.key() == Qt.Key.Key_T:
-            self.tag_slide()
-
-        if event.key() == Qt.Key.Key_V:
-            self.vote_slide()
-
-        if event.key() == Qt.Key.Key_B:
-            self.tap_tempo()
-
-        if event.key() == Qt.Key.Key_R:
-            self.reset_tap_tempo()
-
-        if event.key() == Qt.Key.Key_Space:
-            self.logger.info("space pressed")
-            self.toggle_pause()
-
-        return super().keyPressEvent(event)
-
-    def tag_slide(self) -> None:
-        if self.slide_metadata is None:
-            self.logger.warning("cant tag  missing metadata")
-            return
-
+    def show_tags_dialog(self) -> None:
         with self.pause_on():
-            text, ok = QInputDialog.getText(
-                self,
-                "slide tags",
-                "tags:",
-                echo=QLineEdit.EchoMode.Normal,
-                text=tags_to_text(
-                    self.slide_metadata.tags if self.slide_metadata.tags else []
-                ),
+            if self.slide_metadata is None:
+                self.logger.warning("cant tag  missing metadata")
+                return
+            """Instantiates and opens the tags input dialog modally."""
+
+            tags_list = self.slide_metadata.tags if self.slide_metadata.tags else []
+
+            dialog: TagsInputDialog = TagsInputDialog(
+                title="slide tags",
+                label_text="Add relevant tags:",
+                tags_list=tags_list,
+                suggestions=self.tags_suggestions,
+                parent=self,
             )
-            if ok:
-                self.slide_metadata.tags = text_to_tags(text)
+
+            # Restore the position/size from the previous call if it exists
+            if self._saved_dialog_geometry is not None:
+                dialog.restoreGeometry(self._saved_dialog_geometry)
+
+            dialog.tags_widget.line_edit.setFocus()
+
+            # exec() blocks code progression until the dialog frame closes
+            if dialog.exec() == QDialog.DialogCode.Accepted:
+                selected_tags = dialog.get_selected_tags()
+                new_tags = [i for i in selected_tags if i not in tags_list]
+                self.append_tags_suggestions(tags=new_tags)
+                self.slide_metadata.tags = selected_tags
                 self.push_slide_metadata(self.slide_metadata)
+
+            # 5. Extract and save the final window layout before it is garbage collected
+            # convert to bytes via bytes() since QByteArray can clear out out-of-scope
+            self._saved_dialog_geometry = bytes(dialog.saveGeometry().data())
+
+    def append_tags_suggestions(self, tags: List[str]):
+
+        suggestions = [
+            level for tag in tags for level in get_tree_levels(tree_string=tag)
+        ]
+
+        self.tags_suggestions = list(set(self.tags_suggestions) | set(suggestions))
 
     def vote_slide(self) -> None:
         if self.slide_metadata is None:
@@ -316,20 +363,48 @@ class MainWindow(QMainWindow):
         self.logger.info("Resize")
         self.display.resizeEvent(event)
 
+    def _get_shortcut_callback(
+        self, shortcut: MainUIMainWindowShortcutConfig
+    ) -> Callable[[], None] | None:
+        if shortcut.action and hasattr(self, shortcut.action):
+            return getattr(self, shortcut.action)
+        elif shortcut.script:
+            script = Script(shortcut.script)
+            return lambda: script.exec(context=self._get_script_context())
+
+    def _get_script_context(self) -> dict[str, Any]:
+        return {
+            "log": lambda data: self.logger.info(pformat(data)),
+            "display_next_slide": lambda: self.display_next_slide(),
+            "display_previous_slide": lambda: self.display_previous_slide(),
+            "reset_beat_progress": lambda: self.reset_beat_progress(),
+            "reset_pattern_progress": lambda: self.reset_pattern_progress(),
+            "next_beat": lambda: self.next_beat(),
+            "prev_beat": lambda: self.prev_beat(),
+            "next_pattern": lambda: self.next_pattern(),
+            "prev_pattern": lambda: self.prev_pattern(),
+            "get_status": lambda: self.status.value,
+        }
+
     def create_shortcuts(self) -> None:
-        QShortcut(QKeySequence("Ctrl+F"), self, self.toggle_fullscreen)
+        if not self.config:
+            return
 
-        QShortcut(QKeySequence.StandardKey.Cancel, self, self.cancel_action)
+        standard_keys_map: dict[str, QKeySequence.StandardKey] = {
+            "StandardKey.Cancel": QKeySequence.StandardKey.Cancel,
+            "StandardKey.MoveToNextChar": QKeySequence.StandardKey.MoveToNextChar,
+            "StandardKey.MoveToPreviousChar": QKeySequence.StandardKey.MoveToPreviousChar,
+        }
 
-        QShortcut(
-            QKeySequence.StandardKey.MoveToNextChar, self, self.display_next_slide
-        )
-
-        QShortcut(
-            QKeySequence.StandardKey.MoveToPreviousChar,
-            self,
-            self.display_previous_slide,
-        )
+        for shortcut in self.config.shortcuts:
+            trigger: str | QKeySequence.StandardKey = standard_keys_map.get(
+                shortcut.trigger, shortcut.trigger
+            )
+            sequence = QKeySequence(trigger)
+            binding = QShortcut(sequence, self)
+            callback = self._get_shortcut_callback(shortcut=shortcut)
+            if callback:
+                binding.activated.connect(callback)
 
     def cancel_action(self) -> None:
         if self.is_fullscreen:
@@ -357,6 +432,24 @@ class MainWindow(QMainWindow):
 
     def display_previous_slide(self) -> None:
         self.signal_display_previous_slide.emit()
+
+    def reset_beat_progress(self) -> None:
+        self.signal_reset_beat_progress.emit()
+
+    def next_beat(self) -> None:
+        self.signal_next_beat.emit()
+
+    def prev_beat(self) -> None:
+        self.signal_prev_beat.emit()
+
+    def reset_pattern_progress(self) -> None:
+        self.signal_reset_pattern_progress.emit()
+
+    def next_pattern(self) -> None:
+        self.signal_next_pattern.emit()
+
+    def prev_pattern(self) -> None:
+        self.signal_prev_pattern.emit()
 
     @property
     def status(self):

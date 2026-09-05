@@ -1,20 +1,15 @@
-from abc import ABC, ABCMeta, abstractmethod
-
-# pylint: disable-next=no-name-in-module
-from PySide6.QtCore import QObject
+from typing import TYPE_CHECKING, Any, Protocol
 
 from .connection_role import ConnectionRole
 
-QObjectMeta = type(QObject)
+if TYPE_CHECKING:
+    from .base import BaseChannel
 
 
-class ConnectableQObjectMeta(QObjectMeta, ABCMeta): ...
+class Connectable(Protocol):
+    def connect_channel(
+        self, role: ConnectionRole, channel: "BaseChannel[Any]"
+    ) -> None: ...
 
 
-class Connectable(metaclass=ABCMeta):
-    @abstractmethod
-    def connect_channel(self, role: ConnectionRole, channel) -> None:
-        raise NotImplementedError("Subclasses must implement this method")
-
-
-__all__ = ["Connectable", "ConnectableQObjectMeta"]
+__all__ = ["Connectable"]

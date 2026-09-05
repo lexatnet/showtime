@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import Self
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtCore import Signal
+from PySide6.QtCore import QObject, Signal
 
 from app.lib.channel.base import BaseChannel
 from app.lib.dto.component.metadata import Metadata
@@ -24,7 +24,7 @@ class SetMetadataRequest:
     data: list[Metadata]
 
 
-class MetadataChannel(BaseChannel):
+class MetadataChannel(BaseChannel["MetadataChannel"]):
     signal_get_metadata = Signal(GetMetadataRequest)
     signal_metadata = Signal(GetMetadataResponse)
     signal_set_metadata = Signal(SetMetadataRequest)
@@ -32,9 +32,9 @@ class MetadataChannel(BaseChannel):
     def __init__(
         self,
         /,
-        parent=...,
+        parent: QObject | None,
         *,
-        objectName=...,
+        objectName: str,
     ) -> None:
         super().__init__(parent, objectName=objectName, protocol=Protocol.SLIDES_STREAM)
 

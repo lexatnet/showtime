@@ -2,7 +2,7 @@ import logging
 from typing import Self
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtCore import Signal
+from PySide6.QtCore import QObject, Signal
 
 from app.lib.channel.base import BaseChannel
 from app.lib.dto.connection.protocol import Protocol
@@ -10,16 +10,16 @@ from app.lib.dto.connection.protocol import Protocol
 logger = logging.getLogger(__name__)
 
 
-class HostChannel(BaseChannel):
+class HostChannel(BaseChannel["HostChannel"]):
     signal_exit = Signal()
     signal_connected = Signal()
 
     def __init__(
         self,
         /,
-        parent=...,
+        parent: QObject | None,
         *,
-        objectName=...,
+        objectName: str,
     ) -> None:
         super().__init__(parent, objectName=objectName, protocol=Protocol.BEATS_STREAM)
 
