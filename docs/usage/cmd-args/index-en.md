@@ -2,19 +2,26 @@
 
 # Command line arguments
 
-`-h`, `--help`:<br>
+`-h`, `--help`:  
 show help message and exit
 
-`-c CONFIG_FILE_PATH`,<br>
-`--config CONFIG_FILE_PATH`:<br>
->(default value: src/showtime-config.json)<br>
->path to configuration file<br>
+`-c CONFIG_FILE_PATH`,  
+`--config CONFIG_FILE_PATH`:  
+> (default value: `<application-folder>/showtime-config.json`)  
+> path to configuration file
 
+`-m METADATA`,  
+`--metadata METADATA`:  
+> (default value: `<application-folder>/showtime-metadata.json`)  
+> path to json file to store/load slides metadata
 
+`--log {error,warning,info,debug}`:  
+> (default value: `error`)  
+> logging level:  
+>> `error` - logging errors only,  
+>> `warning` - logging errors and warnings only,  
+>> `info` - logging general information,  
+>> `debug` - logging detailed information for debug application  
 
-`--log {error,info,debug}`:<br>
->(default value: `error`)<br>
->logging level:<br>
->>`error` - logging errors only,<br>
->>`info` - logging general information<br>
->>`debug` - logging detailed information for debug application<br>
+`-ng`, `--no-gui`:  
+> run application without GUI

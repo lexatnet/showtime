@@ -18,6 +18,7 @@
       "type": "beats_stream_timeline",
       "name": "main-beats-stream",
       "bpm": 20,
+      "ticks_in_beat": 10,
       "patterns": {
         "pattern-1": [1, 0, 0, 0],
         "pattern-2": [1, 0, 0]
@@ -45,6 +46,44 @@
       "type": "ui_main",
       "name": "main-ui",
       "main_window": {
+        "shortcuts": [
+          {
+            "trigger": "Ctrl+F",
+            "action": "toggle_fullscreen"
+          },
+          {
+            "trigger": "StandardKey.Cancel",
+            "action": "cancel_action"
+          },
+          {
+            "trigger": "Right",
+            "action": "display_next_slide"
+          },
+          {
+            "trigger": "Left",
+            "action": "display_previous_slide"
+          },
+          {
+            "trigger": "T",
+            "action": "show_tags_dialog"
+          },
+          {
+            "trigger": "V",
+            "action": "vote_slide"
+          },
+          {
+            "trigger": "B",
+            "action": "tap_tempo"
+          },
+          {
+            "trigger": "R",
+            "action": "reset_tap_tempo"
+          },
+          {
+            "trigger": "Space",
+            "action": "toggle_pause"
+          }
+        ],
         "overlay": {
           "widgets": [
             {
@@ -225,7 +264,7 @@
       "targets": ["main-slide-stream"]
     },
     {
-      "protocols": ["beats_stream_control"],
+      "protocols": ["beats_stream_control", "beats_stream_timeline_control"],
       "sources": ["main-ui"],
       "targets": ["main-beats-stream"]
     },

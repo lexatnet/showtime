@@ -1,7 +1,6 @@
 <!-- begin header -->
-[Документация](/docs/index.md)
-\> [Архитектура](index.md)
+Документация Showtime
 <!-- end header -->
 
-* [Русский](index-ru.md)
-* [English](index-en.md)
+* [Руководство пользователя](usage/index-ru.md)
+* [Руководство разработчика](dev/index-ru.md)

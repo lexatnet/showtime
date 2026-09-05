@@ -1,20 +1,27 @@
 [Select Language](index.md)
 
-# Command line arguments
+# Аргументы командной строки
 
-`-h`, `--help`:<br>
-show help message and exit
+`-h`, `--help`:  
+показать справку и выйти
 
-`-c CONFIG_FILE_PATH`,<br>
-`--config CONFIG_FILE_PATH`:<br>
->(default value: src/showtime-config.json)<br>
->path to configuration file<br>
+`-c CONFIG_FILE_PATH`,  
+`--config CONFIG_FILE_PATH`:  
+> (значение по умолчанию: `<папка-приложения>/showtime-config.json`)  
+> путь к файлу конфигурации
 
+`-m METADATA`,  
+`--metadata METADATA`:  
+> (значение по умолчанию: `<папка-приложения>/showtime-metadata.json`)  
+> путь к `json`-файлу для хранения/загрузки метаданных слайдов
 
+`--log {error,warning,info,debug}`:  
+> (значение по умолчанию: `error`)  
+> уровень логирования:  
+>> `error` - только ошибки,  
+>> `warning` - ошибки и предупреждения,  
+>> `info` - общая информация,  
+>> `debug` - подробная информация для отладки приложения  
 
-`--log {error,info,debug}`:<br>
->(default value: `error`)<br>
->logging level:<br>
->>`error` - logging errors only,<br>
->>`info` - logging general information<br>
->>`debug` - logging detailed information for debug application<br>
+`-ng`, `--no-gui`:  
+> запустить приложение без графического интерфейса

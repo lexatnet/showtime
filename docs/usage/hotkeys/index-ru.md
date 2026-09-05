@@ -1,1 +1,63 @@
 [Select Language](index.md)
+
+# Клавиши быстрого доступа (хоткеи)
+
+Привязки клавиш настраиваются в файле конфигурации в секции [`main_window.shortcuts`](../configuration/components/ui/main/index-ru.md) компонента `ui_main`.
+
+Каждый ярлык задается объектом с полями:
+- `trigger` - клавиша или комбинация (в формате `QKeySequence`, например `"Ctrl+F"`, `"Right"`), либо стандартная клавиша вида `"StandardKey.Cancel"`;
+- `action` - имя встроенного действия, либо
+- `script` - путь к скрипту `.py`, который будет выполнен.
+
+## Действия (`action`)
+
+| Действие | Описание |
+|---|---|
+| `toggle_fullscreen` | переключить полноэкранный режим |
+| `cancel_action` | выход из полноэкранного режима |
+| `display_next_slide` | следующий слайд |
+| `display_previous_slide` | предыдущий слайд |
+| `show_tags_dialog` | редактирование тегов слайда |
+| `vote_slide` | оценка слайда (рейтинг) |
+| `tap_tempo` | задание темпа постукиванием (tap tempo) |
+| `reset_tap_tempo` | сброс tap tempo |
+| `toggle_pause` | пауза/продолжение |
+| `reset_beat_progress` | сброс прогресса бита |
+| `next_beat` | следующий бит |
+| `prev_beat` | предыдущий бит |
+| `reset_pattern_progress` | сброс прогресса паттерна |
+| `next_pattern` | следующий паттерн |
+| `prev_pattern` | предыдущий паттерн |
+
+## Скрипты (`script`)
+
+Вместо действия можно указать путь к Python-скрипту. Скрипт выполняется при нажатии клавиши. В контексте скрипта доступны следующие функции:
+
+- `log(data)` - записать сообщение в лог;
+- `display_next_slide()` - показать следующий слайд;
+- `display_previous_slide()` - показать предыдущий слайд;
+- `reset_beat_progress()` - сбросить прогресс бита;
+- `reset_pattern_progress()` - сбросить прогресс паттерна;
+- `next_beat()`, `prev_beat()` - следующий/предыдущий бит;
+- `next_pattern()`, `prev_pattern()` - следующий/предыдущий паттерн;
+- `get_status()` - текущий статус (`idle`, `in_progress`, `paused`).
+
+## Пример настройки (из example-конфига)
+
+```json
+"shortcuts": [
+  { "trigger": "Ctrl+F", "action": "toggle_fullscreen" },
+  { "trigger": "StandardKey.Cancel", "action": "cancel_action" },
+  { "trigger": "Right", "action": "display_next_slide" },
+  { "trigger": "Left", "action": "display_previous_slide" },
+  { "trigger": "T", "action": "show_tags_dialog" },
+  { "trigger": "V", "action": "vote_slide" },
+  { "trigger": "B", "action": "tap_tempo" },
+  { "trigger": "R", "action": "reset_tap_tempo" },
+  { "trigger": "Space", "action": "toggle_pause" },
+  { "trigger": ".", "script": "<путь>/next_slide.script.py" },
+  { "trigger": ",", "script": "<путь>/prev_slide.script.py" }
+]
+```
+
+Подробнее о структуре секции `main_window` смотрите в [описании компонента `ui_main`](../configuration/components/ui/main/index-ru.md).

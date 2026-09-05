@@ -1,8 +1,8 @@
 [Select Language](index.md)
 
-- [`slides_source_folder`](slides_source/folder/index-ru.md)
-- [`metadata_json`](metadata/json/index-ru.md)
-- [`beats_stream_timeline`](beats_stream/timeline/index-ru.md)
-- [`slides_stream_base`](slides_stream/base/index-ru.md)
-- [`ui_main`](ui/main/index-ru.md)
-- [`monitor_logger`](monitor/logger/index-ru.md)
+- [`slides_source_folder`](slides_source/folder/index-ru.md) - источник слайдов из папки
+- [`metadata_json`](metadata/json/index-ru.md) - источник метаданных из `json`-файла
+- [`beats_stream_timeline`](beats_stream/timeline/index-ru.md) - поток битов на основе таймлайна
+- [`slides_stream`](slides_stream/base/index-ru.md) - поток слайдов
+- [`ui_main`](ui/main/index-ru.md) - графический интерфейс
+- [`monitor_logger`](monitor/logger/index-ru.md) - мониторинг в лог

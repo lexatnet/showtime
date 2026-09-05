@@ -2,12 +2,64 @@
 
 ## hotkeys/shortcuts
 
-- `Ctrl+F` - toggle fullscreen
-- `Esc` - exit fullscreen
-- `right arrow` - next image
-- `left arrow` - previous image
-- `b` - tap tempo for selected beat stream
-- `r` - reset tap tempo
-- `t` - edit slide tags
-- `v` - edit slide rate
-- `space` - toggle Pause
+Hotkeys are configured in the configuration file in the [`main_window.shortcuts`](../configuration/components/ui/main/index-en.md) section of the `ui_main` component.
+
+Each shortcut is an object with fields:
+- `trigger` - a key or combination (in `QKeySequence` format, e.g. `"Ctrl+F"`, `"Right"`), or a standard key like `"StandardKey.Cancel"`;
+- `action` - the name of a built-in action, or
+- `script` - a path to a `.py` script to run.
+
+## Actions
+
+List of available `action` values:
+
+| Action | Description |
+|---|---|
+| `toggle_fullscreen` | toggle fullscreen mode |
+| `cancel_action` | exit fullscreen mode |
+| `display_next_slide` | display next slide |
+| `display_previous_slide` | display previous slide |
+| `show_tags_dialog` | edit slide tags |
+| `vote_slide` | rate the slide |
+| `tap_tempo` | tap tempo |
+| `reset_tap_tempo` | reset tap tempo |
+| `toggle_pause` | pause/resume |
+| `reset_beat_progress` | reset beat progress |
+| `next_beat` | next beat |
+| `prev_beat` | previous beat |
+| `reset_pattern_progress` | reset pattern progress |
+| `next_pattern` | next pattern |
+| `prev_pattern` | previous pattern |
+
+## Scripts
+
+Instead of an action you may specify a path to a Python script. The script runs when the key is pressed. The following functions are available in the script context:
+
+- `log(data)`;
+- `display_next_slide()`;
+- `display_previous_slide()`;
+- `reset_beat_progress()`;
+- `reset_pattern_progress()`;
+- `next_beat()`, `prev_beat()`;
+- `next_pattern()`, `prev_pattern()`;
+- `get_status()` - current status (`idle`, `in_progress`, `paused`).
+
+## Example (from the example config)
+
+```json
+"shortcuts": [
+  { "trigger": "Ctrl+F", "action": "toggle_fullscreen" },
+  { "trigger": "StandardKey.Cancel", "action": "cancel_action" },
+  { "trigger": "Right", "action": "display_next_slide" },
+  { "trigger": "Left", "action": "display_previous_slide" },
+  { "trigger": "T", "action": "show_tags_dialog" },
+  { "trigger": "V", "action": "vote_slide" },
+  { "trigger": "B", "action": "tap_tempo" },
+  { "trigger": "R", "action": "reset_tap_tempo" },
+  { "trigger": "Space", "action": "toggle_pause" },
+  { "trigger": ".", "script": "<path>/next_slide.script.py" },
+  { "trigger": ",", "script": "<path>/prev_slide.script.py" }
+]
+```
+
+See the [`ui_main` component description](../configuration/components/ui/main/index-en.md) for more details on the `main_window` section structure.

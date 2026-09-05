@@ -35,7 +35,7 @@
 }
 ```
 
-### Настройки коммонентов
+### Настройки компонентов
 
 В общем виде конфигурация каждого компонента представляет объект, и содержит 2 обязательных поля
 
@@ -54,22 +54,20 @@
 
 Доступные типы компонентов(`<component-type>`):
 
-- [`slides_source_folder`](components/slides_source/folder/index-ru.md)
-- [`metadata_json`](components/metadata/json/index-ru.md)
-- [`beats_stream_timeline`](components/beats_stream/timeline/index-ru.md)
-- [`slides_stream_random`](components/slides_stream/random/index-ru.md)
-- [`ui_main`](components/ui/main/index-ru.md)
-- [`monitor_logger`](components/monitor/logger/index-ru.md)
+- [`slides_source_folder`](components/slides_source/folder/index-ru.md) - источник слайдов из папки на диске
+- [`metadata_json`](components/metadata/json/index-ru.md) - источник метаданных слайдов из `json`-файла
+- [`beats_stream_timeline`](components/beats_stream/timeline/index-ru.md) - поток битов на основе таймлайна
+- [`slides_stream`](components/slides_stream/base/index-ru.md) - поток слайдов, управляемый битами
+- [`ui_main`](components/ui/main/index-ru.md) - графический интерфейс приложения
+- [`monitor_logger`](components/monitor/logger/index-ru.md) - мониторинг, записывающий события в лог
 
 ### Настройки связей
 
-В общем виде конфигурация каждого компонента представляет объект, и содержит 3 обязательных поля
+В общем виде конфигурация каждой связи представляет объект, и содержит 3 обязательных поля
 
-- `protocols` - список протоколов
+- `protocols` - список протоколов передачи данных
 - `sources` - список имён компонентов из которых исходят связи
 - `targets` - список имён компонентов в которые входят связи
-
-остальные поля зависят от типа компонента
 
 ```json
 {
@@ -79,11 +77,19 @@
 }
 ```
 
+По протоколу каждый компонент может выступать как источник(`source`) данных, как получатель(`target`) данных, либо в зависимости от протокола и тем и другим. Это определяется реализацией компонента.
+
 Доступные протоколы(`<protocol>`):
 
-- [`beats_stream`](index-ru.md)
-- [`beats_stream_control`](index-ru.md)
-- [`slides_source`](index-ru.md)
-- [`metadata`](index-ru.md)
-- [`slides_stream`](index-ru.md)
-- [`slides_stream_control`](index-ru.md)
+| протокол | источник → получатель | назначение |
+|---|---|---|
+| `beats_stream` | битстрим → слайдстрим, UI, монитор | поток битов |
+| `beats_stream_control` | UI → битстрим | управление: запуск/остановка, установка BPM |
+| `beats_stream_timeline_control` | UI → битстрим | управление таймлайном: переключение битов и паттернов, сброс прогресса |
+| `slides_source` | слайдстрим ← источник слайдов | передача списка слайдов |
+| `slides_stream` | слайдстрим → UI | поток слайдов |
+| `slides_stream_control` | UI → слайдстрим | управление: следующий/предыдущий слайд |
+| `metadata` | метаданные → слайдстрим, UI | чтение/запись метаданных слайдов |
+| `host` | хост приложения | служебный протокол |
+
+Так, для работы схемы из примера конфигурации слайдстрим (`main-slide-stream`) должен быть связан как получатель с компонентами-источниками слайдов (`slides_source`), битов (`beats_stream`) и метаданных (`metadata`), а также передавать поток слайдов (`slides_stream`) в `ui_main`. Интерфейс (`main-ui`) в свою очередь отправляет управление в слайдстрим и битстрим по управляющим протоколам.

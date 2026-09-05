@@ -1,5 +1,8 @@
 [Язык](index.md)
 
+* [Архитектура](arch/index-ru.md)
+* [Окружение](environment/index-ru.md)
+* [Требования для разработки](requirements/index-ru.md)
 * [Сборка](build/index-ru.md)
-* [Требования для разработки](dev-requirements/index-ru.md)
 * [Процесс релиза](release-propcess/index-ru.md)
+* [Как сделать](howto/index-ru.md)

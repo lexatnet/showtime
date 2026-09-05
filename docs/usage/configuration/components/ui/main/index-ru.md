@@ -1,0 +1,235 @@
+[Select Language](index.md)
+
+# Компонент `ui_main`
+
+Представляет собой графический интерфейс приложения: главное окно, отображение слайдов, оверлей с информацией, управление через горячие клавиши.
+
+```json
+{
+  "type": "ui_main",
+  "name": "<component-name>",
+  "main_window": {
+    "overlay": {
+      "layout": {
+        "type": "grid",
+        ...
+      },
+      "widgets": [
+        {
+          "type": "<widget-type>",
+          "area": "<area-name>"
+        }
+      ]
+    },
+    "shortcuts": [
+      {
+        "trigger": "<key-sequence>",
+        "action": "<action-name>"
+      }
+    ]
+  }
+}
+```
+
+## `type`
+
+Тип компонента. Общее поле для настройки всех компонентов, указывающее тип компонента. Для данного типа компонента: `ui_main`
+
+## `name`
+
+Уникальное имя настраиваемого компонента. Используется в секции настройки связей между компонентами.
+
+## Связи
+
+Компонент `ui_main` подключается в секции `connections` следующим образом:
+
+- получает биты - протокол `beats_stream` (источник - битстрим);
+- получает поток слайдов - протокол `slides_stream` (источник - слайдстрим);
+- получает метаданные слайдов - протокол `metadata` (источник - компонент метаданных);
+- отправляет управление битстримом - протокол `beats_stream_control` (запуск/остановка, установка BPM) и `beats_stream_timeline_control` (переключение битов и паттернов);
+- отправляет управление слайдстримом - протокол `slides_stream_control` (следующий/предыдущий слайд).
+
+## `main_window`
+
+Секция настройки главного окна. Содержит две подсекции: `overlay` (оверлей поверх слайда) и `shortcuts` (горячие клавиши).
+
+### `overlay`
+
+Оверлей - полупрозрачное информационное наложение поверх слайда. Состоит из двух частей: `layout` (раскладка областей) и `widgets` (виджеты, размещаемые по областям).
+
+#### `layout`
+
+Раскладка описывает структуру областей, по которым раскладываются виджеты. Поддерживаются три типа раскладок:
+
+- `grid` - сетка;
+- `vbox` - вертикальный бокс;
+- `hbox` - горизонтальный бокс.
+
+Общее необязательное поле для всех типов:
+- `debug` - логическое значение; при `true` включает отладочный режим отображения областей.
+
+##### Раскладка `grid`
+
+```json
+{
+  "layout": {
+    "type": "grid",
+    "rows": [ { "row": 0, "stretch_factor": 1 } ],
+    "columns": [ { "column": 0, "stretch_factor": 1 } ],
+    "areas": [
+      { "name": "top-left", "row": 0, "column": 0, "layout": { "type": "hbox" } }
+    ]
+  }
+}
+```
+
+Поля:
+- `rows` - массив строк сетки. Каждая строка: `row` - индекс строки, `stretch_factor` - коэффициент растяжения (насколько строка занята по вертикали относительно других).
+- `columns` - массив колонок сетки. Каждая колонка: `column` - индекс колонки, `stretch_factor` - коэффициент растяжения.
+- `areas` - массив областей. Каждая область: `name` - уникальное имя области (на него ссылаются виджеты), `row`/`column` - позиция области, `layout` - вложенная раскладка области (например `hbox` или `vbox` для выравнивания содержимого внутри области).
+
+##### Раскладки `vbox` и `hbox`
+
+```json
+{
+  "layout": {
+    "type": "vbox",
+    "nested": { "alignment": ["top", "right"] }
+  }
+}
+```
+
+Поля:
+- `direction` - направление укладки. Для `vbox`: `top_to_bottom` (по умолчанию) или `bottom_to_top`. Для `hbox`: `left_to_right` (по умолчанию) или `right_to_left`.
+- `alignment` - выравнивание содержимого внутри раскладки. Список значений: `leading`, `left`, `right`, `trailing`, `h_center`, `justify`, `absolute`, `horizontal_mask`, `top`, `bottom`, `v_center`, `center`, `baseline`, `vertical_mask`. Можно комбинировать горизонтальное и вертикальное значение, например `["center", "top"]`.
+- `areas` - массив вложенных областей (аналогично `areas` у `grid`, но без полей `row`/`column`).
+- `nested` - настройки укладки вложенных областей: `alignment` - выравнивание вложенных областей/виджетов.
+
+#### `widgets`
+
+Виджеты размещаются в областях, заданных в `layout`. Каждый виджет состоит из полей:
+
+- `type` - тип виджета;
+- `area` - имя области, в которую помещается виджет (см. `layout.areas[].name`);
+- `styles` - стили виджета (необязательно): `background` - цвет фона в виде строки (например `"white"`);
+- `sizing` - политика размера (необязательно): `horizontal` и/или `vertical`. Доступные значения: `fixed`, `minimum`, `maximum`, `preferred`, `expanding`, `minimum_expanding`, `ignored`.
+
+Доступные типы виджетов:
+
+- `spacer` - пустой виджет-заполнитель;
+- `beat_info` - информация о текущем бите (прогресс бита, имя паттерна, доля, акцент, история акцентов);
+- `bpm_info` - текущее значение BPM;
+- `slides_stream_info` - прогресс слайдстрима (текущий слайд / всего слайдов).
+
+```json
+{
+  "widgets": [
+    { "type": "beat_info", "area": "top-left" },
+    {
+      "type": "bpm_info",
+      "area": "top-right",
+      "styles": { "background": "white" },
+      "sizing": { "horizontal": "maximum", "vertical": "maximum" }
+    }
+  ]
+}
+```
+
+### `shortcuts`
+
+Массив горячих клавиш. Каждый элемент - объект:
+
+- `trigger` - клавиша или комбинация в формате `QKeySequence` (например `"Ctrl+F"`, `"Right"`), либо стандартная клавиша вида `"StandardKey.Cancel"`;
+- `action` - имя встроенного действия, либо
+- `script` - путь к Python-скрипту, выполняемому при нажатии.
+
+Доступные действия (`action`):
+
+| Действие | Описание |
+|---|---|
+| `toggle_fullscreen` | переключить полноэкранный режим |
+| `cancel_action` | выход из полноэкранного режима |
+| `display_next_slide` | следующий слайд |
+| `display_previous_slide` | предыдущий слайд |
+| `show_tags_dialog` | редактирование тегов слайда |
+| `vote_slide` | оценка слайда (рейтинг) |
+| `tap_tempo` | задание темпа постукиванием (tap tempo) |
+| `reset_tap_tempo` | сброс tap tempo |
+| `toggle_pause` | пауза/продолжение |
+| `reset_beat_progress` | сброс прогресса бита |
+| `next_beat` | следующий бит |
+| `prev_beat` | предыдущий бит |
+| `reset_pattern_progress` | сброс прогресса паттерна |
+| `next_pattern` | следующий паттерн |
+| `prev_pattern` | предыдущий паттерн |
+
+В контексте скриптов доступны функции: `log`, `display_next_slide`, `display_previous_slide`, `reset_beat_progress`, `reset_pattern_progress`, `next_beat`, `prev_beat`, `next_pattern`, `prev_pattern`, `get_status`.
+
+См. также [Клавиши быстрого доступа](../../../../hotkeys/index-ru.md).
+
+## Пример конфигурации:
+
+```json
+{
+  "type": "ui_main",
+  "name": "main-ui",
+  "main_window": {
+    "shortcuts": [
+      { "trigger": "Ctrl+F", "action": "toggle_fullscreen" },
+      { "trigger": "StandardKey.Cancel", "action": "cancel_action" },
+      { "trigger": "Right", "action": "display_next_slide" },
+      { "trigger": "Left", "action": "display_previous_slide" },
+      { "trigger": "T", "action": "show_tags_dialog" },
+      { "trigger": "V", "action": "vote_slide" },
+      { "trigger": "B", "action": "tap_tempo" },
+      { "trigger": "R", "action": "reset_tap_tempo" },
+      { "trigger": "Space", "action": "toggle_pause" },
+      { "trigger": ".", "script": "<path-to-script>/next_slide.script.py" },
+      { "trigger": ",", "script": "<path-to-script>/prev_slide.script.py" }
+    ],
+    "overlay": {
+      "layout": {
+        "type": "grid",
+        "rows": [
+          { "row": 0, "stretch_factor": 1 },
+          { "row": 1, "stretch_factor": 3 },
+          { "row": 2, "stretch_factor": 1 }
+        ],
+        "columns": [
+          { "column": 0, "stretch_factor": 1 },
+          { "column": 1, "stretch_factor": 3 },
+          { "column": 2, "stretch_factor": 1 }
+        ],
+        "areas": [
+          { "name": "top-left", "row": 0, "column": 0, "layout": { "type": "hbox" } },
+          { "name": "top-right", "row": 0, "column": 2, "layout": { "type": "vbox", "nested": { "alignment": ["top", "right"] } } },
+          { "name": "bottom-right", "row": 2, "column": 2, "layout": { "type": "vbox", "nested": { "alignment": ["bottom", "right"] } } },
+          { "name": "bottom-left", "row": 2, "column": 0, "layout": { "type": "vbox" } },
+          { "name": "middle-middle", "row": 1, "column": 1 },
+          { "name": "middle-top", "row": 0, "column": 1 },
+          { "name": "middle-right", "row": 1, "column": 2 },
+          { "name": "middle-bottom", "row": 2, "column": 1 },
+          { "name": "middle-left", "row": 1, "column": 0 }
+        ]
+      },
+      "widgets": [
+        { "type": "beat_info", "area": "top-left" },
+        { "type": "spacer", "area": "top-left" },
+        {
+          "type": "bpm_info",
+          "area": "top-right",
+          "styles": { "background": "white" },
+          "sizing": { "horizontal": "maximum", "vertical": "maximum" }
+        },
+        { "type": "spacer", "area": "bottom-right" },
+        {
+          "type": "slides_stream_info",
+          "area": "bottom-right",
+          "styles": { "background": "white" },
+          "sizing": { "horizontal": "maximum", "vertical": "maximum" }
+        }
+      ]
+    }
+  }
+}
+```

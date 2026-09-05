@@ -14,11 +14,11 @@ linux kde screenshot example:<br>
 
 # usage
 - you should use configuration file for configuration of application
-- you should create configuration file based on [example](./showtime-config.example.json) more details [here](./docs/usage/configuration.md)
+- you should create configuration file based on [example](./showtime-config.example.json) more details [here](./docs/usage/configuration/index.md)
 - run application with command line:
   - with application folder nested configuration file ```<path-to-application>```
   - with specific configuration file `<path-to-application> --config <path-to-config-file>`
-  - you can specify more available arguments according to [specification](docs/cmd-args.md): `<path-to-application> --help`
+  - you can specify more available arguments according to [specification](./docs/usage/cmd-args/index.md): `<path-to-application> --help`
 
 
 ## windows script 
