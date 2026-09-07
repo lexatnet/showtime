@@ -10,6 +10,15 @@ logger = logging.getLogger(__name__)
 
 
 class HostChannel(BaseChannel["HostChannel"]):
+    """Канал связи компонента с хостом (Protocol.HOST).
+
+    Направления сигналов:
+    - TARGET_TO_SOURCE: ``signal_exit`` — запрос завершения от компонента
+      (например, из UI) к хосту;
+    - SOURCE_TO_TARGET: ``signal_connected`` — уведомление хоста о том,
+      что линк установлен.
+    """
+
     signal_exit = Signal()
     signal_connected = Signal()
 
@@ -25,7 +34,7 @@ class HostChannel(BaseChannel["HostChannel"]):
         *,
         objectName: str,
     ) -> None:
-        super().__init__(parent, objectName=objectName, protocol=Protocol.BEATS_STREAM)
+        super().__init__(parent, objectName=objectName, protocol=Protocol.HOST)
 
 
 __all__ = ["HostChannel"]

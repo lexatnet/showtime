@@ -13,7 +13,7 @@ from app.lib.channel.beats_stream_timeline_control import (
     BeatsStreamTimelineControlChannel,
 )
 from app.lib.channel.host import HostChannel
-from app.lib.channel.metadata import MetadataChannel
+from app.lib.channel.metadata_control import MetadataControlChannel
 from app.lib.channel.slides_source import SlidesSourceChannel
 from app.lib.channel.slides_stream import SlidesStreamChannel
 from app.lib.channel.slides_stream_control import SlidesStreamControlChannel
@@ -46,11 +46,24 @@ protocol_to_channels_map: Dict[Protocol, Type[BaseChannel]] = {
     Protocol.SLIDES_SOURCE: SlidesSourceChannel,
     Protocol.SLIDES_STREAM: SlidesStreamChannel,
     Protocol.SLIDES_STREAM_CONTROL: SlidesStreamControlChannel,
-    Protocol.METADATA: MetadataChannel,
+    Protocol.METADATA_CONTROL: MetadataControlChannel,
 }
 
 
 class Linker:
+    """Построитель линков: создаёт каналы и соединяет компоненты.
+
+    Логика построения системы:
+    1. В ``__init__`` по конфигурации (connections) разворачиваются
+       линки: для каждой пары «источник × приёмник» по каждому
+       протоколу создаётся Link (плюс HOST-линк от хоста к каждому
+       компоненту).
+    2. ``linking`` проходит по всем линкам и вызывает ``connect``.
+    3. ``connect`` по типу протокола берёт тип канала из
+       protocol_to_channels_map, создаёт его (родитель — хост) и через
+       ``connect_components`` привязывает к нему оба компонента.
+    """
+
     def __init__(
         self,
         host,
@@ -86,6 +99,13 @@ class Linker:
                         )
 
     def connect(self, link: Link) -> None:
+        """Создать канал протокола линка и связать оба компонента.
+
+        Для протокола из ``link.protocol`` создаётся канал нужного типа
+        (см. protocol_to_channels_map), имя — «хост/протокол/источник-
+        приёмник». ``connect_components`` даёт компонентам роли,
+        дальше каждый компонент сам привязывает свои каналы.
+        """
         source = link.source
         target = link.target
         logger.info("connect %s to %s", source.objectName, target.objectName)
@@ -98,6 +118,7 @@ class Linker:
         link.status = LinkStatus.CONNECTED
 
     def linking(self) -> None:
+        """Установить все линки: соединить сконфигурированные компоненты."""
         logger.info("linking...")
         for link in self._links:
             self.connect(link)

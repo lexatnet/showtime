@@ -16,10 +16,10 @@ from app.lib.channel.beats_stream_timeline_control import (
     BeatsStreamTimelineControlStateData,
 )
 from app.lib.channel.connection_role import ConnectionRole
-from app.lib.channel.metadata import (
+from app.lib.channel.metadata_control import (
     GetMetadataRequest,
     GetMetadataResponse,
-    MetadataChannel,
+    MetadataControlChannel,
     SetMetadataRequest,
 )
 from app.lib.channel.slides_stream import SlidesStreamChannel
@@ -52,7 +52,7 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
         self._beats_stream_timeline_control_channel: (
             BeatsStreamTimelineControlChannel | None
         ) = None
-        self._metadata_channel: MetadataChannel | None = None
+        self._metadata_control_channel: MetadataControlChannel | None = None
         self._ui_main_window: MainWindow | None = None
         self._tap_receptor: TapReceptor | None = None
         self._slide_metadata: Metadata | None = None
@@ -72,8 +72,8 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
             self.connect_slides_stream_channel(role=role, channel=channel)
         elif isinstance(channel, SlidesStreamControlChannel):
             self.connect_slides_stream_control_channel(role=role, channel=channel)
-        elif isinstance(channel, MetadataChannel):
-            self.connect_metadata_channel(role=role, channel=channel)
+        elif isinstance(channel, MetadataControlChannel):
+            self.connect_metadata_control_channel(role=role, channel=channel)
 
     def connect_beats_stream_channel(
         self, role: ConnectionRole, channel: BeatsStreamChannel
@@ -116,13 +116,13 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
             return
         raise ExceptionConnectSourceAsTarget(channel=channel)
 
-    def connect_metadata_channel(
-        self, role: ConnectionRole, channel: MetadataChannel
+    def connect_metadata_control_channel(
+        self, role: ConnectionRole, channel: MetadataControlChannel
     ) -> None:
-        if role == ConnectionRole.TARGET:
-            channel.connect_target_channel(self.metadata_channel)
+        if role == ConnectionRole.SOURCE:
+            channel.connect_source_channel(self.metadata_control_channel)
             return
-        raise ExceptionConnectTargetAsSource(channel=channel)
+        raise ExceptionConnectSourceAsTarget(channel=channel)
 
     @property
     def beats_stream_channel(self) -> BeatsStreamChannel:
@@ -184,17 +184,17 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
         return self._slides_stream_control_channel
 
     @property
-    def metadata_channel(self) -> MetadataChannel:
-        if self._metadata_channel is None:
-            channel_name = f"{self.objectName()}/{Protocol.METADATA}"
-            channel = MetadataChannel(parent=self, objectName=channel_name)
+    def metadata_control_channel(self) -> MetadataControlChannel:
+        if self._metadata_control_channel is None:
+            channel_name = f"{self.objectName()}/{Protocol.METADATA_CONTROL}"
+            channel = MetadataControlChannel(parent=self, objectName=channel_name)
             channel.signal_metadata.connect(self.on_signal_metadata_metadata)
-            self._metadata_channel = channel
-        return self._metadata_channel
+            self._metadata_control_channel = channel
+        return self._metadata_control_channel
 
     @property
-    def metadata_channel_conneced(self) -> bool:
-        return self._metadata_channel is not None
+    def metadata_control_channel_connected(self) -> bool:
+        return self._metadata_control_channel is not None
 
     @property
     def slide_metadata(self) -> Metadata | None:
@@ -248,9 +248,11 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
         self.ui_main_window.on_signal_beats_stream_timeline_control_state(state)
 
     def load_metedata(self, ids: list[str]):
-        if self.metadata_channel_conneced:
+        if self.metadata_control_channel_connected:
             self.slide_metadata = None
-            self.metadata_channel.signal_get_metadata.emit(GetMetadataRequest(ids=ids))
+            self.metadata_control_channel.signal_get_metadata.emit(
+                GetMetadataRequest(ids=ids)
+            )
 
     def timeline_status_to_main_ui_status(
         self, status: TimelineStatus
@@ -328,8 +330,8 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
         self.tap_receptor.clear_taps()
 
     def set_slide_metadata(self, data: Metadata) -> None:
-        if self.metadata_channel_conneced:
-            self.metadata_channel.signal_set_metadata.emit(
+        if self.metadata_control_channel_connected:
+            self.metadata_control_channel.signal_set_metadata.emit(
                 SetMetadataRequest(data=[data])
             )
 

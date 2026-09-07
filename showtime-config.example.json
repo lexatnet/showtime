@@ -269,9 +269,9 @@
       "targets": ["main-beats-stream"]
     },
     {
-      "protocols": ["metadata"],
-      "sources": ["main-metadata"],
-      "targets": ["main-slide-stream", "main-ui"]
+      "protocols": ["metadata_control"],
+      "sources": ["main-ui", "main-slide-stream"],
+      "targets": ["main-metadata"]
     }
   ]
 }

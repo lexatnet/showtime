@@ -7,6 +7,12 @@ from app.lib.dto.connection.protocol import Protocol
 
 
 class SlidesStreamChannel(BaseChannel["SlidesStreamChannel"]):
+    """Канал потока слайдов (Protocol.SLIDES_STREAM).
+
+    Слайдстрим эмитит текущий слайд ``signal_slide`` приёмникам (UI,
+    монитор) — направление SOURCE_TO_TARGET.
+    """
+
     signal_slide = Signal(Slide)
 
     signal_decl = [

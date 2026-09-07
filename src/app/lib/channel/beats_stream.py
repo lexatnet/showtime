@@ -7,6 +7,12 @@ from app.lib.dto.connection.protocol import Protocol
 
 
 class BeatsStreamChannel(BaseChannel["BeatsStreamChannel"]):
+    """Канал потока битов (Protocol.BEATS_STREAM).
+
+    Источник (анализатор/генератор битов) эмитит ``signal_beat``
+    приёмникам (слайдстрим, UI, монитор) — направление SOURCE_TO_TARGET.
+    """
+
     signal_beat = Signal(Beat)
 
     signal_decl = [

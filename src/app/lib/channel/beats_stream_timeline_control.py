@@ -33,14 +33,24 @@ class BeatsStreamTimelineControlStateData:
 class BeatsStreamTimelineControlChannel(
     BaseChannel["BeatsStreamTimelineControlChannel"]
 ):
+    """Канал управления таймлайном битов (Protocol.BEATS_STREAM_TIMELINE_CONTROL).
+
+    В конфиге UI — источник (source), генератор — приёмник (target).
+
+    Направления сигналов:
+    - SOURCE_TO_TARGET — команды UI: ``signal_get_state``,
+      ``signal_action`` (эмитит UI);
+    - TARGET_TO_SOURCE — состояние: ``signal_state`` (эмитит генератор).
+    """
+
     signal_get_state = Signal()
     signal_state = Signal(BeatsStreamTimelineControlStateData)
     signal_action = Signal(BeatsStreamTimelineControlActionData)
 
     signal_decl = [
-        SignalDecl("signal_get_state", SignalDirection.TARGET_TO_SOURCE),
-        SignalDecl("signal_state", SignalDirection.SOURCE_TO_TARGET),
-        SignalDecl("signal_action", SignalDirection.TARGET_TO_SOURCE),
+        SignalDecl("signal_get_state", SignalDirection.SOURCE_TO_TARGET),
+        SignalDecl("signal_state", SignalDirection.TARGET_TO_SOURCE),
+        SignalDecl("signal_action", SignalDirection.SOURCE_TO_TARGET),
     ]
 
     def __init__(

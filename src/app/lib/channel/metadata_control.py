@@ -1,0 +1,61 @@
+from dataclasses import dataclass
+
+# pylint: disable-next=no-name-in-module
+from PySide6.QtCore import QObject, Signal
+
+from app.lib.channel.base import BaseChannel, SignalDecl, SignalDirection
+from app.lib.dto.component.metadata import Metadata
+from app.lib.dto.connection.protocol import Protocol
+
+
+@dataclass
+class GetMetadataRequest:
+    ids: list[str]
+
+
+@dataclass
+class GetMetadataResponse:
+    data: list[Metadata]
+
+
+@dataclass
+class SetMetadataRequest:
+    data: list[Metadata]
+
+
+class MetadataControlChannel(BaseChannel["MetadataControlChannel"]):
+    """Канал управления метаданными (Protocol.METADATA_CONTROL).
+
+    Потребители метаданных (UI, слайдстрим) — источники контроля
+    (source): запрашивают метаданные и устанавливают их. Провайдер
+    метаданных — объект контроля (target): выполняет запросы.
+
+    Направления сигналов:
+    - SOURCE_TO_TARGET — запросы потребителей: ``signal_get_metadata``,
+      ``signal_set_metadata``;
+    - TARGET_TO_SOURCE — ответ провайдера: ``signal_metadata``.
+    """
+
+    signal_get_metadata = Signal(GetMetadataRequest)
+    signal_metadata = Signal(GetMetadataResponse)
+    signal_set_metadata = Signal(SetMetadataRequest)
+
+    signal_decl = [
+        SignalDecl("signal_get_metadata", SignalDirection.SOURCE_TO_TARGET),
+        SignalDecl("signal_metadata", SignalDirection.TARGET_TO_SOURCE),
+        SignalDecl("signal_set_metadata", SignalDirection.SOURCE_TO_TARGET),
+    ]
+
+    def __init__(
+        self,
+        /,
+        parent: QObject | None,
+        *,
+        objectName: str,
+    ) -> None:
+        super().__init__(
+            parent, objectName=objectName, protocol=Protocol.METADATA_CONTROL
+        )
+
+
+__all__ = ["MetadataControlChannel"]

@@ -24,6 +24,13 @@ class SlidesData:
 
 
 class SlidesSourceChannel(BaseChannel["SlidesSourceChannel"]):
+    """Канал источника слайдов (Protocol.SLIDES_SOURCE).
+
+    Направления сигналов:
+    - TARGET_TO_SOURCE — запросы: ``signal_get_state``, ``signal_get_slides``;
+    - SOURCE_TO_TARGET — ответы: ``signal_state``, ``signal_slides``.
+    """
+
     signal_get_state = Signal()
     signal_state = Signal(SlidesSourceStateData)
     signal_get_slides = Signal()

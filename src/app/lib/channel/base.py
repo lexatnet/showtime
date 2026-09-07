@@ -1,3 +1,30 @@
+"""Каналы-линки: декларация сигналов и автоматическое соединение.
+
+Пример построения системы целиком (конфиг → линкер → канал → роли):
+
+    # config.connections: UI-источник, слайдстрим — приёмник,
+    # протокол SLIDES_STREAM_CONTROL.
+    connection = ConnectionConfig(
+        protocols=[Protocol.SLIDES_STREAM_CONTROL],
+        sources=["ui"], targets=["slides_stream"],
+    )
+
+    # Linker разворачивает линк, создаёт канал по протоколу
+    # (protocol_to_channels_map[Protocol.SLIDES_STREAM_CONTROL]
+    #  → SlidesStreamControlChannel) и вызывает
+    # channel.connect_components(source=ui, target=slides_stream).
+
+    # Дальше компоненты привязывают свои каналы:
+    #   ui.connect_channel(ConnectionRole.SOURCE, channel)
+    #   → channel.connect_source_channel(ui.slides_stream_control_channel)
+    #   slides_stream.connect_channel(ConnectionRole.TARGET, channel)
+    #   → channel.connect_target_channel(.._channel)
+
+    # Внутри _connect_peer по signal_decl сигналы соединяются так:
+    #   signal_action   (SOURCE_TO_TARGET)  ui → channel → slides_stream
+    #   signal_state    (TARGET_TO_SOURCE)  slides_stream → channel → ui
+"""
+
 from collections import namedtuple
 from enum import StrEnum, auto
 from typing import Any, ClassVar, Generic, TypeVar
@@ -12,7 +39,11 @@ from .connection_role import ConnectionRole
 
 
 class ExceptionConnectSourceAsTarget(Exception):
-    """A custom exception for specific error conditions."""
+    """Компонент-источник нельзя подключить как приёмник.
+
+    Возникает, когда компонент, играющий в линке роль источника
+    (ConnectionRole.SOURCE), вызывает connect_channel с ролью TARGET.
+    """
 
     def __init__(
         self,
@@ -25,12 +56,16 @@ class ExceptionConnectSourceAsTarget(Exception):
 
 
 class ExceptionConnectTargetAsSource(Exception):
-    """A custom exception for specific error conditions."""
+    """Компонент-приёмник нельзя подключить как источник.
+
+    Возникает, когда компонент, играющий в линке роль приёмника
+    (ConnectionRole.TARGET), вызывает connect_channel с ролью SOURCE.
+    """
 
     def __init__(
         self,
         channel: "BaseChannel[Any]",
-        message: str = "Cant connect source component as target",
+        message: str = "Cant connect target component as source",
     ) -> None:
         self.channel = channel
         self.message = message
@@ -44,8 +79,10 @@ class SignalDirection(StrEnum):
     приёмник.
 
     - SOURCE_TO_TARGET: сигнал «течёт» от компонента-источника к
-      компоненту-приёмнику (например action от UI к слайдстриму);
-    - TARGET_TO_SOURCE: обратный поток (например ответный state).
+      компоненту-приёмнику. Пример: ``signal_action`` — команда от UI
+      (источник) к слайдстриму (приёмник).
+    - TARGET_TO_SOURCE: обратный поток — ответ от приёмника к источнику.
+      Пример: ``signal_state`` — состояние слайдстрима обратно к UI.
     """
 
     SOURCE_TO_TARGET = auto()
@@ -56,14 +93,53 @@ class SignalDirection(StrEnum):
 # (см. SignalDirection). Именованный кортеж — чтобы обращаться к полям
 # по имени, а не по позиции.
 SignalDecl = namedtuple("SignalDecl", ["name", "direction"])
+SignalDecl.__doc__ = """\
+Декларация одного сигнала в ``BaseChannel.signal_decl``.
+
+Поля:
+    name      — имя Qt-сигнала (атрибут-сигнал класса канала);
+    direction — направление потока (см. SignalDirection).
+
+Пример:
+    signal_decl = [
+        SignalDecl("signal_get_state", SignalDirection.SOURCE_TO_TARGET),
+        SignalDecl("signal_state", SignalDirection.TARGET_TO_SOURCE),
+    ]
+"""
 
 TChannel = TypeVar("TChannel", bound="BaseChannel")
 
 
 class BaseChannel(QObject, Generic[TChannel]):
-    # Декларация направлений сигналов протокола (см. SignalDecl и
-    # SignalDirection). Подкласс переопределяет список SignalDecl;
-    # по нему базовый канал сам строит зеркальные connect_source/target.
+    """Канал-линк между двумя компонентами одного протокола.
+
+    Канал — мост между компонентами: он владеет сигналами протокола и по
+    декларации ``signal_decl`` сам соединяет их с каналами компонентов в
+    нужную сторону — без ручных connect на каждый сигнал.
+
+    Логика построения соединения (кто кого вызывает):
+      1. ``Linker.connect`` по конфигурации создаёт канал нужного типа
+         (protocol_to_channels_map) и вызывает ``connect_components``.
+      2. ``connect_components`` раздаёт роли: компонент-источник получает
+         ConnectionRole.SOURCE, приёмник — ConnectionRole.TARGET (через
+         ``connect_channel`` компонента).
+      3. Компонент по типу канала вызывает ``connect_source_channel`` либо
+         ``connect_target_channel``.
+      4. ``_connect_peer`` по ``signal_decl`` попарно соединяет сигналы,
+         выбирая сторону по направлению (SignalDirection) и роли конца.
+
+    Пример подкласса:
+        class SlidesStreamChannel(BaseChannel["SlidesStreamChannel"]):
+            signal_slide = Signal(Slide)
+
+            signal_decl = [
+                SignalDecl("signal_slide", SignalDirection.SOURCE_TO_TARGET),
+            ]
+
+    Подкласс переопределяет ``signal_decl``; базовый класс по нему строит
+    зеркальные connect_source/connect_target.
+    """
+
     signal_decl: ClassVar[list[SignalDecl]] = []
 
     def __init__(
@@ -73,18 +149,41 @@ class BaseChannel(QObject, Generic[TChannel]):
         self.protocol = protocol
 
     def connect_components(self, source: Connectable, target: Connectable):
+        """Подключить компоненты линка к этому каналу.
+
+        ``source`` подключается с ролью ConnectionRole.SOURCE, ``target`` —
+        с ролью ConnectionRole.TARGET. Дальше каждый компонент сам
+        связывает свои каналы через connect_source_channel /
+        connect_target_channel.
+        """
         source.connect_channel(ConnectionRole.SOURCE, self)
         target.connect_channel(ConnectionRole.TARGET, self)
 
     def connect_source_channel(self, channel: TChannel) -> None:
-        """Подключить локальный канал компонента-источника к каналу-линку."""
+        """Связать канал компонента-источника с этим каналом-линком.
+
+        Для каждого SignalDecl из ``signal_decl`` сигнал подключается от
+        источника (peer) к этому каналу (local).
+        """
         self._connect_peer(channel, peer_is_source=True)
 
     def connect_target_channel(self, channel: TChannel) -> None:
-        """Подключить локальный канал компонента-приёмника к каналу-линку."""
+        """Связать канал компонента-приёмника с этим каналом-линком.
+
+        Для каждого SignalDecl из ``signal_decl`` сигнал подключается от
+        источника (local) к приёмнику (peer).
+        """
         self._connect_peer(channel, peer_is_source=False)
 
     def _connect_peer(self, channel: TChannel, *, peer_is_source: bool) -> None:
+        """Связать каналы ``self`` и ``channel`` по ``signal_decl``.
+
+        Для каждого SignalDecl достаёт одноимённый сигнал у обоих каналов
+        и соединяет их в сторону, определяемую направлением сигнала и
+        тем, чей конец подключается: источник (peer_is_source=True) или
+        приёмник. Поток идёт от источника к приёмнику всегда — какой из
+        каналов источник, зависит от роли конца.
+        """
         for sig in type(self).signal_decl:
             local = getattr(self, sig.name)
             peer = getattr(channel, sig.name)

@@ -1,19 +1,20 @@
-from typing import TypeVar
 from abc import abstractmethod
-from app.lib.channel.base import ExceptionConnectSourceAsTarget
-from app.lib.dto.component.metadata.metadata import Metadata
+from typing import TypeVar
+
+from app.lib.channel.base import ExceptionConnectTargetAsSource
+from app.lib.channel.connection_role import ConnectionRole
+from app.lib.channel.metadata_control import (
+    GetMetadataRequest,
+    GetMetadataResponse,
+    MetadataControlChannel,
+    SetMetadataRequest,
+)
+from app.lib.component.base import BaseComponent
 from app.lib.dto.component.metadata.base.config import (
     BaseMetadataComponentConfig,
 )
-from app.lib.component.base import BaseComponent
-from app.lib.channel.metadata import (
-    GetMetadataRequest,
-    GetMetadataResponse,
-    MetadataChannel,
-    SetMetadataRequest,
-)
+from app.lib.dto.component.metadata.metadata import Metadata
 from app.lib.dto.connection.protocol import Protocol
-from app.lib.channel.connection_role import ConnectionRole
 
 T = TypeVar("T")
 
@@ -22,24 +23,26 @@ class BaseMetadataComponent[T: BaseMetadataComponentConfig](BaseComponent[T]):
 
     def __init__(self, /, parent=..., *, config=...):
         super().__init__(parent, config=config)
-        self._metadata_channels = []
+        self._metadata_control_channels = []
 
     def connect_channel(self, role: ConnectionRole, channel):
         super().connect_channel(role, channel)
-        if isinstance(channel, MetadataChannel):
-            self.connect_metadata_channel(role=role, channel=channel)
+        if isinstance(channel, MetadataControlChannel):
+            self.connect_metadata_control_channel(role=role, channel=channel)
 
-    def connect_metadata_channel(self, role: ConnectionRole, channel: MetadataChannel):
-        if role == ConnectionRole.SOURCE:
-            ch = self.get_metadata_channel()
-            self._metadata_channels.append(ch)
-            channel.connect_source_channel(ch)
+    def connect_metadata_control_channel(
+        self, role: ConnectionRole, channel: MetadataControlChannel
+    ):
+        if role == ConnectionRole.TARGET:
+            ch = self.get_metadata_control_channel()
+            self._metadata_control_channels.append(ch)
+            channel.connect_target_channel(ch)
             return
-        raise ExceptionConnectSourceAsTarget(channel=channel)
+        raise ExceptionConnectTargetAsSource(channel=channel)
 
-    def get_metadata_channel(self) -> MetadataChannel:
-        channel_name = f"{self.objectName()}/{Protocol.METADATA}"
-        channel = MetadataChannel(parent=self, objectName=channel_name)
+    def get_metadata_control_channel(self) -> MetadataControlChannel:
+        channel_name = f"{self.objectName()}/{Protocol.METADATA_CONTROL}"
+        channel = MetadataControlChannel(parent=self, objectName=channel_name)
         channel.signal_get_metadata.connect(
             lambda data: self.on_signal_metadata_get_metadata(channel=channel, req=data)
         )
@@ -49,14 +52,14 @@ class BaseMetadataComponent[T: BaseMetadataComponentConfig](BaseComponent[T]):
         return channel
 
     def on_signal_metadata_get_metadata(
-        self, channel: MetadataChannel, req: GetMetadataRequest
+        self, channel: MetadataControlChannel, req: GetMetadataRequest
     ):
         channel.signal_metadata.emit(
             GetMetadataResponse(data=self.get_metadata(ids=req.ids))
         )
 
     def on_signal_metadata_set_metadata(
-        self, channel: MetadataChannel, req: SetMetadataRequest
+        self, channel: MetadataControlChannel, req: SetMetadataRequest
     ):
         self.set_metadata(metas=req.data)
 

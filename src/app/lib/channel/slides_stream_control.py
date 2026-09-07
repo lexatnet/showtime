@@ -25,14 +25,24 @@ class SlidesStreamControlStateData:
 
 
 class SlidesStreamControlChannel(BaseChannel["SlidesStreamControlChannel"]):
+    """Канал управления слайдстримом (Protocol.SLIDES_STREAM_CONTROL).
+
+    В конфиге UI — источник (source), слайдстрим — приёмник (target).
+
+    Направления сигналов:
+    - SOURCE_TO_TARGET — команды UI: ``signal_get_state``,
+      ``signal_action`` (эмитит UI);
+    - TARGET_TO_SOURCE — состояние: ``signal_state`` (эмитит слайдстрим).
+    """
+
     signal_get_state = Signal()
     signal_state = Signal(SlidesStreamControlStateData)
     signal_action = Signal(SlidesStreamControlActionData)
 
     signal_decl = [
-        SignalDecl("signal_get_state", SignalDirection.TARGET_TO_SOURCE),
-        SignalDecl("signal_state", SignalDirection.SOURCE_TO_TARGET),
-        SignalDecl("signal_action", SignalDirection.TARGET_TO_SOURCE),
+        SignalDecl("signal_get_state", SignalDirection.SOURCE_TO_TARGET),
+        SignalDecl("signal_state", SignalDirection.TARGET_TO_SOURCE),
+        SignalDecl("signal_action", SignalDirection.SOURCE_TO_TARGET),
     ]
 
     def __init__(

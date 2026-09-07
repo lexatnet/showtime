@@ -26,6 +26,17 @@ class BeatsStreamControlStateData:
 
 
 class BeatsStreamControlChannel(BaseChannel["BeatsStreamControlChannel"]):
+    """Канал управления генератором битов (Protocol.BEATS_STREAM_CONTROL).
+
+    В конфиге UI — источник (source), генератор — приёмник (target).
+
+    Направления сигналов:
+    - SOURCE_TO_TARGET — запросы UI: ``signal_get_state``,
+      ``signal_action``, ``signal_set_bpm`` (эмитит UI);
+    - TARGET_TO_SOURCE — ответы генератора: ``signal_state``,
+      ``signal_status_updated``, ``signal_bpm_updated``.
+    """
+
     signal_get_state = Signal()
     signal_state = Signal(BeatsStreamControlStateData)
     signal_status_updated = Signal(Status)
@@ -34,12 +45,12 @@ class BeatsStreamControlChannel(BaseChannel["BeatsStreamControlChannel"]):
     signal_bpm_updated = Signal(float)
 
     signal_decl = [
-        SignalDecl("signal_get_state", SignalDirection.TARGET_TO_SOURCE),
-        SignalDecl("signal_state", SignalDirection.SOURCE_TO_TARGET),
-        SignalDecl("signal_status_updated", SignalDirection.SOURCE_TO_TARGET),
-        SignalDecl("signal_action", SignalDirection.TARGET_TO_SOURCE),
-        SignalDecl("signal_set_bpm", SignalDirection.TARGET_TO_SOURCE),
-        SignalDecl("signal_bpm_updated", SignalDirection.SOURCE_TO_TARGET),
+        SignalDecl("signal_get_state", SignalDirection.SOURCE_TO_TARGET),
+        SignalDecl("signal_state", SignalDirection.TARGET_TO_SOURCE),
+        SignalDecl("signal_status_updated", SignalDirection.TARGET_TO_SOURCE),
+        SignalDecl("signal_action", SignalDirection.SOURCE_TO_TARGET),
+        SignalDecl("signal_set_bpm", SignalDirection.SOURCE_TO_TARGET),
+        SignalDecl("signal_bpm_updated", SignalDirection.TARGET_TO_SOURCE),
     ]
 
     def __init__(

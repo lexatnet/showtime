@@ -28,6 +28,19 @@ class BaseComponentLoggerAdapter(logging.LoggerAdapter):
 
 
 class BaseComponent(QObject, Generic[T]):
+    """Базовый компонент системы Showtime.
+
+    Компонент владеет локальными каналами протоколов (лениво
+    создаваемыми через property), а по ``connect_channel`` привязывает их
+    к каналу-линку с учётом роли в конфигурации: источник
+    (ConnectionRole.SOURCE) либо приёмник (ConnectionRole.TARGET).
+
+    Каждый компонент имеет канал хоста (HostChannel): при установке
+    линка хост уведомляет компонент через ``signal_connected``
+    (обработчик ``on_signal_host_connected`` — точка для стартовых
+    запросов, например передать текущее состояние).
+    """
+
     def __init__(self, /, parent: QObject | None, *, config: T) -> None:
         super().__init__(parent, objectName=config.name)
         self.config = config
@@ -43,10 +56,21 @@ class BaseComponent(QObject, Generic[T]):
     def connect_channel(
         self, role: ConnectionRole, channel: "BaseChannel[Any]"
     ) -> None:
+        """Раздать канал-линк по определённому протоколу.
+
+        Диспетчеризация по фактическому типу канала (HostChannel здесь,
+        в подклассах — слайдстрим, управление и т.п.). Роль из
+        конфигурации проверяется в соответствующем connect_*_channel.
+        """
         if isinstance(channel, HostChannel):
             self.connect_host_channel(role=role, channel=channel)
 
     def connect_host_channel(self, role: ConnectionRole, channel: HostChannel) -> None:
+        """Привязать локальный канал хоста к каналу-линку.
+
+        Компонент участвует в HOST-линке как приёмник (Target); попытка
+        подключиться как источник — ошибка.
+        """
         if role == ConnectionRole.TARGET:
             channel.connect_target_channel(self.host_channel)
             return
