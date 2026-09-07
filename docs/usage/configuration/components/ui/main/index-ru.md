@@ -45,9 +45,26 @@
 
 - получает биты - протокол `beats_stream` (источник - битстрим);
 - получает поток слайдов - протокол `slides_stream` (источник - слайдстрим);
-- получает метаданные слайдов - протокол `metadata` (источник - компонент метаданных);
+- получает/отправляет метаданные слайдов - протокол `metadata_control` (компонент метаданных);
 - отправляет управление битстримом - протокол `beats_stream_control` (запуск/остановка, установка BPM) и `beats_stream_timeline_control` (переключение битов и паттернов);
 - отправляет управление слайдстримом - протокол `slides_stream_control` (следующий/предыдущий слайд).
+
+Схема связей:
+
+```mermaid
+flowchart LR
+    UI[ui_main]
+
+    BT["beats_stream_timeline"] --|beats_stream| UI
+    SLS["slides_stream"] --|slides_stream| UI
+    MD["metadata_json"]
+
+    UI --|beats_stream_control| BT
+    UI --|beats_stream_timeline_control| BT
+    UI --|slides_stream_control| SLS
+
+    UI ---|metadata_control: запрос/ответ| MD
+```
 
 ## `main_window`
 

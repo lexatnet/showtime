@@ -28,7 +28,7 @@ rm ./Pipfile.lock
 asdf install python 3.14.3
 ```
 
-обновите версию `python` в [`Pipfile`](../../Pipfile)
+обновите версию `python` в [`Pipfile`](../../../Pipfile)
 
 ```bash
 # Replaces the version following 'python' in Pipfile
@@ -60,7 +60,7 @@ sed -i "s/python_version = \".*\"/python_version = \"$NEW_VERSION\"/" Pipfile
 pipenv lock
 ```
 
-обновите версию `python` в [`.tool-versions`](../../.tool-versions)
+обновите версию `python` в [`.tool-versions`](../../../.tool-versions)
 
 ```bash
 # Replaces the version following 'python' in .tool-versions
@@ -73,4 +73,4 @@ pipenv install
 
 или используйте
 
-[Настройка окружения для локальной разработки](../environment/index-ru.md)
+[Настройка окружения для локальной разработки](../../environment/index-ru.md)

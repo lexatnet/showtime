@@ -6,3 +6,4 @@
 * [Сборка](build/index-ru.md)
 * [Процесс релиза](release-propcess/index-ru.md)
 * [Как сделать](howto/index-ru.md)
+* [Соглашение о документации](documentation/index-ru.md)

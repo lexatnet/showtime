@@ -121,6 +121,17 @@ class Expression:
 
 
 class Script:
+    """Скрипт хука: выполняется с ограниченным контекстом.
+
+    Пользователь в скрипте может использовать ТОЛЬКО функции,
+    переданные в ``context`` (см. ``BaseSlidesStreamAPI``),
+    и пустые ``__builtins__`` — произвольные конструкции языка и имена
+    вне контекста запрещены (NameError). Это ограничивает доступ
+    пользователя к языку, давая при этом необходимую гибкость:
+    собственные (локальные/промежуточные) переменные объявляются
+    с префиксом ``var_`` и не требуют передачи в контекст.
+    """
+
     def __init__(self, definition: str) -> None:
         if is_script_file(definition):
             self._definition = parse_python_file(definition)
@@ -133,9 +144,12 @@ class Script:
         # >>> import ast
         # >>> ast.parse('x.y',  mode="exec")
         # >>> ast.dump(ast.parse('x.y',  mode="exec"))
-        # "Module(body=[Expr(value=Attribute(value=Name(id='x', ctx=Load()), attr='y', ctx=Load()))], type_ignores=[])"
+        # "Module(body=[Expr(value=Attribute(value=Name("
+        #   "id='x', ctx=Load()), attr='y', ctx=Load()))], type_ignores=[])"
         # >>> ast.dump(ast.parse('x.y.z',  mode="exec"))
-        # "Module(body=[Expr(value=Attribute(value=Attribute(value=Name(id='x', ctx=Load()), attr='y', ctx=Load()), attr='z', ctx=Load()))], type_ignores=[])"
+        # "Module(body=[Expr(value=Attribute(value=Attribute(value="
+        #   "Name(id='x', ctx=Load()), attr='y', ctx=Load()), attr='z'"
+        #   ", ctx=Load()))], type_ignores=[])"
         for name in self._code.co_names:
             if name not in context:
                 if name.startswith("var_"):

@@ -21,6 +21,17 @@
 
 Уникальное имя настраиваемого компонента. Используется в секции настройки связей между компонентами.
 
+## Схема связей
+
+Монитор подключается как получатель(`target`) данных по всем потоковым протоколам:
+
+```mermaid
+flowchart LR
+    BT["beats_stream_timeline"] --|beats_stream| MON["monitor_logger"]
+    SSS["slides_source_folder"] --|slides_source| MON
+    SLS["slides_stream"] --|slides_stream| MON
+```
+
 ## Пример конфигурации:
 
 ```json

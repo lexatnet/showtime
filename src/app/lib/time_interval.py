@@ -31,21 +31,28 @@ class TimeInterval:
     @staticmethod
     def str_to_timedelta(value: str) -> timedelta:
         kwargs = {}
+        # Длинные суффиксы (mls, mcs) проверяем раньше коротких (s, m),
+        # чтобы "500mls" не было распознано как "500ml" секунд.
+        suffixes = sorted(
+            ((key, suffix) for key, lst in suffix_mapping.items() for suffix in lst),
+            key=lambda item: len(item[1]),
+            reverse=True,
+        )
         for data in value.split():
-            for data_key, suffixes_list in suffix_mapping.items():
-                for suffix in suffixes_list:
-                    if data.endswith(suffix):
-                        kwargs[data_key] = float(data.removesuffix(suffix))
+            for data_key, suffix in suffixes:
+                if data.endswith(suffix):
+                    kwargs[data_key] = float(data.removesuffix(suffix))
+                    break
 
         return timedelta(**kwargs)
 
     @property
     def milliseconds(self) -> int:
-        return int(self._value.microseconds / 1000)
+        return int(self._value.total_seconds() * 1000)
 
     @property
     def seconds(self) -> float:
-        return self.milliseconds / 1000
+        return self._value.total_seconds()
 
 
 __all__ = [

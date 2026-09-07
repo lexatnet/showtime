@@ -55,6 +55,8 @@ class DefferedCallProxy[T]:
         ]
 
     def __getattribute__(self, name):
+        if name == "_instance_methods":
+            return super().__getattribute__(name)
         if name in self._instance_methods:
 
             def wrapper(*args, **kwargs):

@@ -25,3 +25,23 @@ show help message and exit
 
 `-ng`, `--no-gui`:  
 > run application without GUI
+
+## Startup flow
+
+```mermaid
+flowchart LR
+    CLI["Command line"]
+    ARGS["parse_args()<br/>--config, --metadata, --log, --no-gui"]
+    CFG["config.json<br/>(--config)"]
+    APP["QCoreApplication /<br/>QApplication (--gui/--no-gui)"]
+    H["Host"]
+    LOG["setup_logger()<br/>(--log)"]
+    PID["save_pid()"]
+
+    CLI --> ARGS
+    ARGS --> LOG
+    ARGS --> PID
+    ARGS --> CFG --> H
+    ARGS --> APP --> H
+    H --> RUN["host.run()<br/>(linking components)"]
+```

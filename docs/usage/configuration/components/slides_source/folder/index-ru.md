@@ -45,3 +45,12 @@
 ### `on_load`
 
 Зарезервировано (пока не реализовано).
+## Схема связей
+
+По протоколу `slides_source` слайдстрим (приёмник) запрашивает список слайдов у источника, а источник отвечает списком (`slides_source_folder`).
+
+```mermaid
+flowchart LR
+    F["slides_source_folder<br/>папка на диске"] ---|slides_source: ответ, список слайдов| SL["slides_stream"]
+    SL ---|slides_source: запрос| F
+```

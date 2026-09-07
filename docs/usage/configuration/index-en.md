@@ -1,1 +1,103 @@
 [Select Language](index.md)
+
+# Configuration
+
+The configuration file stores application settings and is based on `JSON`.
+
+You can keep several config files and launch the application with the settings you need.
+
+## Structure
+
+The top level contains two sections:
+
+- `components` — component settings;
+- `connections` — descriptions of links between components.
+
+```json
+{
+  "components": [],
+  "connections": []
+}
+```
+
+### Component settings
+
+Each component object has two required fields:
+
+- `type` — component type;
+- `name` — unique component name.
+
+Available component types:
+
+- [`slides_source_folder`](components/slides_source/folder/index-en.md) — slide source from a folder on disk;
+- [`metadata_json`](components/metadata/json/index-en.md) — slide metadata source from a `json` file;
+- [`beats_stream_timeline`](components/beats_stream/timeline/index-en.md) — timeline-based beat stream;
+- [`slides_stream`](components/slides_stream/base/index-en.md) — beat-driven slide stream;
+- [`ui_main`](components/ui/main/index-en.md) — the application GUI;
+- [`monitor_logger`](components/monitor/logger/index-en.md) — monitoring, writes events to the log.
+
+### Connection settings
+
+Each connection object has three required fields:
+
+- `protocols` — list of data-transfer protocols;
+- `sources` — list of component names the connections originate from;
+- `targets` — list of component names the connections lead into.
+
+```json
+{
+  "protocols": ["<protocol>", ...],
+  "sources": ["<component-name>", ...],
+  "targets": ["<component-name>", ...]
+}
+```
+
+Available protocols:
+
+| protocol | source → recipient | purpose |
+|---|---|---|
+| `beats_stream` | beat stream → slide stream, UI, monitor | beat flow |
+| `beats_stream_control` | UI → beat stream | control: start/stop, set BPM |
+| `beats_stream_timeline_control` | UI → beat stream | timeline control: switch beats and patterns, reset progress |
+| `slides_source` | slide stream ← slide source | slide list transfer |
+| `slides_stream` | slide stream → UI | slide flow |
+| `slides_stream_control` | UI → slide stream | control: next/previous slide |
+| `metadata_control` | slide stream, UI → metadata | read/write slide metadata |
+| `host` | application host | service protocol |
+
+### Typical connection scheme
+
+Using the connections from `showtime-config.example.json`:
+
+```mermaid
+flowchart LR
+    subgraph Sources["Data sources"]
+        SS["slides_source_folder<br/>main-slides-source"]
+        MD["metadata_json<br/>main-metadata"]
+        BT["beats_stream_timeline<br/>main-beats-stream"]
+    end
+
+    subgraph Core["Processing"]
+        SLS["slides_stream<br/>main-slide-stream"]
+    end
+
+    subgraph Consumers["Consumers"]
+        UI["ui_main<br/>main-ui"]
+        MON["monitor_logger<br/>beat-stream-monitor"]
+    end
+
+    SS --|slides_source| SLS
+    BT --|beats_stream| SLS
+    BT --|beats_stream| UI
+    BT --|beats_stream| MON
+
+    SLS --|slides_stream| UI
+    SLS --|slides_stream| MON
+
+    UI --|slides_stream_control| SLS
+    UI --|beats_stream_control| BT
+    UI --|beats_stream_timeline_control| BT
+
+    UI --|metadata_control: request/reply| MD
+    SLS --|metadata_control: request/reply| MD
+```

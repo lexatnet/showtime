@@ -89,7 +89,44 @@
 | `slides_source` | слайдстрим ← источник слайдов | передача списка слайдов |
 | `slides_stream` | слайдстрим → UI | поток слайдов |
 | `slides_stream_control` | UI → слайдстрим | управление: следующий/предыдущий слайд |
-| `metadata` | метаданные → слайдстрим, UI | чтение/запись метаданных слайдов |
+| `metadata_control` | слайдстрим, UI → метаданные | чтение/запись метаданных слайдов |
 | `host` | хост приложения | служебный протокол |
+
+### Схема типовых связей
+
+На примере связей из `showtime-config.example.json` взаимодействие компонентов выглядит так:
+
+```mermaid
+flowchart LR
+    subgraph Sources["Источники данных"]
+        SS["slides_source_folder<br/>main-slides-source"]
+        MD["metadata_json<br/>main-metadata"]
+        BT["beats_stream_timeline<br/>main-beats-stream"]
+    end
+
+    subgraph Core["Обработка"]
+        SLS["slides_stream<br/>main-slide-stream"]
+    end
+
+    subgraph Consumers["Потребители"]
+        UI["ui_main<br/>main-ui"]
+        MON["monitor_logger<br/>beat-stream-monitor"]
+    end
+
+    SS --|slides_source| SLS
+    BT --|beats_stream| SLS
+    BT --|beats_stream| UI
+    BT --|beats_stream| MON
+
+    SLS --|slides_stream| UI
+    SLS --|slides_stream| MON
+
+    UI --|slides_stream_control| SLS
+    UI --|beats_stream_control| BT
+    UI --|beats_stream_timeline_control| BT
+
+    UI --|metadata_control: запрос/ответ| MD
+    SLS --|metadata_control: запрос/ответ| MD
+```
 
 Так, для работы схемы из примера конфигурации слайдстрим (`main-slide-stream`) должен быть связан как получатель с компонентами-источниками слайдов (`slides_source`), битов (`beats_stream`) и метаданных (`metadata`), а также передавать поток слайдов (`slides_stream`) в `ui_main`. Интерфейс (`main-ui`) в свою очередь отправляет управление в слайдстрим и битстрим по управляющим протоколам.

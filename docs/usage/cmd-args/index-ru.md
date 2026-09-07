@@ -25,3 +25,23 @@
 
 `-ng`, `--no-gui`:  
 > запустить приложение без графического интерфейса
+
+## Поток запуска
+
+```mermaid
+flowchart LR
+    CLI["Командная строка"]
+    ARGS["parse_args()<br/>--config, --metadata, --log, --no-gui"]
+    CFG["config.json<br/>(--config)"]
+    APP["QCoreApplication /<br/>QApplication (--gui/--no-gui)"]
+    H["Host"]
+    LOG["setup_logger()<br/>(--log)"]
+    PID["save_pid()"]
+
+    CLI --> ARGS
+    ARGS --> LOG
+    ARGS --> PID
+    ARGS --> CFG --> H
+    ARGS --> APP --> H
+    H --> RUN["host.run()<br/>(линковка компонентов)"]
+```

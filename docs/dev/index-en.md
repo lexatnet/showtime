@@ -6,3 +6,4 @@
 * [Build](build/index-en.md)
 * [Release process](release-propcess/index-en.md)
 * [How to](howto/index-en.md)
+* [Documentation conventions](documentation/index-en.md)

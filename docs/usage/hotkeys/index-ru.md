@@ -29,6 +29,22 @@
 | `next_pattern` | следующий паттерн |
 | `prev_pattern` | предыдущий паттерн |
 
+## Схема прохождения действия
+
+Действие (`action`) или `script` активируется нажатием клавиши в `ui_main` и отправляется в соответствующую связь по управляющему протоколу:
+
+```mermaid
+flowchart LR
+    KEY["Нажатие клавиши<br/>(trigger)"] --> UI["ui_main<br/>обработчик действия"]
+    UI -->|action / script| CTRL["link-канал управления"]
+
+    CTRL -->|beats_stream_control / beats_stream_timeline_control| BT["beats_stream_timeline"]
+    CTRL -->|slides_stream_control| SLS["slides_stream"]
+    CTRL -->|metadata_control| MD["metadata_json"]
+```
+
+Пример: `Right` → действие `display_next_slide` → `slides_stream_control` → слайдстрим; `B` → `tap_tempo` → `beats_stream_control` → установка BPM в битстриме.
+
 ## Скрипты (`script`)
 
 Вместо действия можно указать путь к Python-скрипту. Скрипт выполняется при нажатии клавиши. В контексте скрипта доступны следующие функции:

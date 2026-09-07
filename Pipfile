@@ -10,6 +10,7 @@ wakepy = "*"
 marshmallow = "*"
 
 [dev-packages]
+pytest = "*"
 black = "*"
 pylint = "*"
 pyinstaller = "*"

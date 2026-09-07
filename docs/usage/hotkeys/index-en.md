@@ -31,6 +31,22 @@ List of available `action` values:
 | `next_pattern` | next pattern |
 | `prev_pattern` | previous pattern |
 
+## Action flow
+
+An `action` or `script` is triggered by a key press in `ui_main` and is sent into the connection via the control protocol:
+
+```mermaid
+flowchart LR
+    KEY["Key press<br/>(trigger)"] --> UI["ui_main<br/>action handler"]
+    UI -->|action / script| CTRL["control link channel"]
+
+    CTRL -->|beats_stream_control / beats_stream_timeline_control| BT["beats_stream_timeline"]
+    CTRL -->|slides_stream_control| SLS["slides_stream"]
+    CTRL -->|metadata_control| MD["metadata_json"]
+```
+
+Example: `Right` → `display_next_slide` → `slides_stream_control` → slide stream; `B` → `tap_tempo` → `beats_stream_control` → set BPM in the beat stream.
+
 ## Scripts
 
 Instead of an action you may specify a path to a Python script. The script runs when the key is pressed. The following functions are available in the script context:

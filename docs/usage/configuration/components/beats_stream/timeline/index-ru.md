@@ -109,6 +109,20 @@
 
 Зарезервировано (пока не реализовано).
 
+## Схема связей
+
+```mermaid
+flowchart LR
+    BT["beats_stream_timeline"]
+
+    BT --|beats_stream: биты| SLS["slides_stream"]
+    BT --|beats_stream: биты| UI["ui_main"]
+    BT --|beats_stream: биты| MON["monitor_logger"]
+
+    UI --|beats_stream_control| BT
+    UI --|beats_stream_timeline_control| BT
+```
+
 
 ## Пример конфигурации:
 

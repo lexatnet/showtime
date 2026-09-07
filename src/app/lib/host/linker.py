@@ -108,9 +108,12 @@ class Linker:
         """
         source = link.source
         target = link.target
-        logger.info("connect %s to %s", source.objectName, target.objectName)
+        logger.info("connect %s to %s", source.objectName(), target.objectName())
 
-        channel_name = f"{self.host.objectName()}/{link.protocol}/{source.objectName}-{target.objectName}"
+        channel_name = (
+            f"{self.host.objectName()}/{link.protocol}/"
+            f"{source.objectName()}-{target.objectName()}"
+        )
         channel: BaseChannel = protocol_to_channels_map[link.protocol](
             parent=self.host, objectName=channel_name
         )

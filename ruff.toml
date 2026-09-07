@@ -39,3 +39,6 @@ section-order = [
     "first-party",
     "local-folder",
 ]
+
+[lint.per-file-ignores]
+"tests/**" = ["D", "E501"]
