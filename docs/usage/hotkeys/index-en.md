@@ -78,4 +78,36 @@ Instead of an action you may specify a path to a Python script. The script runs 
 ]
 ```
 
+### Script examples
+
+Instead of a **built-in action**, you can bind arbitrary behavior with a script. In the example config the `.` key runs `next_slide.script.py` and `,` runs `prev_slide.script.py`.
+
+`next_slide.script.py`:
+
+```python
+log("next_slide SCRIPT")
+
+reset_pattern_progress()
+if get_status() != "in_progress":
+    display_next_slide()
+
+log("next_slide SCRIPT END")
+```
+
+`prev_slide.script.py`:
+
+```python
+log("prev_slide SCRIPT")
+reset_pattern_progress()
+if get_status() != "in_progress":
+    display_previous_slide()
+log("prev_slide SCRIPT END")
+```
+
+Walkthrough:
+
+- `reset_pattern_progress()` — resets the pattern progress so flipping a slide does not corrupt the beat rhythm;
+- `get_status() != "in_progress"` — slides are advanced only while the slide stream is calm (presses are otherwise ignored so the beat-driven show is not interrupted);
+- `display_next_slide()` / `display_previous_slide()` — `ui_main` context functions sending the command to the slide stream via the `slides_stream_control` protocol.
+
 See the [`ui_main` component description](../configuration/components/ui/main/index-en.md) for more details on the `main_window` section structure.

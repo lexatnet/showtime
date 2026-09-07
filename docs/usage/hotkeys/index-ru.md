@@ -76,4 +76,38 @@ flowchart LR
 ]
 ```
 
+### Примеры скриптов
+
+Вместо **встроенного действия** можно назначить произвольное поведение скриптом. В example-конфиге клавиша `.` вызывает `next_slide.script.py`, а `,` — `prev_slide.script.py`:
+
+`next_slide.script.py`:
+
+```python
+log("next_slide SCRIPT")
+
+reset_pattern_progress()
+if get_status() != "in_progress":
+    display_next_slide()
+
+log("next_slide SCRIPT END")
+```
+
+`prev_slide.script.py`:
+
+```python
+log("prev_slide SCRIPT")
+reset_pattern_progress()
+if get_status() != "in_progress":
+    display_previous_slide()
+log("prev_slide SCRIPT END")
+```
+
+Разбор:
+
+- `reset_pattern_progress()` — сбрасывает прогресс паттерна (переход слайда не «съедает» ритм битов);
+- `get_status() != "in_progress"` — листаем слайды только когда слайдстрим спокоен (иначе нажатия игнорируются, чтобы не сбить показ под биты);
+- `display_next_slide()` / `display_previous_slide()` — функции контекста `ui_main`, отправляющие команду по протоколу `slides_stream_control` в слайдстрим.
+
+Скрипты `next_slide.script.py` и `prev_slide.script.py` лежат в корне репозитория рядом с конфигом.
+
 Подробнее о структуре секции `main_window` смотрите в [описании компонента `ui_main`](../configuration/components/ui/main/index-ru.md).

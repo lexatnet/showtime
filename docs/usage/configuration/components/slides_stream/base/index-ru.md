@@ -73,20 +73,23 @@ flowchart LR
 
 Вызывается после загрузки метаданных. Может быть использован для изменения очереди слайдов.
 
-пример:
+Ниже — полный пример с разбором; это содержимое реального файла `on_after_metadata_loaded.script.py` рядом с конфигом:
+
 ```python
-var_slides = []
-for var_slide in get_slides():
-    var_rate = get_slide_rate(var_slide)
+var_slides = []                                # пустой список для новой очереди
+for var_slide in get_slides():                 # перебираем исходные слайды
+    var_rate = get_slide_rate(var_slide)       # оценка слайда (rate) из метаданных
     var_ext = [var_slide]
-    if var_rate:
-        var_ext = var_ext * var_rate
+    if var_rate:                               # если rate задан и > 0
+        var_ext = var_ext * var_rate           # продублировать слайд rate раз
 
     var_slides = var_slides + var_ext
 
-var_slides = shuffling(var_slides)
-set_slides(var_slides)
+var_slides = shuffling(var_slides)             # перемешать итоговую очередь
+set_slides(var_slides)                         # установить её как текущую
 ```
+
+Что делает пример: слайд с оценкой `rate` повторяется в очереди `rate` раз (слайд с высоким рейтингом появляется чаще), затем очередь перемешивается. Так через скрипт строится очередь, взвешенная рейтингом слайдов.
 
 ### `on_recept_beat`
 

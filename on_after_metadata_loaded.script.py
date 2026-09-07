@@ -1,5 +1,3 @@
-log("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!")
-
 var_slides = []
 for var_slide in get_slides():
     var_rate = get_slide_rate(var_slide)
