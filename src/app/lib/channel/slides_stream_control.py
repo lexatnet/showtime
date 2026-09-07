@@ -1,11 +1,10 @@
 from dataclasses import dataclass
 from enum import StrEnum, auto
-from typing import Self
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import QObject, Signal
 
-from app.lib.channel.base import BaseChannel
+from app.lib.channel.base import BaseChannel, SignalDecl, SignalDirection
 from app.lib.dto.connection.protocol import Protocol
 
 
@@ -30,6 +29,12 @@ class SlidesStreamControlChannel(BaseChannel["SlidesStreamControlChannel"]):
     signal_state = Signal(SlidesStreamControlStateData)
     signal_action = Signal(SlidesStreamControlActionData)
 
+    signal_decl = [
+        SignalDecl("signal_get_state", SignalDirection.TARGET_TO_SOURCE),
+        SignalDecl("signal_state", SignalDirection.SOURCE_TO_TARGET),
+        SignalDecl("signal_action", SignalDirection.TARGET_TO_SOURCE),
+    ]
+
     def __init__(
         self,
         /,
@@ -40,18 +45,6 @@ class SlidesStreamControlChannel(BaseChannel["SlidesStreamControlChannel"]):
         super().__init__(
             parent, objectName=objectName, protocol=Protocol.SLIDES_STREAM_CONTROL
         )
-
-    def connect_source_channel(self, channel: Self) -> None:
-        channel.signal_get_state.connect(self.signal_get_state)
-        channel.signal_action.connect(self.signal_action)
-
-        self.signal_state.connect(channel.signal_state)
-
-    def connect_target_channel(self, channel: Self) -> None:
-        self.signal_get_state.connect(channel.signal_get_state)
-        self.signal_action.connect(channel.signal_action)
-
-        channel.signal_state.connect(self.signal_state)
 
 
 __all__ = ["SlidesStreamControlChannel"]
