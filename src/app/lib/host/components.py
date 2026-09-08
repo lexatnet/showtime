@@ -27,7 +27,9 @@ _map: dict[ComponentType, Type[BaseComponent[Any]]] = {
 
 
 class Components:
-    def __init__(self, host: Host, config: list[Type[ComponentConfig]]) -> None:
+    # аннотация строкой: Host импортируется только для TYPE_CHECKING,
+    # на python 3.13 (wine-сборка) нестроковая аннотация даёт NameError
+    def __init__(self, host: "Host", config: list[Type[ComponentConfig]]) -> None:
         self.host = host
         self._components: dict[str, Any] = {}
         for component_config in config:

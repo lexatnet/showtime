@@ -1,0 +1,202 @@
+"""Единый скрипт сборки showtime в один исполняемый файл (PyInstaller).
+
+Целевые платформы:
+- linux  -- сборка на/для linux (нативно)
+- windows -- сборка для windows:
+    * на windows: нативно (pipenv run python scripts/build.py --target windows)
+    * на linux: через wine, если он установлен; иначе ошибка с подсказкой
+
+Артефакт кладётся в dist/ с именем по конвенции релизов:
+    showtime-<version>.linux.x64.bin
+    showtime-<version>.windows.x64.exe
+где <version> берётся из git tag (v*) или, без тега, из имени ветки/коммита.
+
+Запуск:
+    pipenv run python scripts/build.py                # для текущей ОС
+    pipenv run python scripts/build.py --target windows
+    pipenv run python scripts/build.py --no-rename    # оставить dist/showtime(.exe)
+
+Кросс-сборка под windows использует wine-префикс из SHOWTIME_WINE_PREFIX
+(по умолчанию ~/.showtime-wine — настраивается scripts/setup-wine.sh).
+"""
+
+import argparse
+import os
+import platform
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+PROJECT_DIR = Path(__file__).resolve().parent.parent
+DIST_DIR = PROJECT_DIR / "dist"
+
+ARTIFACT_NAMES = {
+    ("linux", "linux"): "showtime.linux.x64.bin",
+    ("windows", "windows"): "showtime.windows.x64.exe",
+    ("windows", "linux"): "showtime.windows.x64.exe",  # cross-сборка через wine
+}
+
+WINE = shutil.which("wine")
+WINE_PREFIX = os.environ.get("SHOWTIME_WINE_PREFIX", str(Path.home() / ".showtime-wine"))
+WINE_PYTHON = r"C:\Python313\python.exe"
+
+
+def current_os() -> str:
+    """ОС хоста: 'linux' | 'windows'."""
+    system = platform.system().lower()
+    if system == "windows":
+        return "windows"
+    if system == "linux":
+        return "linux"
+    raise SystemExit(f"Unsupported host OS: {system}")
+
+
+def git_describe_version() -> str:
+    """Версия из последнего git-тега (v*), иначе dev-суффикс."""
+    try:
+        result = subprocess.run(
+            ["git", "describe", "--tags", "--match=v*", "--abbrev=7"],
+            cwd=PROJECT_DIR,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return result.stdout.strip().lstrip("v")
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return "dev"
+
+
+def pyinstaller_command(target: str) -> list[str]:
+    """Команда pyinstaller для целевой платформы.
+
+    На linux для windows используется wine: ожидается, что внутри wine-префикса
+    установлен python + pyinstaller (см. docs/dev/build).
+    """
+    if target == current_os():
+        return [
+            sys.executable,
+            "-m",
+            "PyInstaller",
+            "--onefile",
+            "--name",
+            "showtime",
+            "src/main.py",
+        ]
+    if target == "windows" and current_os() == "linux":
+        if WINE is None:
+            raise SystemExit(
+                "Cross-сборка под windows требует wine.\n"
+                "Установите wine и настройте префикс: ./scripts/setup-wine.sh\n"
+                "(см. docs/dev/build/index.md) либо собирайте на windows-машине."
+            )
+        return [
+            WINE,
+            "pyinstaller",
+            "--onefile",
+            "--name",
+            "showtime.exe",
+            "src\\main.py",
+        ]
+    raise SystemExit(f"Cannot build for {target!r} on {current_os()!r}")
+
+
+def build(target: str) -> Path:
+    """Собирает проект и возвращает путь к версионированному артефакту."""
+    command = pyinstaller_command(target)
+    print(f"[build] {target}:", " ".join(command))
+
+    env = os.environ.copy()
+    if target == "windows" and current_os() == "linux":
+        # wine-префикс с python+pyinstaller (настраивается scripts/setup-wine.sh)
+        env.setdefault("WINEPREFIX", WINE_PREFIX)
+        _build_windows_via_wine(env)
+        built = DIST_DIR / "showtime.exe"
+    else:
+        subprocess.run(command, cwd=PROJECT_DIR, check=True, env=env)
+        built = DIST_DIR / "showtime"
+
+    if not built.exists():
+        raise SystemExit(f"[build] pyinstaller finished, but {built} not found")
+
+    version = git_describe_version()
+    extension = ".exe" if target == "windows" else ".bin"
+    artifact = DIST_DIR / f"showtime-{version}.{target}.x64{extension}"
+    shutil.copy2(built, artifact)
+    print(f"[build] artifact: {artifact}")
+    return artifact
+
+
+def _build_windows_via_wine(env: dict[str, str]) -> None:
+    """Кросс-сборка под windows через wine.
+
+    PyInstaller под wine падает с 'init_sys_streams: Invalid handle', если
+    запущен через shell-пайп/редирект linux-шелла. Обход: запуск pyinstaller
+    как subprocess самого wine-python c stdout/stderr, перенаправленными в
+    файл средствами wine (см. scripts/setup-wine.sh, docs/dev/build).
+    """
+    work_dir = Path(
+        os.environ.get("SHOWTIME_WINE_BUILD_DIR", str(Path.home() / ".showtime-wine-build"))
+    )
+    work_dir.mkdir(parents=True, exist_ok=True)
+    log_path = work_dir / "pyinstaller.log"
+    build_script = work_dir / "build-win.py"
+
+    project_w = "Z:" + str(PROJECT_DIR).replace("/", "\\")
+    build_script.write_text(
+        "import subprocess\n"
+        "log = open(r'Z:" + str(log_path).replace("/", "\\") + "', 'w')\n"
+        "p = subprocess.run(\n"
+        f"    [r'C:\\Python313\\Scripts\\pyinstaller.exe',\n"
+        f"     '--onefile', '--name', 'showtime.exe',\n"
+        f"     '--distpath', r'{project_w}\\dist',\n"
+        f"     '--workpath', r'C:pyi-work',\n"
+        f"     '--specpath', r'{project_w}',\n"
+        f"     r'{project_w}\\src\\main.py'],\n"
+        "    cwd=r'" + project_w + "',\n"
+        "    stdout=log, stderr=subprocess.STDOUT,\n"
+        ")\n"
+        "raise SystemExit(p.returncode)\n",
+        encoding="utf-8",
+    )
+
+    wine_env = {k: v for k, v in env.items() if k in ("WINEPREFIX", "WINEDEBUG", "PATH", "HOME")}
+    wine_env.setdefault("WINEDEBUG", "-all")
+    result = subprocess.run(
+        [WINE, WINE_PYTHON, "Z:" + str(build_script).replace("/", "\\")],
+        cwd=PROJECT_DIR,
+        env=wine_env,
+        check=False,
+    )
+    if result.returncode != 0:
+        print(f"[build] pyinstaller log: {log_path}")
+        raise SystemExit(f"[build] wine pyinstaller failed with exit code {result.returncode}")
+
+
+def main() -> None:
+    """CLI: собирает для --target (по умолчанию — текущая ОС)."""
+    parser = argparse.ArgumentParser(description="Build showtime executable")
+    parser.add_argument(
+        "--target",
+        choices=["linux", "windows"],
+        default=current_os(),
+        help="target platform (default: current OS)",
+    )
+    parser.add_argument(
+        "--no-rename",
+        action="store_true",
+        help="skip versioned copy; keep dist/showtime(.exe) only",
+    )
+    args = parser.parse_args()
+
+    if args.no_rename:
+        command = pyinstaller_command(args.target)
+        print(f"[build] {args.target}:", " ".join(command))
+        subprocess.run(command, cwd=PROJECT_DIR, check=True)
+        return
+
+    build(args.target)
+
+
+if __name__ == "__main__":
+    main()

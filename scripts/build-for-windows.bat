@@ -1,25 +1,15 @@
-#!/usr/bin/env bash
+@echo off
+rem Сборка showtime под windows (native).
+rem Запуск из корня проекта: scripts\build-for-windows.bat
 
-set "SCRIPT_DIR=%~dp0."
-echo "SCRIPT_DIR=%SCRIPT_DIR%"
-set "PROJECT_DIR=%SCRIPT_DIR%\.."
-echo "PROJECT_DIR=%PROJECT_DIR%"
+set "SCRIPT_DIR=%~dp0"
+set "PROJECT_DIR=%SCRIPT_DIR%.."
 set "PWD_BACKUP=%cd%"
-echo "PWD_BACKUP=%PWD_BACKUP%"
 
-:set_working_dir
-    cd "%PROJECT_DIR%"
-EXIT /B 0
+cd /d "%PROJECT_DIR%"
 
-:restore_working_dir
-    cd "%PWD_BACKUP%"
-EXIT /B 0
+pipenv run python scripts\build.py --target windows
+set "BUILD_EXIT=%ERRORLEVEL%"
 
-
-:build_app
-    call :set_working_dir
-    pipenv run pyinstaller --onefile --name showtime.exe src/main.py
-    call :restore_working_dir
-EXIT /B 0
-
-call :build_app
+cd /d "%PWD_BACKUP%"
+EXIT /B %BUILD_EXIT%
