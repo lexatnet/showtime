@@ -1,29 +1,24 @@
 import logging
-from marshmallow import Schema, ValidationError, fields
+
+from marshmallow import Schema, fields
+from marshmallow.validate import OneOf
 
 logger = logging.getLogger(__name__)
 
+# hook-события, потребляемые рантаймом (slides_stream/base/api.py)
+SLIDES_STREAM_HOOK_NAMES = [
+    "on_after_metadata_loaded",
+    "on_recept_beat",
+]
+
+
+def hooks_field(hook_names: list[str]) -> fields.Dict:
+    return fields.Dict(
+        keys=fields.String(validate=OneOf(hook_names)),
+        values=fields.String(),
+    )
+
 
 class BaseComponentConfigSchema(Schema):
-    name = fields.String()
-    type = fields.String()
-
-    # def create_beats_stream_params(self, params_type: BeatsStreamType, params: dict):
-    #     _map = {BeatsStreamType.TIMELINE: TimelineParamsSchema}
-    #     schema = _map[params_type]()
-    #     return schema.load(params)
-
-    # def load(self, *args, **kwargs) -> Params:
-    #     try:
-    #         data = super().load(*args, **kwargs)
-    #         params_type = BeatsStreamType(data["type"])
-
-    #         return Params(
-    #             type=params_type,
-    #             params=self.create_beats_stream_params(
-    #                 params_type=params_type, params=data["params"]
-    #             ),
-    #         )
-    #     except ValidationError as error:
-    #         logger.error(error)
-    #         raise error
+    name = fields.String(required=True)
+    type = fields.String(required=True)

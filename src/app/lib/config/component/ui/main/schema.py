@@ -1,7 +1,6 @@
-import pprint
 from typing import Any, Type
 
-from marshmallow import Schema, ValidationError, fields, post_load, pre_load
+from marshmallow import Schema, ValidationError, fields, post_load
 
 from app.lib.config.component.ui.base.schema import BaseUIComponentConfigSchema
 from app.lib.dto.component.ui.main.config import (
@@ -83,39 +82,6 @@ class MainUIGridLayoutColumnConfigSchema(Schema):
         return MainUIGridLayoutColumnConfig(**data)
 
 
-class LayoutFieldMixin(Schema):
-    layout = fields.Raw()
-
-    @pre_load
-    def process_items(self, data: dict[str, Any], **kwargs: Any):
-        _map: dict[MainUILayoutType, Type[Schema]] = {
-            MainUILayoutType.GRID: MainUIGridLayoutConfigSchema,
-            MainUILayoutType.VBOX: MainUIVBoxLayoutConfigSchema,
-            MainUILayoutType.HBOX: MainUIHBoxLayoutConfigSchema,
-        }
-
-        if isinstance(data.get("layout"), dict) and "type" in data["layout"]:
-            pprint.pprint(data["layout"])
-            try:
-                layout_type = MainUILayoutType(data["layout"]["type"])
-
-                schema_cls = _map[layout_type]
-                data["layout"] = schema_cls().load(data["layout"])
-            except (KeyError, ValueError) as ex:
-                pprint.pprint("AAAAAAAAAAA")
-                pprint.pprint(ex)
-                raise ex
-            except Exception as ex:
-                pprint.pprint("EEEEEEEEEEE")
-                pprint.pprint(ex)
-                raise ex
-        return data
-
-
-class MainUIBaseAreaConfigSchema(LayoutFieldMixin):
-    name = fields.String()
-
-
 class MainUIBaseLayoutNestedConfigSchema(Schema):
     alignment = fields.List(fields.Enum(MainUIAlignment, by_value=True))
 
@@ -126,23 +92,11 @@ class MainUIBaseLayoutNestedConfigSchema(Schema):
         return MainUIBaseLayoutNestedConfig(**data)
 
 
-class MainUIVBoxAreaConfigSchema(MainUIBaseAreaConfigSchema):
-    @post_load
-    def _to_obj(self, data: dict[str, Any], **kwargs: Any) -> MainUIVBoxAreaConfig:
-        return MainUIVBoxAreaConfig(**data)
-
-
-class MainUIHBoxAreaConfigSchema(MainUIBaseAreaConfigSchema):
-    @post_load
-    def _to_obj(self, data: dict[str, Any], **kwargs: Any) -> MainUIHBoxAreaConfig:
-        return MainUIHBoxAreaConfig(**data)
-
-
 class MainUIVBoxLayoutConfigSchema(MainUILayoutConfigSchema):
     direction = fields.Enum(MainUIVDirection, by_value=True)
     alignment = fields.List(fields.Enum(MainUIAlignment, by_value=True))
-    areas: fields.List[Any] = fields.List(fields.Nested(MainUIVBoxAreaConfigSchema))
     nested = fields.Nested(MainUIBaseLayoutNestedConfigSchema)
+    areas: fields.List[Any] = fields.List(fields.Nested("MainUIVBoxAreaConfigSchema"))
 
     @post_load
     def _to_obj(self, data: dict[str, Any], **kwargs: Any) -> MainUIVBoxLayoutConfig:
@@ -152,22 +106,12 @@ class MainUIVBoxLayoutConfigSchema(MainUILayoutConfigSchema):
 class MainUIHBoxLayoutConfigSchema(MainUILayoutConfigSchema):
     direction = fields.Enum(MainUIHDirection, by_value=True)
     alignment = fields.List(fields.Enum(MainUIAlignment, by_value=True))
-    areas: fields.List[Any] = fields.List(fields.Nested(MainUIHBoxAreaConfigSchema))
     nested = fields.Nested(MainUIBaseLayoutNestedConfigSchema)
+    areas: fields.List[Any] = fields.List(fields.Nested("MainUIHBoxAreaConfigSchema"))
 
     @post_load
     def _to_obj(self, data: dict[str, Any], **kwargs: Any) -> MainUIHBoxLayoutConfig:
         return MainUIHBoxLayoutConfig(**{k: v for k, v in data.items() if k != "type"})
-
-
-class MainUIGridAreaConfigSchema(MainUIBaseAreaConfigSchema):
-    name = fields.String()
-    row = fields.Integer()
-    column = fields.Integer()
-
-    @post_load
-    def _to_obj(self, data: dict[str, Any], **kwargs: Any) -> MainUIGridAreaConfig:
-        return MainUIGridAreaConfig(**data)
 
 
 class MainUIGridLayoutConfigSchema(MainUILayoutConfigSchema):
@@ -175,14 +119,72 @@ class MainUIGridLayoutConfigSchema(MainUILayoutConfigSchema):
     columns: fields.List[Any] = fields.List(
         fields.Nested(MainUIGridLayoutColumnConfigSchema)
     )
-    areas: fields.List[Any] = fields.List(fields.Nested(MainUIGridAreaConfigSchema))
+    areas: fields.List[Any] = fields.List(fields.Nested("MainUIGridAreaConfigSchema"))
 
     @post_load
     def _to_obj(self, data: dict[str, Any], **kwargs: Any) -> MainUIGridLayoutConfig:
         return MainUIGridLayoutConfig(**{k: v for k, v in data.items() if k != "type"})
 
 
-class MainUIMainWindowOverlayConfigSchema(LayoutFieldMixin):
+class LayoutField(fields.Field):
+    """Полиморфное поле layout: диспетчеризация по 'type' на суб-схему.
+
+    Объявлен после суб-схем (использует их в _map); area-схемы объявлены
+    ниже и ссылаются на LayoutField по имени в момент инстанцирования поля,
+    поэтому циклической зависимости нет — marshmallow резолвит поля через
+    метакласс уже после определения всех классов.
+    """
+
+    _map: dict[MainUILayoutType, Type[Schema]] = {
+        MainUILayoutType.GRID: MainUIGridLayoutConfigSchema,
+        MainUILayoutType.VBOX: MainUIVBoxLayoutConfigSchema,
+        MainUILayoutType.HBOX: MainUIHBoxLayoutConfigSchema,
+    }
+
+    def _deserialize(self, value, attr, data, **kwargs):
+        if not isinstance(value, dict) or "type" not in value:
+            raise ValidationError(["Expected an object with a 'type' key."])
+        try:
+            layout_type = MainUILayoutType(value["type"])
+        except ValueError as ex:
+            raise ValidationError([f"Invalid layout type: {value['type']}"]) from ex
+        schema_cls = self._map.get(layout_type)
+        if schema_cls is None:
+            raise ValidationError([f"Unsupported layout type: {layout_type}"])
+        return schema_cls().load(value)
+
+
+class MainUIVBoxAreaConfigSchema(Schema):
+    name = fields.String()
+    layout = LayoutField()
+
+    @post_load
+    def _to_obj(self, data: dict[str, Any], **kwargs: Any) -> MainUIVBoxAreaConfig:
+        return MainUIVBoxAreaConfig(**data)
+
+
+class MainUIHBoxAreaConfigSchema(Schema):
+    name = fields.String()
+    layout = LayoutField()
+
+    @post_load
+    def _to_obj(self, data: dict[str, Any], **kwargs: Any) -> MainUIHBoxAreaConfig:
+        return MainUIHBoxAreaConfig(**data)
+
+
+class MainUIGridAreaConfigSchema(Schema):
+    name = fields.String()
+    row = fields.Integer()
+    column = fields.Integer()
+    layout = LayoutField()
+
+    @post_load
+    def _to_obj(self, data: dict[str, Any], **kwargs: Any) -> MainUIGridAreaConfig:
+        return MainUIGridAreaConfig(**data)
+
+
+class MainUIMainWindowOverlayConfigSchema(Schema):
+    layout = LayoutField()
     widgets: fields.List[Any] = fields.List(fields.Nested(MainUIWidgetConfigSchema))
 
     @post_load

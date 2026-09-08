@@ -12,9 +12,8 @@ DEFAULT_SLIDES_EXTENSIONS = ["jpg", "jpeg", "png", "gif", "bmp", "tiff", "tif"]
 
 
 class FolderSlidesSourceComponentConfigSchema(BaseSlidesSourceComponentConfigSchema):
-    path = fields.String()
+    path = fields.String(required=True)
     slides_extensions = fields.List(fields.String())
-    hooks = fields.Dict()
 
     @post_load
     def _to_obj(self, data, **kwargs) -> FolderSlidesSourceComponentConfig:

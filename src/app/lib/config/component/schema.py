@@ -1,5 +1,5 @@
 import logging
-from typing import Any, Mapping, Type, TypedDict
+from typing import Any, Type
 
 from marshmallow import Schema, ValidationError, fields
 
@@ -17,32 +17,30 @@ from .ui.main.schema import MainUIComponentConfigSchema
 logger = logging.getLogger(__name__)
 
 
-class Config(TypedDict):
-    name: str
-    type: int
-
-
 class ComponentConfigSchema(Schema):
-    name = fields.String()
-    type = fields.String()
+    type = fields.Enum(ComponentType, by_value=True, required=True)
 
-    def create_config(self, params_type: ComponentType, params: dict):
-        _map: dict[ComponentType, Type[BaseComponentConfigSchema]] = {
-            ComponentType.SLIDES_SOURCE_FOLDER: FolderSlidesSourceComponentConfigSchema,
-            ComponentType.BEATS_STREAM_TIMELINE: TimelineComponentConfigSchema,
-            ComponentType.SLIDES_STREAM: BaseSlidesStreamComponentConfigSchema,
-            ComponentType.UI_MAIN: MainUIComponentConfigSchema,
-            ComponentType.MONITOR_LOGGER: LoggerMonitorComponentConfigSchema,
-            ComponentType.METADATA_JSON: JsonMetadataComponentConfigSchema,
-        }
-        schema = _map[params_type]()
+    _config_schema_map: dict[ComponentType, Type[BaseComponentConfigSchema]] = {
+        ComponentType.SLIDES_SOURCE_FOLDER: FolderSlidesSourceComponentConfigSchema,
+        ComponentType.BEATS_STREAM_TIMELINE: TimelineComponentConfigSchema,
+        ComponentType.SLIDES_STREAM: BaseSlidesStreamComponentConfigSchema,
+        ComponentType.UI_MAIN: MainUIComponentConfigSchema,
+        ComponentType.MONITOR_LOGGER: LoggerMonitorComponentConfigSchema,
+        ComponentType.METADATA_JSON: JsonMetadataComponentConfigSchema,
+    }
+
+    def create_config(
+        self, params_type: ComponentType, params: dict[str, Any]
+    ) -> ComponentConfig:
+        schema = self._config_schema_map[params_type]()
         return schema.load(params)
 
-    def load(self, data: Config, **kwargs) -> ComponentConfig:
+    def load(self, data: dict, **kwargs) -> ComponentConfig:
         try:
-            return self.create_config(
-                params_type=ComponentType(data["type"]), params=data
-            )
+            # валидируем только дискриминатор type; остальные поля —
+            # в суб-схеме соответствующего типа компонента
+            type_data = super().load({"type": data.get("type")}, **kwargs)
+            return self.create_config(params_type=type_data["type"], params=data)
         except ValidationError as error:
             logger.error(error)
             raise error

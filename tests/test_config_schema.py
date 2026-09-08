@@ -8,7 +8,6 @@ from app.lib.dto.component.beats_stream.timeline.config import (
     PatternConfig,
     TimelineBeatsStreamComponentConfig,
 )
-from app.lib.dto.component.component_type import ComponentType
 from app.lib.dto.component.metadata.json.config import JsonMetadataComponentConfig
 from app.lib.dto.component.monitor.logger.config import LoggerMonitorComponentConfig
 from app.lib.dto.component.slides_source.folder.config import (
@@ -86,8 +85,8 @@ def test_monitor_logger_schema():
     assert isinstance(cfg, LoggerMonitorComponentConfig)
 
 
-def test_unknown_component_type_raises_value_error():
-    with pytest.raises(ValueError):
+def test_unknown_component_type_raises_validation_error():
+    with pytest.raises(ValidationError):
         ComponentConfigSchema().load({"type": "nope", "name": "x"})
 
 
@@ -117,8 +116,8 @@ def test_connection_schema_parses_protocol_enum():
     assert conn.targets == ["stream"]
 
 
-def test_connection_schema_unknown_protocol_raises_value_error():
-    with pytest.raises(ValueError):
+def test_connection_schema_unknown_protocol_raises_validation_error():
+    with pytest.raises(ValidationError):
         ConnectionConfigSchema().load(
             {"protocols": ["bogus_protocol"], "sources": ["a"], "targets": ["b"]}
         )
@@ -131,7 +130,11 @@ def test_config_data_schema_builds_lists():
                 {"type": "monitor_logger", "name": "mon"},
             ],
             "connections": [
-                {"protocols": ["beats_stream"], "sources": ["a"], "targets": ["b"]},
+                {
+                    "protocols": ["beats_stream"],
+                    "sources": ["mon"],
+                    "targets": ["mon"],
+                },
             ],
         }
     )

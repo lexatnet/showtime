@@ -1,12 +1,17 @@
-from marshmallow import fields, post_load
+from marshmallow import post_load
+
+from app.lib.config.component.base.schema import (
+    SLIDES_STREAM_HOOK_NAMES,
+    BaseComponentConfigSchema,
+    hooks_field,
+)
 from app.lib.dto.component.slides_stream.base.config import (
     BaseSlidesStreamComponentConfig,
 )
-from app.lib.config.component.base.schema import BaseComponentConfigSchema
 
 
 class BaseSlidesStreamComponentConfigSchema(BaseComponentConfigSchema):
-    hooks = fields.Dict()
+    hooks = hooks_field(SLIDES_STREAM_HOOK_NAMES)
 
     @post_load
     def _to_obj(self, data, **kwargs) -> BaseSlidesStreamComponentConfig:

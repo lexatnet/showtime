@@ -10,7 +10,7 @@ from app.lib.dto.component.metadata.json.config import (
 
 
 class JsonMetadataComponentConfigSchema(BaseMetadataComponentConfigSchema):
-    path = fields.String()
+    path = fields.String(required=True)
 
     @post_load
     def _to_obj(self, data, **kwargs) -> JsonMetadataComponentConfig:

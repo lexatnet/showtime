@@ -1,17 +1,21 @@
 import logging
 from dataclasses import dataclass
-from marshmallow import Schema, fields, ValidationError
+from typing import Any
+
+from marshmallow import Schema, ValidationError, fields
 
 from .component.schema import ComponentConfigSchema
 from .connection.schema import ConnectionConfigSchema
+from app.lib.dto.component import ComponentConfig
+from app.lib.dto.connection.config import ConnectionConfig
 
 logger = logging.getLogger(__name__)
 
 
 @dataclass
 class ConfigData:
-    components: list[ComponentConfigSchema]
-    connections: list[ConnectionConfigSchema]
+    components: list[ComponentConfig]
+    connections: list[ConnectionConfig]
 
 
 class ConfigDataSchema(Schema):
@@ -20,15 +24,27 @@ class ConfigDataSchema(Schema):
 
     # --------------------------------------------
 
-    def dump_components(self, obj):
-        pass
+    def dump_components(self, obj: ConfigData) -> list[dict[str, Any]]:
+        # dump не поддерживается для полиморфных компонентов:
+        # сериализация конфига выполняется только вручную
+        raise NotImplementedError(
+            "Dump of components is not supported: component configs are "
+            "polymorphic and loaded via ComponentConfigSchema"
+        )
 
     def load_components(self, values: list[dict]):
         schema = ComponentConfigSchema()
         return [schema.load(value) for value in values]
 
-    def dump_connections(self, obj):
-        pass
+    def dump_connections(self, obj: ConfigData) -> list[dict[str, Any]]:
+        return [
+            {
+                "protocols": [p.value for p in connection.protocols],
+                "sources": connection.sources,
+                "targets": connection.targets,
+            }
+            for connection in obj.connections
+        ]
 
     def load_connections(self, values: list[dict]):
         schema = ConnectionConfigSchema()
@@ -36,10 +52,123 @@ class ConfigDataSchema(Schema):
 
     # --------------------------------------------
 
-    def load(self, *args, **kwargs) -> ConfigData:
+    def load(self, data: dict, **kwargs) -> ConfigData:
         try:
-            data = super().load(*args, **kwargs)
-            return ConfigData(**data)
+            loaded = super().load(data, **kwargs)
+            self.validate_cross_references(data)
+            return ConfigData(**loaded)
         except ValidationError as error:
             logger.error(error)
             raise error
+
+    def validate_cross_references(self, data: dict) -> None:
+        errors: dict = {}
+
+        component_names = [
+            component.get("name") for component in data.get("components", [])
+        ]
+
+        self._validate_component_refs(data.get("components", []), errors)
+        self._validate_connection_refs(
+            data.get("connections", []), component_names, errors
+        )
+
+        if errors:
+            raise ValidationError(errors)
+
+    def _validate_component_refs(self, components: list[dict], errors: dict) -> None:
+        for i, component in enumerate(components):
+            ctype = component.get("type")
+            if ctype == "beats_stream_timeline":
+                self._validate_flow(component, errors, i)
+            if ctype == "ui_main":
+                self._validate_ui_widgets(component, errors, i)
+
+    def _validate_flow(self, component: dict, errors: dict, index: int) -> None:
+        pattern_names = set((component.get("patterns") or {}).keys())
+        unknown = [
+            name for name in component.get("flow", []) if name not in pattern_names
+        ]
+        if unknown:
+            errors.setdefault("components", {}).setdefault(index, {})[
+                "flow"
+            ] = f"Unknown pattern(s): {', '.join(unknown)}"
+
+    def _validate_ui_widgets(self, component: dict, errors: dict, index: int) -> None:
+        main_window = component.get("main_window") or {}
+        overlay = main_window.get("overlay") or {}
+        layout = overlay.get("layout") or {}
+        widgets = overlay.get("widgets") or []
+
+        areas = layout.get("areas", [])
+        area_names = {area.get("name") for area in areas}
+        rows = {
+            row["row"]
+            for row in layout.get("rows", [])
+            if isinstance(row, dict) and "row" in row
+        }
+        columns = {
+            col["column"]
+            for col in layout.get("columns", [])
+            if isinstance(col, dict) and "column" in col
+        }
+
+        widget_errors: dict = {}
+        for wi, widget in enumerate(widgets):
+            widget_error = self._validate_widget(widget, area_names)
+            if widget_error:
+                widget_errors[wi] = widget_error
+        if widget_errors:
+            errors.setdefault("components", {}).setdefault(index, {}).setdefault(
+                "main_window", {}
+            ).setdefault("overlay", {})["widgets"] = widget_errors
+
+        area_errors: dict = {}
+        for ai, area in enumerate(areas):
+            area_error = self._validate_area(area, rows, columns)
+            if area_error:
+                area_errors[ai] = area_error
+        if area_errors:
+            errors.setdefault("components", {}).setdefault(index, {}).setdefault(
+                "main_window", {}
+            ).setdefault("overlay", {}).setdefault("layout", {})["areas"] = area_errors
+
+    def _validate_widget(self, widget: dict, area_names: set) -> dict | None:
+        error: dict = {}
+        area = widget.get("area")
+        if area is not None and area_names and area not in area_names:
+            error["area"] = f"Unknown area: {area}"
+        return error or None
+
+    def _validate_area(self, area: dict, rows: set, columns: set) -> dict | None:
+        error: dict = {}
+        if rows and area.get("row") is not None and area["row"] not in rows:
+            error["row"] = f"Row {area['row']} is out of grid rows {sorted(rows)}"
+        if columns and area.get("column") is not None and area["column"] not in columns:
+            error["column"] = (
+                f"Column {area['column']} is out of grid columns {sorted(columns)}"
+            )
+        return error or None
+
+    def _validate_connection_refs(
+        self, connections: list[dict], component_names: list, errors: dict
+    ) -> None:
+        name_set = set(component_names)
+        for i, connection in enumerate(connections):
+            conn_errors: dict = {}
+            unknown_sources = [
+                name for name in connection.get("sources", []) if name not in name_set
+            ]
+            unknown_targets = [
+                name for name in connection.get("targets", []) if name not in name_set
+            ]
+            if unknown_sources:
+                conn_errors["sources"] = (
+                    f"Unknown component(s): {', '.join(unknown_sources)}"
+                )
+            if unknown_targets:
+                conn_errors["targets"] = (
+                    f"Unknown component(s): {', '.join(unknown_targets)}"
+                )
+            if conn_errors:
+                errors.setdefault("connections", {})[i] = conn_errors
