@@ -29,15 +29,15 @@ _map: dict[ComponentType, Type[BaseComponent[Any]]] = {
 class Components:
     # аннотация строкой: Host импортируется только для TYPE_CHECKING,
     # на python 3.13 (wine-сборка) нестроковая аннотация даёт NameError
-    def __init__(self, host: "Host", config: list[Type[ComponentConfig]]) -> None:
+    def __init__(self, host: "Host", config: list[ComponentConfig]) -> None:
         self.host = host
-        self._components: dict[str, Any] = {}
+        self._components: dict[str, BaseComponent[Any]] = {}
         for component_config in config:
             component = self.create_component(component_config)
             self._components[component.name] = component
 
     def create_component(self, config: ComponentConfig) -> BaseComponent[Any]:
-        klass = _map[config.type]
+        klass: Type[BaseComponent[Any]] = _map[config.type]
         logger.info("component config %s.", config)
         component = klass(parent=self.host, config=config)
         logger.info("component %s created.", config.name)

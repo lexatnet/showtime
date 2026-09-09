@@ -1,12 +1,6 @@
-import logging
-from pprint import pprint
 from typing import List
 
-# pylint: disable-next=no-name-in-module
-from PySide6.QtCore import Qt, Signal
-
-# pylint: disable-next=no-name-in-module
-from PySide6.QtGui import QKeyEvent, QPainter, QPalette
+from PySide6.QtCore import Qt  # pylint: disable=no-name-in-module
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import (

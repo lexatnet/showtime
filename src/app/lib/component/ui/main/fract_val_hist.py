@@ -2,11 +2,9 @@ import logging
 from collections import deque
 from fractions import Fraction
 
-# pylint: disable-next=no-name-in-module
-from PySide6.QtCore import QRect, Qt, Signal, Slot
+from PySide6.QtCore import QRect, Qt  # pylint: disable=no-name-in-module
 
-# pylint: disable-next=no-name-in-module
-from PySide6.QtGui import QBrush, QColor, QPainter, QPalette, QPen
+from PySide6.QtGui import QBrush, QColor, QPainter  # pylint: disable=no-name-in-module
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import (
@@ -44,8 +42,6 @@ class FractValHist(QWidget):
         step_size = int(d_width / steps)
 
         brush.setColor("green")
-
-        filtered_history = [val for val in self.history if val is not None]
 
         for index, value in enumerate(self.history):
             if value is None:

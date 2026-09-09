@@ -35,7 +35,7 @@ class ComponentConfigSchema(Schema):
         schema = self._config_schema_map[params_type]()
         return schema.load(params)
 
-    def load(self, data: dict, **kwargs) -> ComponentConfig:
+    def load(self, data: dict, **kwargs) -> ComponentConfig:  # type: ignore[override]
         try:
             # валидируем только дискриминатор type; остальные поля —
             # в суб-схеме соответствующего типа компонента

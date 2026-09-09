@@ -1,3 +1,5 @@
+"""Канал управления метаданными (Protocol.METADATA_CONTROL)."""
+
 from dataclasses import dataclass
 
 # pylint: disable-next=no-name-in-module
@@ -10,16 +12,22 @@ from app.lib.dto.connection.protocol import Protocol
 
 @dataclass
 class GetMetadataRequest:
+    """Запрос метаданных по списку идентификаторов."""
+
     ids: list[str]
 
 
 @dataclass
 class GetMetadataResponse:
+    """Ответ провайдера: найденные метаданные."""
+
     data: list[Metadata]
 
 
 @dataclass
 class SetMetadataRequest:
+    """Запрос на сохранение метаданных."""
+
     data: list[Metadata]
 
 
@@ -53,6 +61,7 @@ class MetadataControlChannel(BaseChannel["MetadataControlChannel"]):
         *,
         objectName: str,
     ) -> None:
+        """Создать канал метаданных с протоколом METADATA_CONTROL."""
         super().__init__(
             parent, objectName=objectName, protocol=Protocol.METADATA_CONTROL
         )

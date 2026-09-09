@@ -1,9 +1,10 @@
+"""Аргументы командной строки showtime: парсер и значения по умолчанию."""
+
 import argparse
 import os
 import sys
-from collections import namedtuple
+from typing import Protocol
 
-from .create_restricted_num import create_restricted_int
 from .logging_level import LoggingLevel
 
 application_executable = sys.argv[0]
@@ -13,20 +14,26 @@ default_config_path = os.path.join(application_folder, "showtime-config.json")
 
 default_metadata_path = os.path.join(application_folder, "showtime-metadata.json")
 
-default_logging_level = "error"
+DEFAULT_LOGGING_LEVEL = "error"
 
 
 class SmartFormatter(argparse.HelpFormatter):
-    def _split_lines(self, text, width):
+    """HelpFormatter, поддерживающий сырые многострочные описания.
+
+    Текст описания, начинающийся с ``R|``, выводится как есть — каждая
+    строка становится отдельной строкой подсказки, без переноса.
+    """
+
+    # pylint: disable-next=protected-access
+    def _split_lines(self, text, width):  # pylint: disable=unused-argument
         if text.startswith("R|"):
             return text[2:].splitlines()
         return argparse.HelpFormatter._split_lines(self, text, width)
 
 
-from typing import Protocol
-
-
 class ArgNamespace(Protocol):
+    """Атрибуты результата ``parse_args`` (как у argparse.Namespace)."""
+
     config_file_path: str
     logging_level: LoggingLevel
     gui: bool
@@ -74,11 +81,11 @@ parser.add_argument(
 parser.add_argument(
     "--log",
     dest="logging_level",
-    default=default_logging_level,
+    default=DEFAULT_LOGGING_LEVEL,
     choices=[i.value for i in LoggingLevel],
     type=LoggingLevel,
     help=(
-        f"R|(default value: {default_logging_level})\n"
+        f"R|(default value: {DEFAULT_LOGGING_LEVEL})\n"
         "logging level:\n"
         " error - logging errors only,\n"
         " warning - logging errors and warnings only,\n"

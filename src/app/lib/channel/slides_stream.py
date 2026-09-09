@@ -1,3 +1,5 @@
+"""Каналы потока слайдов между компонентами."""
+
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import QObject, Signal
 
@@ -26,6 +28,7 @@ class SlidesStreamChannel(BaseChannel["SlidesStreamChannel"]):
         *,
         objectName: str,
     ) -> None:
+        """Создать канал потока слайдов с протоколом SLIDES_STREAM."""
         super().__init__(parent, objectName=objectName, protocol=Protocol.SLIDES_STREAM)
 
 

@@ -1,8 +1,9 @@
 import logging
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtCore import Qt, Signal, Slot
-from PySide6.QtGui import QColor, QPalette
+from PySide6.QtGui import (
+    QPalette,
+)
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import (
@@ -24,7 +25,7 @@ class LabelText(QWidget):
         self._label: QLabel | None = None
 
     @property
-    def layout(self) -> QLayout:
+    def layout(self) -> QLayout:  # type: ignore[override]
         if self._layout is None:
             self._layout = QHBoxLayout(self)
             self._layout.addWidget(self.label)

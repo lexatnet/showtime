@@ -49,10 +49,16 @@ class AreasLayout(BaseLayoutWidget):
             layout.setDirection(config.direction.to_q_box_layout_direction())
         if config.areas:
             for area_config in config.areas:
-                area_config.layout.debug = self.config.debug
-                widget = AreasLayout(
-                    self, config=cast(MainUILayoutConfig, area_config.layout)
+                layout_config = cast(
+                    MainUILayoutConfig,
+                    (
+                        area_config.layout
+                        if area_config.layout is not None
+                        else MainUIVBoxLayoutConfig()
+                    ),
                 )
+                layout_config.debug = self.config.debug
+                widget = AreasLayout(self, config=layout_config)
                 if area_config.name:
                     self.areas[area_config.name] = widget
                     widget.setObjectName(area_config.name)
@@ -74,10 +80,16 @@ class AreasLayout(BaseLayoutWidget):
 
         if config.areas:
             for area_config in config.areas:
-                area_config.layout.debug = self.config.debug
-                widget = AreasLayout(
-                    self, config=cast(MainUILayoutConfig, area_config.layout)
+                layout_config = cast(
+                    MainUILayoutConfig,
+                    (
+                        area_config.layout
+                        if area_config.layout is not None
+                        else MainUIVBoxLayoutConfig()
+                    ),
                 )
+                layout_config.debug = self.config.debug
+                widget = AreasLayout(self, config=layout_config)
                 if area_config.name:
                     self.areas[area_config.name] = widget
                     widget.setObjectName(area_config.name)
@@ -109,10 +121,16 @@ class AreasLayout(BaseLayoutWidget):
                     layout.setColumnStretch(row, column_config.stretch_factor)
         if config.areas:
             for area_config in config.areas:
-                area_config.layout.debug = self.config.debug
-                widget = AreasLayout(
-                    self, config=cast(MainUILayoutConfig, area_config.layout)
+                layout_config = cast(
+                    MainUILayoutConfig,
+                    (
+                        area_config.layout
+                        if area_config.layout is not None
+                        else MainUIVBoxLayoutConfig()
+                    ),
                 )
+                layout_config.debug = self.config.debug
+                widget = AreasLayout(self, config=layout_config)
                 if area_config.name:
                     self.areas[area_config.name] = widget
                     widget.setObjectName(area_config.name)
@@ -124,7 +142,7 @@ class AreasLayout(BaseLayoutWidget):
     def create_layout(
         self, config: MainUILayoutConfig
     ) -> QVBoxLayout | QHBoxLayout | QGridLayout:
-        logger.info(f"create_layout {config}")
+        logger.info("create_layout %s", config)
         if isinstance(config, MainUIVBoxLayoutConfig):
             return self.create_vertical_box_layout(config=config)
         elif isinstance(config, MainUIHBoxLayoutConfig):
@@ -138,7 +156,7 @@ class AreasLayout(BaseLayoutWidget):
         elif isinstance(self._layout, QHBoxLayout):
             self._addWidgetToHorizontalBoxLayout(widget)
         else:
-            raise Exception("Cant add widget to layout")
+            raise RuntimeError("Cant add widget to layout")
 
     def _addWidgetToHorizontalBoxLayout(self, widget: QWidget):
         kwargs: dict[str, Any] = {}

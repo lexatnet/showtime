@@ -1,3 +1,5 @@
+"""Канал управления таймлайном битов (Protocol.BEATS_STREAM_TIMELINE_CONTROL)."""
+
 from dataclasses import dataclass
 from enum import StrEnum, auto
 
@@ -6,10 +8,13 @@ from PySide6.QtCore import QObject, Signal
 
 from app.lib.channel.base import BaseChannel, SignalDecl, SignalDirection
 from app.lib.dto.component.beats_stream.timeline.config import PatternConfig
+from app.lib.dto.component.beats_stream.timeline.status import Status
 from app.lib.dto.connection.protocol import Protocol
 
 
 class BeatsStreamTimelineControlAction(StrEnum):
+    """Команды таймлайна: сброс/шаг по битам и паттернам."""
+
     RESET_BEAT = auto()
     NEXT_BEAT = auto()
     PREV_BEAT = auto()
@@ -20,14 +25,20 @@ class BeatsStreamTimelineControlAction(StrEnum):
 
 @dataclass
 class BeatsStreamTimelineControlActionData:
+    """Команда управления таймлайном, передаваемая по каналу."""
+
     action: BeatsStreamTimelineControlAction
 
 
 @dataclass
 class BeatsStreamTimelineControlStateData:
+    """Состояние таймлайна: паттерны и текущие индексы паттерна/бита."""
+
     timeline: list[PatternConfig]
     current_pattern_index: int
     current_pattern_beat_index: int
+    bpm: float | None = None
+    status: Status | None = None
 
 
 class BeatsStreamTimelineControlChannel(
@@ -60,6 +71,7 @@ class BeatsStreamTimelineControlChannel(
         *,
         objectName: str,
     ) -> None:
+        """Создать канал управления таймлайном с его протоколом."""
         super().__init__(
             parent,
             objectName=objectName,

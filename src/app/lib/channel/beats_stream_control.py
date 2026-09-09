@@ -1,3 +1,5 @@
+"""Канал управления генератором битов (Protocol.BEATS_STREAM_CONTROL)."""
+
 from dataclasses import dataclass
 from enum import StrEnum, auto
 
@@ -10,17 +12,23 @@ from app.lib.dto.connection.protocol import Protocol
 
 
 class BeatsStreamControlAction(StrEnum):
+    """Команды генератора битов: запуск и останов."""
+
     START = auto()
     STOP = auto()
 
 
 @dataclass
 class BeatsStreamControlActionData:
+    """Команда управления генератором, передаваемая по каналу."""
+
     action: BeatsStreamControlAction
 
 
 @dataclass
 class BeatsStreamControlStateData:
+    """Состояние генератора битов: статус и текущий BPM."""
+
     status: Status
     bpm: float
 
@@ -60,6 +68,7 @@ class BeatsStreamControlChannel(BaseChannel["BeatsStreamControlChannel"]):
         *,
         objectName: str,
     ) -> None:
+        """Создать канал управления генератором с его протоколом."""
         super().__init__(
             parent, objectName=objectName, protocol=Protocol.BEATS_STREAM_CONTROL
         )

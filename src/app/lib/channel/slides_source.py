@@ -1,3 +1,5 @@
+"""Канал источника слайдов (Protocol.SLIDES_SOURCE)."""
+
 from dataclasses import dataclass
 from enum import StrEnum, auto
 
@@ -10,16 +12,22 @@ from app.lib.dto.connection.protocol import Protocol
 
 
 class SlidesSourceState(StrEnum):
+    """Состояние источника слайдов (готов)."""
+
     READY = auto()
 
 
 @dataclass
 class SlidesSourceStateData:
+    """Состояние источника слайдов, передаваемое по каналу."""
+
     state: SlidesSourceState
 
 
 @dataclass
 class SlidesData:
+    """Пакет слайдов, передаваемый от источника потребителям."""
+
     slides: list[Slide]
 
 
@@ -50,6 +58,7 @@ class SlidesSourceChannel(BaseChannel["SlidesSourceChannel"]):
         *,
         objectName: str,
     ) -> None:
+        """Создать канал источника слайдов с протоколом SLIDES_SOURCE."""
         super().__init__(parent, objectName=objectName, protocol=Protocol.SLIDES_SOURCE)
 
 

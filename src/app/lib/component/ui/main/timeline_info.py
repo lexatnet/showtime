@@ -1,28 +1,21 @@
 import logging
-from fractions import Fraction
 
-# pylint: disable-next=no-name-in-module
-from PySide6.QtCore import Qt, Signal, Slot
+from PySide6.QtCore import Slot  # pylint: disable=no-name-in-module
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtGui import QColor, QPalette
 
-# pylint: disable-next=no-name-in-module
-from PySide6.QtWidgets import (
+from PySide6.QtWidgets import (  # pylint: disable=no-name-in-module
     QGraphicsOpacityEffect,
     QLayout,
-    QProgressBar,
-    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
-
 from app.lib.channel.beats_stream_timeline_control import (
     BeatsStreamTimelineControlStateData,
 )
 
 from .label_progressbar import LabelProgressBar
-from .label_text import LabelText
 
 logger = logging.getLogger(__name__)
 
@@ -31,15 +24,15 @@ class TimelineInfo(QWidget):
     def __init__(self, *args, opacity: float = 0.5, **kwargs) -> None:
         logger.info("Overlay args %s", args)
         super().__init__(*args, **kwargs)
-        self._layout = None
+        self._layout: QVBoxLayout | None = None
         self._opacity = opacity
         self._palette: QPalette | None = None
         self._progress_display: LabelProgressBar | None = None
 
         self._apply_styles()
 
-    @property
-    def palette(self) -> QPalette:
+    def _get_palette(self) -> QPalette:
+        """Палитра виджета (лениво создаётся)."""
         if self._palette is None:
             self._palette = QPalette()
             self._palette.setColor(QPalette.ColorRole.Window, QColor(255, 255, 255))
@@ -47,13 +40,13 @@ class TimelineInfo(QWidget):
 
     def _apply_styles(self) -> None:
         self.setAutoFillBackground(True)
-        self.setPalette(self.palette)
+        self.setPalette(self._get_palette())
         op = QGraphicsOpacityEffect(self)
         op.setOpacity(self._opacity)
         self.setGraphicsEffect(op)
 
     @property
-    def layout(self) -> QLayout:
+    def layout(self) -> QLayout:  # type: ignore[override]
         if self._layout is None:
             self._layout = QVBoxLayout(self)
             self._layout.setContentsMargins(5, 5, 5, 5)

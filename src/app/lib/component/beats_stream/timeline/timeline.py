@@ -59,7 +59,7 @@ class Timeline:
         self._current_pattern_beat_index += 1
 
         if beat is None:
-            raise Exception("Beat not found")
+            raise RuntimeError("Beat not found")
         return beat
 
     def reset_beat_progress(self) -> None:
@@ -90,6 +90,18 @@ class Timeline:
     @property
     def current_pattern(self):
         return self._flow[self._current_pattern_index]
+
+    @property
+    def flow(self) -> list[Pattern]:
+        return self._flow
+
+    @property
+    def current_pattern_index(self) -> int:
+        return self._current_pattern_index
+
+    @property
+    def current_pattern_beat_index(self) -> int:
+        return self._current_pattern_beat_index
 
     @property
     def beat_progress(self):

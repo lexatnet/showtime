@@ -52,7 +52,7 @@ class ConfigDataSchema(Schema):
 
     # --------------------------------------------
 
-    def load(self, data: dict, **kwargs) -> ConfigData:
+    def load(self, data: dict, **kwargs) -> ConfigData:  # type: ignore[override]
         try:
             loaded = super().load(data, **kwargs)
             self.validate_cross_references(data)

@@ -1,12 +1,9 @@
 import logging
 from collections import deque
-from fractions import Fraction
 
-# pylint: disable-next=no-name-in-module
-from PySide6.QtCore import QRect, Qt, Signal, Slot
+from PySide6.QtCore import QRect, Qt  # pylint: disable=no-name-in-module
 
-# pylint: disable-next=no-name-in-module
-from PySide6.QtGui import QBrush, QColor, QPainter, QPalette, QPen
+from PySide6.QtGui import QBrush, QColor, QPainter  # pylint: disable=no-name-in-module
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import (
@@ -63,7 +60,9 @@ class IntValHist(QWidget):
             top_left_x = int(step_size * index)
             top_left_y = int(d_height - rect_height)
             rect_width = step_size
-            logger.info(f"{top_left_x},{top_left_y},{rect_width},{rect_height},{value}")
+            logger.info(
+                "%s,%s,%s,%s,%s", top_left_x, top_left_y, rect_width, rect_height, value
+            )
             rect = QRect(
                 top_left_x,
                 top_left_y,

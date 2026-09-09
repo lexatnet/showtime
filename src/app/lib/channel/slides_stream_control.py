@@ -1,3 +1,5 @@
+"""Канал управления слайдстримом (Protocol.SLIDES_STREAM_CONTROL)."""
+
 from dataclasses import dataclass
 from enum import StrEnum, auto
 
@@ -9,17 +11,23 @@ from app.lib.dto.connection.protocol import Protocol
 
 
 class SlidesStreamControlAction(StrEnum):
+    """Команды управления слайдстримом: перейти к следующему/предыдущему слайду."""
+
     NEXT_SLIDE = auto()
     PREV_SLIDE = auto()
 
 
 @dataclass
 class SlidesStreamControlActionData:
+    """Команда управления слайдстримом, передаваемая по каналу."""
+
     action: SlidesStreamControlAction
 
 
 @dataclass
 class SlidesStreamControlStateData:
+    """Состояние слайдстрима: всего слайдов и текущий индекс."""
+
     slides_count: int
     current_slide_index: int
 
@@ -52,6 +60,7 @@ class SlidesStreamControlChannel(BaseChannel["SlidesStreamControlChannel"]):
         *,
         objectName: str,
     ) -> None:
+        """Создать канал управления слайдстримом с его протоколом."""
         super().__init__(
             parent, objectName=objectName, protocol=Protocol.SLIDES_STREAM_CONTROL
         )

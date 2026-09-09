@@ -1,12 +1,13 @@
 import logging
 from dataclasses import dataclass
 from enum import StrEnum, auto
-from typing import Dict, Type
+from typing import TYPE_CHECKING, Dict, Type, cast
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import QObject
 
 from app.lib.channel.base import BaseChannel
+from app.lib.channel.connectable import Connectable
 from app.lib.channel.beats_stream import BeatsStreamChannel
 from app.lib.channel.beats_stream_control import BeatsStreamControlChannel
 from app.lib.channel.beats_stream_timeline_control import (
@@ -19,6 +20,9 @@ from app.lib.channel.slides_stream import SlidesStreamChannel
 from app.lib.channel.slides_stream_control import SlidesStreamControlChannel
 from app.lib.dto.connection.config import ConnectionConfig
 from app.lib.dto.connection.protocol import Protocol
+
+if TYPE_CHECKING:
+    from .host import Host
 
 from .components import Components
 
@@ -66,7 +70,7 @@ class Linker:
 
     def __init__(
         self,
-        host,
+        host: "Host",
         components: Components,
         connections: list[ConnectionConfig],
     ) -> None:
@@ -114,10 +118,20 @@ class Linker:
             f"{self.host.objectName()}/{link.protocol}/"
             f"{source.objectName()}-{target.objectName()}"
         )
-        channel: BaseChannel = protocol_to_channels_map[link.protocol](
-            parent=self.host, objectName=channel_name
+        channel_class = protocol_to_channels_map[link.protocol]
+        try:
+            channel = channel_class(
+                parent=self.host, objectName=channel_name, protocol=link.protocol
+            )
+        except TypeError:  # type: ignore[call-arg]
+            # Каналы с фиксированным протоколом (HostChannel и т.п.)
+            # не принимают protocol в конструкторе.
+            channel = channel_class(  # type: ignore[call-arg]
+                parent=self.host, objectName=channel_name
+            )
+        channel.connect_components(
+            source=cast(Connectable, source), target=cast(Connectable, target)
         )
-        channel.connect_components(source=source, target=target)
         link.status = LinkStatus.CONNECTED
 
     def linking(self) -> None:

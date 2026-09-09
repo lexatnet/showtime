@@ -119,8 +119,19 @@ class TimelineBeatsStreamComponent(
 
     def on_signal_beats_stream_timeline_control_get_state(self) -> None:
         self.logger.debug("on_signal_beats_stream_timeline_control_get_state")
-        self.beats_stream_timeline_control_channel.emit(
-            BeatsStreamTimelineControlStateData(status=self.status, bpm=self.bpm.value)
+        self.beats_stream_timeline_control_channel.signal_state.emit(
+            BeatsStreamTimelineControlStateData(
+                timeline=[
+                    PatternConfig(name=name, structure=pattern.structure)
+                    for name, pattern in zip(
+                        self.config.flow, self.timeline.flow, strict=True
+                    )
+                ],
+                current_pattern_index=self.timeline.current_pattern_index,
+                current_pattern_beat_index=self.timeline.current_pattern_beat_index,
+                status=self.status,
+                bpm=self.bpm.value,
+            )
         )
 
     @property

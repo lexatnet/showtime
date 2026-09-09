@@ -1,3 +1,5 @@
+"""Канал связи компонентов с хостом (Protocol.HOST)."""
+
 import logging
 
 # pylint: disable-next=no-name-in-module
@@ -34,6 +36,7 @@ class HostChannel(BaseChannel["HostChannel"]):
         *,
         objectName: str,
     ) -> None:
+        """Создать канал хоста с протоколом HOST."""
         super().__init__(parent, objectName=objectName, protocol=Protocol.HOST)
 
 

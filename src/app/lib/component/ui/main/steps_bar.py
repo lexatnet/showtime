@@ -1,19 +1,16 @@
 import logging
 from fractions import Fraction
 
-# pylint: disable-next=no-name-in-module
-from PySide6.QtCore import QRect, Qt, Signal, Slot
+from PySide6.QtCore import QRect, Qt  # pylint: disable=no-name-in-module
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtGui import QBrush, QColor, QPainter, QPalette, QPen
-
-# pylint: disable-next=no-name-in-module
-from PySide6.QtWidgets import (
-    QHBoxLayout,
-    QLabel,
-    QProgressBar,
-    QWidget,
+from PySide6.QtGui import (
+    QBrush,
+    QColor,
+    QPainter,
+    QPen,
 )
+from PySide6.QtWidgets import QWidget  # pylint: disable=no-name-in-module
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +21,7 @@ class StepsBar(QWidget):
         self.steps: int | None = None
         self.value: Fraction | None = None
 
-    def paintEvent(self, e) -> None:
+    def paintEvent(self, e) -> None:  # pylint: disable=unused-argument
 
         if self.steps is None or self.value is None:
             return
@@ -54,7 +51,7 @@ class StepsBar(QWidget):
 
         brush.setColor(pass_fill)
 
-        painter.setPen(QPen(Qt.NoPen))
+        painter.setPen(QPen(Qt.PenStyle.NoPen))
 
         for n in range(self.steps):
             if n + 1 > self.steps * self.value:

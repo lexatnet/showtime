@@ -1,4 +1,4 @@
-""""""
+"""Точка входа showtime: сборка приложения и запуск хоста."""
 
 import logging
 import signal
@@ -17,44 +17,40 @@ from app.lib.host import Host
 from app.lib.log import setup_logger
 from app.lib.save_pid import save_pid
 
-# class MainWindow(QMainWindow):
-
-#     def __init__(self):
-#         super().__init__()
-
-#         widget = QWidget()
-#         self.setCentralWidget(widget)
-
-#         layout = QVBoxLayout(widget)
-
-#         self.text = QLabel("The answer is 42.")
-#         layout.addWidget(self.text, alignment=Qt.AlignmentFlag.AlignCenter)
-
-#         async_trigger = QPushButton(text="What is the question?")
-#         async_trigger.clicked.connect(lambda: asyncio.ensure_future(self.set_text()))
-#         layout.addWidget(async_trigger, alignment=Qt.AlignmentFlag.AlignCenter)
-
-#     async def set_text(self):
-#         await asyncio.sleep(1)
-#         self.text.setText("What do you get if you multiply six by nine?")
-
 
 def create_app(gui: bool = True):
+    """Создать Qt-приложение: GUI-вариант или консольный (без GUI).
+
+    Args:
+        gui: создать ``QApplication`` (True) либо ``QCoreApplication``.
+    """
     if gui:
-        # return QApplication(sys.argv)
         return QApplication()
     return QCoreApplication()
 
 
 def get_sigint_handler(app: QCoreApplication, logger):
-    def sigint_handler(signum, frame):
+    """Построить обработчик SIGINT, аккуратно завершающий Qt-цикл.
+
+    Args:
+        app: Qt-приложение, чей ``quit`` вызывается по сигналу.
+        logger: логгер для записи факта получения SIGINT.
+    """
+
+    def sigint_handler(_signum, _frame) -> None:
+        """Записать событие и корректно завершить Qt-приложение."""
         logger.info("SIGINT received. Shutting down application.")
-        app.quit()  # Gracefully quit the Qt application
+        app.quit()
 
     return sigint_handler
 
 
-def main(args: ArgNamespace):
+def main(args: ArgNamespace) -> None:
+    """Настроить логирование и запустить хост со сконфигурированными компонентами.
+
+    Args:
+        args: разобранные аргументы командной строки.
+    """
     setup_logger(level=args.logging_level.to_logging_level())
     save_pid()
     logger = logging.getLogger(__name__)

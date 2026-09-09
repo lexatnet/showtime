@@ -1,16 +1,15 @@
 from .beats_stream.timeline.config import TimelineBeatsStreamComponentConfig
-from .slides_source.folder.config import FolderSlidesSourceComponentConfig
-from .slides_stream.random.config import RandomSlidesStreamComponentConfig
+from .core import CoreComponentConfig
 from .monitor.logger.config import LoggerMonitorComponentConfig
+from .slides_source.folder.config import FolderSlidesSourceComponentConfig
+from .slides_stream.base.config import BaseSlidesStreamComponentConfig
 from .ui.main.config import MainUIComponentConfig
 
-from .core import CoreComponentConfig
-
-# ComponentConfig = (
-#     TimelineBeatsStreamComponentConfig
-#     | FolderSlidesSourceComponentConfig
-#     | RandomSlidesStreamComponentConfig
-#     | MainUIComponentConfig
-#     | LoggerMonitorComponentConfig
-#     | CoreComponentConfig
-# )
+ComponentConfig = (
+    TimelineBeatsStreamComponentConfig
+    | FolderSlidesSourceComponentConfig
+    | BaseSlidesStreamComponentConfig
+    | MainUIComponentConfig
+    | LoggerMonitorComponentConfig
+    | CoreComponentConfig
+)

@@ -4,10 +4,10 @@ from app.lib.dto.component.metadata import Metadata
 
 
 class MetadataProvider:
-    def __init__(self, data=[]) -> None:
+    def __init__(self, data: list[dict] | None = None) -> None:
         self._map: dict[str, Metadata] = {}
 
-        for item in data:
+        for item in data or []:
             metadata = Metadata(**item)
             self._map[metadata.id] = metadata
 

@@ -1,5 +1,6 @@
+"""API компонента slides_stream: исполнение hook-скриптов конфигурации."""
+
 import random
-from functools import wraps
 from pprint import pformat
 from typing import Any, TypeVar
 
@@ -18,9 +19,16 @@ L = TypeVar("L")
 class BaseSlidesStreamAPI[
     C: BaseSlidesStreamComponentProto, L: BaseComponentLoggerAdapter
 ](BaseComponentAPI[C, L]):
+    """API slides_stream.
+
+    Разбирает параметры хуков ``on_recept_beat`` и
+    ``on_after_metadata_loaded`` из конфигурации и исполняет их
+    скрипты в контексте компонента.
+    """
+
     def __init__(self, component: C, logger: L, params) -> None:
+        """Разобрать параметры хуков из ``params``."""
         super().__init__(component=component, logger=logger, params=params)
-        # self._on_recept_beat_expression_script = None
 
         self.on_after_metadata_loaded_script: Script | None = None
         self.on_recept_beat_script: Script | None = None
@@ -33,11 +41,21 @@ class BaseSlidesStreamAPI[
             )
 
     def _get_script_context(self, hook_context: Context) -> dict[str, Any]:
+        """Собрать контекст исполнения hook-скрипта.
+
+        Args:
+            hook_context: контекст хука (например, данные бита).
+
+        Returns:
+            Словарь callable-хелперов, доступных скрипту.
+        """
 
         def set_slides(slides: list[Slide]):
+            """Заменить список слайдов компонента."""
             self.component.slides = slides
 
         def get_slide_metadata(slide: Slide) -> Metadata | None:
+            """Метаданные слайда или None, если их нет."""
             meta: list[Metadata] = self.component.metadata_provider.get(
                 ids=[slide.path]
             )
@@ -46,12 +64,14 @@ class BaseSlidesStreamAPI[
             return None
 
         def get_slide_rate(slide: Slide) -> int | None:
+            """Рейтинг слайда из метаданных или None."""
             meta = get_slide_metadata(slide)
             if meta:
                 return meta.rate
             return None
 
         def get_slide_tags(slide: Slide) -> list[str] | None:
+            """Теги слайда из метаданных или None."""
             meta: Metadata | None = get_slide_metadata(slide)
             if meta:
                 return meta.tags
@@ -60,17 +80,18 @@ class BaseSlidesStreamAPI[
         return {
             "load_from_context": lambda name: hook_context.get(name),
             "get_slides": lambda: self.component.slides,
-            "set_slides": lambda slides: set_slides(slides=slides),
-            "get_slide_metadata": lambda slide: get_slide_metadata(slide=slide),
-            "get_slide_rate": lambda slide: get_slide_rate(slide=slide),
-            "get_slide_tags": lambda slide: get_slide_tags(slide=slide),
+            "set_slides": set_slides,
+            "get_slide_metadata": get_slide_metadata,
+            "get_slide_rate": get_slide_rate,
+            "get_slide_tags": get_slide_tags,
             "shuffling": lambda sequence: random.sample(sequence, k=len(sequence)),
-            "set_next_slide": lambda: self.component.set_next_slide(),
-            "emit_current_slide": lambda: self.component.emit_current_slide(),
+            "set_next_slide": self.component.set_next_slide,
+            "emit_current_slide": self.component.emit_current_slide,
             "log": lambda data: self.logger.info(pformat(data)),
         }
 
     def on_recept_beat(self, beat: Beat) -> None:
+        """Исполнить скрипт хука приёма бита, если он задан."""
         if self.on_recept_beat_script:
             context = Context()
             context.add("beat.pattern_id", beat.pattern_id)
@@ -83,6 +104,7 @@ class BaseSlidesStreamAPI[
             )
 
     def on_after_metadata_loaded(self) -> None:
+        """Исполнить скрипт хука после загрузки метаданных, если он задан."""
         if self.on_after_metadata_loaded_script:
             self.on_after_metadata_loaded_script.exec(
                 context=self._get_script_context(hook_context=Context())

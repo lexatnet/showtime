@@ -1,6 +1,5 @@
 from dataclasses import dataclass, field
 from fractions import Fraction
-from pprint import pprint
 
 from app.lib.dto.component.beats_stream.beat import Beat
 from app.lib.dto.component.beats_stream.pattern_accent import PatternAccent

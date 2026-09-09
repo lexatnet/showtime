@@ -28,7 +28,7 @@ class Display(QWidget):
 
     def resizeEvent(self, event: QResizeEvent):
         logger.info("Resize")
-        self.view.fitInView(self.scene.sceneRect(), Qt.KeepAspectRatio)
+        self.view.fitInView(self.scene.sceneRect(), Qt.AspectRatioMode.KeepAspectRatio)
 
     @property
     def view(self):
@@ -71,4 +71,4 @@ class Display(QWidget):
 
         # self.view.setScene(self.scene)
         logger.info("fit scene in view")
-        self.view.fitInView(self.scene.sceneRect(), Qt.KeepAspectRatio)
+        self.view.fitInView(self.scene.sceneRect(), Qt.AspectRatioMode.KeepAspectRatio)

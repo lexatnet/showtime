@@ -1,29 +1,22 @@
 import logging
-from fractions import Fraction
 
-# pylint: disable-next=no-name-in-module
-from PySide6.QtCore import Qt, Signal, Slot
+from PySide6.QtCore import Slot  # pylint: disable=no-name-in-module
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtGui import QColor, QPalette
 
-# pylint: disable-next=no-name-in-module
-from PySide6.QtWidgets import (
+from PySide6.QtWidgets import (  # pylint: disable=no-name-in-module
     QGraphicsOpacityEffect,
     QLayout,
-    QProgressBar,
     QSizePolicy,
     QVBoxLayout,
-    QWidget,
 )
-
 from app.lib.channel.slides_stream_control import (
     SlidesStreamControlStateData,
 )
 from app.lib.component.ui.main.base_layout_widget import BaseLayoutWidget
 
 from .label_progressbar import LabelProgressBar
-from .label_text import LabelText
 
 logger = logging.getLogger(__name__)
 
@@ -62,7 +55,7 @@ class SlidesStreamInfo(BaseLayoutWidget):
         self.setGraphicsEffect(op)
 
     @property
-    def layout(self) -> QLayout:
+    def layout(self) -> QLayout:  # type: ignore[override]
         if self._layout is None:
             self._layout = QVBoxLayout(self)
             self._layout.setContentsMargins(5, 5, 5, 5)

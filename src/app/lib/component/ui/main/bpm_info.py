@@ -1,8 +1,6 @@
 import logging
-from fractions import Fraction
 
-# pylint: disable-next=no-name-in-module
-from PySide6.QtCore import QSize, Qt, Signal, Slot
+from PySide6.QtCore import Slot  # pylint: disable=no-name-in-module
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtGui import QColor, QPalette
@@ -60,6 +58,7 @@ class BpmInfo(BaseLayoutWidget):
 
     @property
     def bpm_display(self) -> LabelText:
+        assert self._bpm_display is not None
         return self._bpm_display
 
     @Slot(int)

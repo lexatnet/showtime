@@ -1,3 +1,5 @@
+"""Интерфейс компонента, подключаемого к каналу-линку."""
+
 from typing import TYPE_CHECKING, Any, Protocol
 
 from .connection_role import ConnectionRole
@@ -16,7 +18,8 @@ class Connectable(Protocol):
 
     def connect_channel(
         self, role: ConnectionRole, channel: "BaseChannel[Any]"
-    ) -> None: ...
+    ) -> None:
+        """Привязать компонент к каналу с заданной ролью."""
 
 
 __all__ = ["Connectable"]

@@ -1,3 +1,5 @@
+"""Каналы потока битов между генератором и потребителями."""
+
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import QObject, Signal
 
@@ -26,6 +28,7 @@ class BeatsStreamChannel(BaseChannel["BeatsStreamChannel"]):
         *,
         objectName: str,
     ) -> None:
+        """Создать канал потока битов с протоколом BEATS_STREAM."""
         super().__init__(parent, objectName=objectName, protocol=Protocol.BEATS_STREAM)
 
 

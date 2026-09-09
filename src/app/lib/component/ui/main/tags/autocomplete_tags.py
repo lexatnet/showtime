@@ -1,5 +1,3 @@
-import logging
-from pprint import pprint
 from typing import List
 
 # pylint: disable-next=no-name-in-module
@@ -9,7 +7,11 @@ from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QKeyEvent
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtWidgets import QCompleter, QFrame, QLineEdit, QWidget
+from PySide6.QtWidgets import (
+    QCompleter,
+    QLineEdit,
+    QWidget,
+)
 
 from .flow_layout import FlowLayout
 from .tag_capsule import TagCapsule

@@ -1,26 +1,15 @@
 import logging
-from fractions import Fraction
+
+from PySide6.QtCore import Qt  # pylint: disable=no-name-in-module
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtCore import Qt, Slot
-
-# pylint: disable-next=no-name-in-module
-from PySide6.QtGui import QColor, QFont, QPainter, QPalette, QPen
-
-# pylint: disable-next=no-name-in-module
-from PySide6.QtWidgets import (
-    QProgressBar,
-    QSizePolicy,
-    QVBoxLayout,
-    QWidget,
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QPainter,
+    QPen,
 )
-
-from app.lib.dto.component.beats_stream.beat import Beat
-
-from .fract_val_hist import FractValHist
-from .label_progressbar import LabelProgressBar
-from .label_text import LabelText
-from .steps_bar import StepsBar
+from PySide6.QtWidgets import QWidget  # pylint: disable=no-name-in-module
 
 logger = logging.getLogger(__name__)
 
@@ -64,4 +53,4 @@ class BaseLayoutWidget(QWidget):
             self.render_area_border()
 
 
-__all__ = ["BeatInfo"]
+__all__ = ["BaseLayoutWidget"]

@@ -1,3 +1,10 @@
+"""Базовые классы компонентов Showtime.
+
+Модуль определяет общего предка всех компонентов приложения:
+``BaseComponent`` (владение каналами протоколов) и адаптер логгера,
+проставляющий в каждую запись имя компонента.
+"""
+
 import logging
 from typing import Any, Generic, MutableMapping, TypeVar
 
@@ -19,7 +26,23 @@ T = TypeVar("T", bound=BaseComponentConfig)
 
 
 class BaseComponentLoggerAdapter(logging.LoggerAdapter):
+    """Адаптер логгера компонента.
+
+    Подставляет ``component`` из ``extra`` в шаблон сообщения и
+    прокидывает extra в каждую запись, чтобы поля были доступны
+    форматтеру.
+    """
+
     def process(self, msg: str, kwargs: MutableMapping[str, Any]):
+        """Встроить имя компонента в сообщение и передать extra в запись.
+
+        Args:
+            msg: Текст сообщения.
+            kwargs: Аргументы логирования (в т.ч. ``extra``).
+
+        Returns:
+            Кортеж ``(сообщение, kwargs)`` после обработки.
+        """
         kwargs["extra"] = kwargs.get("extra", {})
         kwargs["extra"].update(self.extra)
         msg = f"({{component}}): {msg}"
@@ -78,6 +101,7 @@ class BaseComponent(QObject, Generic[T]):
 
     @property
     def host_channel(self) -> HostChannel:
+        """Канал хоста компонента, создаётся при первом обращении."""
         if self._host_channel is None:
             channel_name = f"{self.objectName()}/{Protocol.HOST}"
             channel = HostChannel(parent=self, objectName=channel_name)
@@ -86,6 +110,7 @@ class BaseComponent(QObject, Generic[T]):
         return self._host_channel
 
     def on_signal_host_connected(self) -> None:
+        """Хук после подключения к хосту; по умолчанию ничего не делает."""
         pass
 
 

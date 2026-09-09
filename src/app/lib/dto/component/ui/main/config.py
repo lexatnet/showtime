@@ -2,7 +2,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum, auto
 from functools import reduce
 from operator import or_
-from typing import Optional, Self, Union, cast
+from typing import Optional, Self, Union
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import Qt

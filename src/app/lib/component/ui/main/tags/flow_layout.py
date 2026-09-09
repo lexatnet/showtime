@@ -1,11 +1,15 @@
-import logging
 from typing import List, Optional
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import QRect, QSize, Qt
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtWidgets import QHBoxLayout, QLayout, QLayoutItem, QWidget, QWidgetItem
+from PySide6.QtWidgets import (
+    QLayout,
+    QLayoutItem,
+    QWidget,
+    QWidgetItem,
+)
 
 
 class FlowLayout(QLayout):

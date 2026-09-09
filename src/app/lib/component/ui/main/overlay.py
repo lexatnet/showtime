@@ -1,22 +1,9 @@
 import logging
 
-# pylint: disable-next=no-name-in-module
-from PySide6.QtCore import Qt, Signal, Slot
 
-# pylint: disable-next=no-name-in-module
-from PySide6.QtGui import QColor, QFont, QPainter, QPalette
-
-# pylint: disable-next=no-name-in-module
-from PySide6.QtWidgets import (
+from PySide6.QtWidgets import (  # pylint: disable=no-name-in-module
     QGraphicsOpacityEffect,
-    QProgressBar,
-    QSizePolicy,
-    QStyle,
-    QStyleOption,
-    QVBoxLayout,
-    QWidget,
 )
-
 from .areas_layout import AreasLayout
 
 logger = logging.getLogger(__name__)

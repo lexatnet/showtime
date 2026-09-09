@@ -3,12 +3,7 @@ import logging
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import Qt
 
-# pylint: disable-next=no-name-in-module
-from PySide6.QtWidgets import (
-    QSizePolicy,
-    QWidget,
-)
-
+from PySide6.QtWidgets import QSizePolicy  # pylint: disable=no-name-in-module
 from app.lib.component.ui.main.base_layout_widget import BaseLayoutWidget
 
 logger = logging.getLogger(__name__)
