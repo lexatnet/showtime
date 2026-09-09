@@ -12,7 +12,6 @@ from app.lib.channel.beats_stream_control import (
     BeatsStreamControlStateData,
 )
 from app.lib.channel.beats_stream_timeline_control import (
-    BeatsStreamTimelineControlAction,
     BeatsStreamTimelineControlActionData,
     BeatsStreamTimelineControlChannel,
     BeatsStreamTimelineControlStateData,
@@ -242,12 +241,7 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
             mw.signal_tap.connect(self.tap_tempo)
             mw.signal_reset_tap.connect(self.reset_tap_tempo)
             mw.signal_set_slide_metadata.connect(self.set_slide_metadata)
-            mw.signal_reset_beat_progress.connect(self.reset_beat_progress)
-            mw.signal_next_beat.connect(self.next_beat)
-            mw.signal_prev_beat.connect(self.prev_beat)
-            mw.signal_reset_pattern_progress.connect(self.reset_pattern_progress)
-            mw.signal_next_pattern.connect(self.next_pattern)
-            mw.signal_prev_pattern.connect(self.prev_pattern)
+            mw.signal_timeline_action.connect(self.send_timeline_action)
             self._ui_main_window = mw
         return self._ui_main_window
 
@@ -291,17 +285,6 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
             TimelineStatus.STARTED: MainUIStatus.IN_PROGRESS,
         }
         return _map.get(status)
-
-    async def beats_stream_control_state(
-        self, state: BeatsStreamControlStateData
-    ) -> bool:
-        """Обработать состояние потока битов: обновить статус UI."""
-        status = self.timeline_status_to_main_ui_status(status=state.status)
-        processed = False
-        if status is not None:
-            self.ui_main_window.status = status
-            processed = True
-        return processed
 
     def on_signal_beats_stream_beat(self, beat: Beat):
         """Пробросить бит в главное окно."""
@@ -377,53 +360,16 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
                 SetMetadataRequest(data=[data])
             )
 
-    def reset_beat_progress(self) -> None:
-        """Отправить команду сброса прогресса бита."""
-        self.beats_stream_timeline_control_channel.signal_action.emit(
-            BeatsStreamTimelineControlActionData(
-                action=BeatsStreamTimelineControlAction.RESET_BEAT
-            )
-        )
+    def send_timeline_action(
+        self, action: BeatsStreamTimelineControlActionData
+    ) -> None:
+        """Отправить команду таймлайну битов по каналу управления.
 
-    def next_beat(self) -> None:
-        """Отправить команду перехода к следующему биту."""
-        self.beats_stream_timeline_control_channel.signal_action.emit(
-            BeatsStreamTimelineControlActionData(
-                action=BeatsStreamTimelineControlAction.NEXT_BEAT
-            )
-        )
-
-    def prev_beat(self) -> None:
-        """Отправить команду перехода к предыдущему биту."""
-        self.beats_stream_timeline_control_channel.signal_action.emit(
-            BeatsStreamTimelineControlActionData(
-                action=BeatsStreamTimelineControlAction.PREV_BEAT
-            )
-        )
-
-    def reset_pattern_progress(self) -> None:
-        """Отправить команду сброса прогресса паттерна."""
-        self.beats_stream_timeline_control_channel.signal_action.emit(
-            BeatsStreamTimelineControlActionData(
-                action=BeatsStreamTimelineControlAction.RESET_PATTERN
-            )
-        )
-
-    def next_pattern(self) -> None:
-        """Отправить команду перехода к следующему паттерну."""
-        self.beats_stream_timeline_control_channel.signal_action.emit(
-            BeatsStreamTimelineControlActionData(
-                action=BeatsStreamTimelineControlAction.NEXT_PATTERN
-            )
-        )
-
-    def prev_pattern(self) -> None:
-        """Отправить команду перехода к предыдущему паттерну."""
-        self.beats_stream_timeline_control_channel.signal_action.emit(
-            BeatsStreamTimelineControlActionData(
-                action=BeatsStreamTimelineControlAction.PREV_PATTERN
-            )
-        )
+        Args:
+            action: Команда, пришедшая от окна (слот сигнала
+                ``signal_timeline_action``).
+        """
+        self.beats_stream_timeline_control_channel.signal_action.emit(action)
 
 
 __all__ = ["MainUIComponent"]

@@ -2,8 +2,16 @@
 
 from typing import Protocol
 
-from app.lib.component.metadata.json.metadata_provider import MetadataProvider
+from app.lib.dto.component.metadata.metadata import Metadata
 from app.lib.dto.component.slides_source.slide import Slide
+
+
+class SlideMetadataCache(Protocol):
+    """Кэш метаданных слайдов, доступный hook-скриптам API."""
+
+    def get(self, ids: list[str]) -> list[Metadata]:
+        """Метаданные по идентификаторам (путям) слайдов."""
+        ...
 
 
 class BaseSlidesStreamComponentProto(Protocol):
@@ -20,8 +28,8 @@ class BaseSlidesStreamComponentProto(Protocol):
         ...
 
     @property
-    def metadata_provider(self) -> MetadataProvider:
-        """Провайдер метаданных слайдов."""
+    def metadata_cache(self) -> SlideMetadataCache:
+        """Кэш метаданных слайдов."""
         ...
 
     def set_next_slide(self):

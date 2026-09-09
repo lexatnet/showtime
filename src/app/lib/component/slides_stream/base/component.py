@@ -28,7 +28,6 @@ from app.lib.channel.slides_stream_control import (
     SlidesStreamControlStateData,
 )
 from app.lib.component.base import BaseComponent
-from app.lib.component.metadata.json.metadata_provider import MetadataProvider
 from app.lib.dto.component.beats_stream.beat import Beat
 from app.lib.dto.component.slides_source.slide import Slide
 from app.lib.dto.component.slides_stream.base.config import (
@@ -37,6 +36,8 @@ from app.lib.dto.component.slides_stream.base.config import (
 from app.lib.dto.connection.protocol import Protocol
 
 from .api import BaseSlidesStreamAPI
+from .metadata_cache import SlideMetadataCache
+from .playlist import Playlist
 
 T = TypeVar("T")
 
@@ -49,9 +50,8 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
         self._slides_stream_channel: SlidesStreamChannel | None = None
         self._slides_stream_control_channel: SlidesStreamControlChannel | None = None
         self._metadata_control_channel: MetadataControlChannel | None = None
-        self.metadata_provider = MetadataProvider()
-        self._slides: list[Slide] = []
-        self._current_slide_index = 0
+        self.playlist = Playlist()
+        self._metadata_cache = SlideMetadataCache()
         self.api: BaseSlidesStreamAPI = BaseSlidesStreamAPI(
             component=self, logger=self.logger, params=config.hooks
         )
@@ -175,12 +175,12 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
             self.slides_source_channel.signal_get_slides.emit()
 
     def on_signal_slides_source_slides(self, data: SlidesData):
-        self._slides = data.slides
+        self.playlist.slides = data.slides
         if self.metadata_control_channel_connected:
             self.load_metadata()
 
     def load_metadata(self):
-        ids = [slide.path for slide in self._slides]
+        ids = [slide.path for slide in self.playlist.slides]
         self.metadata_control_channel.signal_get_metadata.emit(
             GetMetadataRequest(ids=ids)
         )
@@ -188,7 +188,7 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
     def on_signal_slides_stream_control_action(
         self, action: SlidesStreamControlActionData
     ):
-        if len(self._slides) > 0:
+        if len(self.playlist) > 0:
             if action.action == SlidesStreamControlAction.NEXT_SLIDE:
                 self.set_next_slide()
                 self.emit_current_slide()
@@ -199,36 +199,24 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
             self.logger.info("Slides is empty")
 
     def on_signal_metadata_metadata(self, data: GetMetadataResponse):
-        self.metadata_provider.set(metas=data.data)
+        self._metadata_cache.set(metas=data.data)
         if self.api.on_after_metadata_loaded_script:
             self.api.on_after_metadata_loaded()
 
     @property
     def current_slide(self) -> Slide | None:
-        try:
-            return self._slides[self._current_slide_index]
-        except IndexError:
-            return None
+        return self.playlist.current
 
     @property
-    def next_slide_index(self):
-        if len(self._slides) > 0:
-            return (self._current_slide_index + 1) % len(self._slides)
-        return self._current_slide_index
-
-    @property
-    def previous_slide_index(self):
-        if len(self._slides) > 0:
-            return (len(self._slides) + self._current_slide_index - 1) % len(
-                self._slides
-            )
-        return self._current_slide_index
+    def metadata_cache(self) -> SlideMetadataCache:
+        """Кэш метаданных слайдов (id -> Metadata)."""
+        return self._metadata_cache
 
     def set_next_slide(self):
-        self._current_slide_index = self.next_slide_index
+        self.playlist.next()
 
     def set_previous_slide(self):
-        self._current_slide_index = self.previous_slide_index
+        self.playlist.previous()
 
     def on_signal_host_connected(self):
         self.slides_source_channel.signal_get_state.emit()
@@ -236,18 +224,18 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
     def send_state(self):
         self.slides_stream_control_channel.signal_state.emit(
             SlidesStreamControlStateData(
-                slides_count=len(self._slides),
-                current_slide_index=self._current_slide_index,
+                slides_count=len(self.playlist),
+                current_slide_index=self.playlist.current_index,
             )
         )
 
     @property
     def slides(self) -> list[Slide]:
-        return self._slides
+        return self.playlist.slides
 
     @slides.setter
     def slides(self, slides: list[Slide]):
-        self._slides = slides
+        self.playlist.slides = slides
 
 
 __all__ = ["BaseSlidesStreamComponent"]

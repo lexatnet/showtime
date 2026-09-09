@@ -1,11 +1,6 @@
 import logging
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtGui import (
-    QPalette,
-)
-
-# pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,

@@ -56,9 +56,7 @@ class BaseSlidesStreamAPI[
 
         def get_slide_metadata(slide: Slide) -> Metadata | None:
             """Метаданные слайда или None, если их нет."""
-            meta: list[Metadata] = self.component.metadata_provider.get(
-                ids=[slide.path]
-            )
+            meta: list[Metadata] = self.component.metadata_cache.get(ids=[slide.path])
             if meta:
                 return meta[0]
             return None

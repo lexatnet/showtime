@@ -1,10 +1,8 @@
 """Главное окно приложения Showtime: отображение слайдов и статусных виджетов."""
 
 from contextlib import contextmanager
-from itertools import accumulate
 from logging import Logger, LoggerAdapter, getLogger
-from pprint import pformat, pprint
-from typing import Any, Callable, List
+from typing import List, cast
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import Signal, Slot
@@ -15,8 +13,6 @@ from PySide6.QtGui import (
     QColor,
     QPalette,
     QResizeEvent,
-    QKeySequence,
-    QShortcut,
 )
 
 # pylint: disable-next=no-name-in-module
@@ -30,28 +26,23 @@ from PySide6.QtWidgets import (
 
 from app.lib.channel.beats_stream_control import BeatsStreamControlStateData
 from app.lib.channel.beats_stream_timeline_control import (
+    BeatsStreamTimelineControlAction,
+    BeatsStreamTimelineControlActionData,
     BeatsStreamTimelineControlStateData,
 )
 from app.lib.channel.slides_stream_control import SlidesStreamControlStateData
-from app.lib.component.ui.main.base_layout_widget import BaseLayoutWidget
-from app.lib.component.ui.main.spacer import Spacer
 from app.lib.dto.component.beats_stream.beat import Beat
 from app.lib.dto.component.metadata.metadata import Metadata
 from app.lib.dto.component.slides_source.slide import Slide
-from app.lib.dto.component.ui.main.config import (
-    MainUIMainWindowConfig,
-    MainUIMainWindowShortcutConfig,
-    MainUIWidgetSizingConfig,
-    MainUIWidgetStylesConfig,
-    MainUIWidgetType,
-)
-from app.lib.expressions import Script
+from app.lib.dto.component.ui.main.config import MainUIMainWindowConfig
 
 from .beat_info import BeatInfo
 from .bpm_info import BpmInfo
 from .display import Display
 from .grid import Grid
 from .overlay import Overlay
+from .overlay_factory import OverlayFactory
+from .shortcut_engine import ShortcutEngine, get_tree_levels
 from .slides_stream_info import SlidesStreamInfo
 from .status import Status
 from .tags.tags_input_dialog import TagsInputDialog
@@ -65,33 +56,6 @@ def tags_to_text(tags: list[str]) -> str:
 def text_to_tags(text: str) -> list[str]:
     """Разбить строку тегов на список непустых тегов."""
     return list(filter(lambda tag: len(tag) > 0, text.split(" ")))
-
-
-def get_tree_levels(tree_string: str, delimiter: str = ".") -> list[str]:
-    """Строит прогрессивную иерархию путей из строки с разделителем.
-
-    Функция разбивает строку классификационного дерева по разделителю
-    и накапливает части, формируя путь каждого уровня от корня до листа.
-
-    Args:
-        tree_string: Строка иерархического пути
-          (например, "animal.mammal.canine.dog").
-        delimiter: Разделитель уровней иерархии. По умолчанию ".".
-
-    Returns:
-        Список строк, где каждый элемент — всё более глубокий
-        уровень иерархии.
-
-    Examples:
-        >>> get_tree_levels("animal.mammal.canine")
-        ['animal', 'animal.mammal', 'animal.mammal.canine']
-
-        >>> get_tree_levels("hardware/cpu/intel", delimiter="/")
-        ['hardware', 'hardware/cpu', 'hardware/cpu/intel']
-    """
-    return list(
-        accumulate(tree_string.split(delimiter), lambda a, b: f"{a}{delimiter}{b}")
-    )
 
 
 class Color(QWidget):  # pylint: disable=too-few-public-methods
@@ -111,38 +75,6 @@ class Color(QWidget):  # pylint: disable=too-few-public-methods
         self.setPalette(palette)
 
 
-def configure_widget_palette(widget: QWidget, config: MainUIWidgetStylesConfig) -> None:
-    """Применить цвет фона из конфига стилей к виджету."""
-    pprint("configure_widget_palette")
-    pprint(widget)
-    palette = widget.palette()
-    updated = False
-    if config.background:
-        updated = True
-        color = QColor.fromString(config.background)
-        palette.setColor(QPalette.ColorRole.Window, color)
-        widget.setAutoFillBackground(True)
-
-    if updated:
-        widget.setPalette(palette)
-
-
-def configure_widget_sizing(widget: QWidget, config: MainUIWidgetSizingConfig) -> None:
-    """Применить политики размера из конфига к виджету."""
-    policy = widget.sizePolicy()
-    updated = False
-    if config.horizontal:
-        policy.setHorizontalPolicy(config.horizontal.to_qt_sizing_policy())
-        updated = True
-
-    if config.vertical:
-        policy.setVerticalPolicy(config.vertical.to_qt_sizing_policy())
-        updated = True
-
-    if updated:
-        widget.setSizePolicy(policy)
-
-
 # pylint: disable-next=too-many-instance-attributes,too-many-public-methods
 class MainWindow(QMainWindow):
     """Главное окно приложения: показ слайдов, оверлей и горячие клавиши.
@@ -160,12 +92,7 @@ class MainWindow(QMainWindow):
     signal_display_previous_slide = Signal()
     signal_tap = Signal()
     signal_reset_tap = Signal()
-    signal_reset_beat_progress = Signal()
-    signal_reset_pattern_progress = Signal()
-    signal_next_beat = Signal()
-    signal_prev_beat = Signal()
-    signal_next_pattern = Signal()
-    signal_prev_pattern = Signal()
+    signal_timeline_action = Signal(BeatsStreamTimelineControlActionData)
 
     signal_exit = Signal()
 
@@ -192,6 +119,8 @@ class MainWindow(QMainWindow):
         self.slides_stream_info_widget: SlidesStreamInfo | None = None
         self._slide_metadata: Metadata | None = None
         self._grid: Grid | None = None
+        self._overlay_factory = OverlayFactory(self)
+        self._shortcut_engine = ShortcutEngine(self, self, config)
         self.slide: Slide | None = None
         self.is_fullscreen = False
         self._status = Status.IDLE
@@ -212,7 +141,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(self.main_window_title)
         self.init_main_view()
 
-        self.create_shortcuts()
+        self._shortcut_engine.create_shortcuts()
         self.showMaximized()
         # self.show()
 
@@ -246,44 +175,14 @@ class MainWindow(QMainWindow):
     def overlay(self) -> Overlay | None:
         """Оверлей с инфо-виджетами (создаётся лениво по конфигу)."""
         if self._overlay is None and self.config and self.config.overlay is not None:
-            overlay = Overlay(self, config=self.config.overlay.layout)
-
-            for widget_config in self.config.overlay.widgets:
-                self.logger.info(widget_config)
-                widget: BaseLayoutWidget | None = None
-                if widget_config.type == MainUIWidgetType.SPACER:
-                    widget = Spacer(self)
-                elif (
-                    widget_config.type == MainUIWidgetType.BEAT_INFO
-                    and self.beat_info_widget is None
-                ):
-                    widget = BeatInfo(self)
-                    self.beat_info_widget = widget
-                elif (
-                    widget_config.type == MainUIWidgetType.BPM_INFO
-                    and self.bpm_info_widget is None
-                ):
-                    widget = BpmInfo(self)
-                    self.bpm_info_widget = widget
-                elif (
-                    widget_config.type == MainUIWidgetType.SLIDES_STREAM_INFO
-                    and self.slides_stream_info_widget is None
-                ):
-                    widget = SlidesStreamInfo(self)
-                    self.slides_stream_info_widget = widget
-
-                if widget:
-                    if widget_config.styles:
-                        configure_widget_palette(
-                            widget=widget, config=widget_config.styles
-                        )
-                    if widget_config.sizing:
-                        configure_widget_sizing(
-                            widget=widget, config=widget_config.sizing
-                        )
-                    overlay.addWidget(widget=widget, area_name=widget_config.area)
-
-                self._overlay = overlay
+            self._overlay = self._overlay_factory.create(self.config.overlay)
+            # созданные информационные виджеты запоминаем для проброса состояний
+            registry = self._overlay_factory.widget_registry
+            self.beat_info_widget = cast("BeatInfo | None", registry.get("beat_info"))
+            self.bpm_info_widget = cast("BpmInfo | None", registry.get("bpm_info"))
+            self.slides_stream_info_widget = cast(
+                "SlidesStreamInfo | None", registry.get("slides_stream_info")
+            )
         return self._overlay
 
     @property
@@ -398,60 +297,6 @@ class MainWindow(QMainWindow):
         self.logger.info("Resize")
         self.display.resizeEvent(event)
 
-    def _get_shortcut_callback(
-        self, shortcut: MainUIMainWindowShortcutConfig
-    ) -> Callable[[], None] | None:
-        """Выбрать callback для шортката: метод по имени либо скрипт.
-
-        Args:
-            shortcut: Конфигурация одного шортката.
-
-        Returns:
-            Callable без аргументов либо None, если действие не задано.
-        """
-        if shortcut.action and hasattr(self, shortcut.action):
-            return getattr(self, shortcut.action)
-        if shortcut.script:
-            script = Script(shortcut.script)
-            return lambda: script.exec(context=self._get_script_context())
-        return None
-
-    def _get_script_context(self) -> dict[str, Any]:
-        """Собрать контекст выполнения пользовательских скриптов шорткатов."""
-        return {
-            "log": lambda data: self.logger.info(pformat(data)),
-            "display_next_slide": self.display_next_slide,
-            "display_previous_slide": self.display_previous_slide,
-            "reset_beat_progress": self.reset_beat_progress,
-            "reset_pattern_progress": self.reset_pattern_progress,
-            "next_beat": self.next_beat,
-            "prev_beat": self.prev_beat,
-            "next_pattern": self.next_pattern,
-            "prev_pattern": self.prev_pattern,
-            "get_status": lambda: self.status.value,
-        }
-
-    def create_shortcuts(self) -> None:
-        """Создать QShortcut для каждой записи в конфиге шорткатов."""
-        if not self.config:
-            return
-
-        standard_keys_map: dict[str, QKeySequence.StandardKey] = {
-            "StandardKey.Cancel": QKeySequence.StandardKey.Cancel,
-            "StandardKey.MoveToNextChar": QKeySequence.StandardKey.MoveToNextChar,
-            "StandardKey.MoveToPreviousChar": QKeySequence.StandardKey.MoveToPreviousChar,
-        }
-
-        for shortcut in self.config.shortcuts:
-            trigger: str | QKeySequence.StandardKey = standard_keys_map.get(
-                shortcut.trigger, shortcut.trigger
-            )
-            sequence = QKeySequence(trigger)
-            binding = QShortcut(sequence, self)
-            callback = self._get_shortcut_callback(shortcut=shortcut)
-            if callback:
-                binding.activated.connect(callback)
-
     def cancel_action(self) -> None:
         """Выйти из полноэкранного режима (действие Cancel)."""
         if self.is_fullscreen:
@@ -495,28 +340,52 @@ class MainWindow(QMainWindow):
         self.signal_display_previous_slide.emit()
 
     def reset_beat_progress(self) -> None:
-        """Эмитить сигнал сброса прогресса бита."""
-        self.signal_reset_beat_progress.emit()
+        """Эмитить команду сброса прогресса бита."""
+        self.signal_timeline_action.emit(
+            BeatsStreamTimelineControlActionData(
+                action=BeatsStreamTimelineControlAction.RESET_BEAT
+            )
+        )
 
     def next_beat(self) -> None:
-        """Эмитить сигнал перехода к следующему биту."""
-        self.signal_next_beat.emit()
+        """Эмитить команду перехода к следующему биту."""
+        self.signal_timeline_action.emit(
+            BeatsStreamTimelineControlActionData(
+                action=BeatsStreamTimelineControlAction.NEXT_BEAT
+            )
+        )
 
     def prev_beat(self) -> None:
-        """Эмитить сигнал перехода к предыдущему биту."""
-        self.signal_prev_beat.emit()
+        """Эмитить команду перехода к предыдущему биту."""
+        self.signal_timeline_action.emit(
+            BeatsStreamTimelineControlActionData(
+                action=BeatsStreamTimelineControlAction.PREV_BEAT
+            )
+        )
 
     def reset_pattern_progress(self) -> None:
-        """Эмитить сигнал сброса прогресса паттерна."""
-        self.signal_reset_pattern_progress.emit()
+        """Эмитить команду сброса прогресса паттерна."""
+        self.signal_timeline_action.emit(
+            BeatsStreamTimelineControlActionData(
+                action=BeatsStreamTimelineControlAction.RESET_PATTERN
+            )
+        )
 
     def next_pattern(self) -> None:
-        """Эмитить сигнал перехода к следующему паттерну."""
-        self.signal_next_pattern.emit()
+        """Эмитить команду перехода к следующему паттерну."""
+        self.signal_timeline_action.emit(
+            BeatsStreamTimelineControlActionData(
+                action=BeatsStreamTimelineControlAction.NEXT_PATTERN
+            )
+        )
 
     def prev_pattern(self) -> None:
-        """Эмитить сигнал перехода к предыдущему паттерну."""
-        self.signal_prev_pattern.emit()
+        """Эмитить команду перехода к предыдущему паттерну."""
+        self.signal_timeline_action.emit(
+            BeatsStreamTimelineControlActionData(
+                action=BeatsStreamTimelineControlAction.PREV_PATTERN
+            )
+        )
 
     @property
     def status(self) -> Status:

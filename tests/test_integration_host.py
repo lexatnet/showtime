@@ -101,7 +101,7 @@ def test_host_run_populates_slides(integration):
     slides_dir, metadata_path, host = integration
     host.run()
     stream = host.components.get_by_name("main-slide-stream")
-    assert len(stream._slides) == 2
+    assert len(stream.playlist) == 2
 
 
 def test_host_run_metadata_roundtrip(tmp_path, qapp):
@@ -115,7 +115,7 @@ def test_host_run_metadata_roundtrip(tmp_path, qapp):
     host = Host(config=Config(make_args(cfg_path)), app=qapp)
     host.run()
     stream = host.components.get_by_name("main-slide-stream")
-    got = stream.metadata_provider.get([str(slides_dir / "a.jpg")])
+    got = stream.metadata_cache.get([str(slides_dir / "a.jpg")])
     assert len(got) == 1
     assert got[0].rate == 5
 
