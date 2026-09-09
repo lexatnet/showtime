@@ -3,25 +3,103 @@
 [Процесс релиза](index-ru.md)
 
 
-# Описание процесса релиза
+# Процесс релиза
 
-1. создать тег
+Процесс описан так, чтобы его можно было выполнить полностью вручную,
+без скриптов. Скрипт `scripts/release.py` лишь автоматизирует шаги 1–6;
+каждому шагу скрипта соответствует ручная команда ниже.
+
+Релиз собирается **на теге**: имя артефакта формируется из `git describe`,
+поэтому собирать нужно после создания тега.
+
+## 1. Подготовка
+
+- Убедиться, что рабочее дерево чистое: `git status`.
+- Обновить основную ветку: `git pull origin <main-branch>`.
+- Проверить тесты: `pipenv run pytest -m "not build"`.
+- Выбрать тег по [семантическому версионированию](https://semver.org/lang/ru/):
+  `v<MAJOR>.<MINOR>.<PATCH>[-alpha|-beta.N]`, например `v0.0.2-alpha`.
+
+## 2. Создать тег (шаг скрипта: `--create-tag`)
+
 ```bash
-git tag -a v0.0.1-alpha -m "First Release Version - Alpha version"
+git tag -a v0.0.2-alpha -m "Release v0.0.2-alpha"
 ```
-2. отправить тег в репозиторий
+
+## 3. Отправить тег в репозиторий (шаг скрипта: `--push-tag`)
+
 ```bash
-git push origin v0.0.1-alpha
+git push origin v0.0.2-alpha
 ```
 
-3. собрать linux-версию — см. [сборку](../build/index-ru.md)
-4. собрать windows-версию — см. [сборку](../build/index-ru.md)
+## 4. Собрать linux-версию (шаг скрипта: `--build`)
 
-5. создать новый релиз с описанием
+На linux-машине (подробности: [сборка](../build/index-ru.md)):
 
-6. приложить исполняемые файлы к релизу
-конвенция имён вложений:
-для windows - `showtime-<tag>.windows.x64.exe`
-для linux - `showtime-<tag>.linux.x64.bin`
+```bash
+pipenv run python scripts/build.py --target linux
+# или обёртка
+./scripts/build-for-linux.sh
+```
 
-7. опубликовать релиз
+Артефакт: `dist/showtime-<version>.linux.x64.bin`, где `<version>` = вывод
+`git describe --tags --match=v*` (на теге совпадает с тегом, например
+`v0.0.2-alpha`). Если артефакт не версионирован — собирайте на теге
+или переименуйте вручную в `showtime-<tag>.linux.x64.bin`.
+
+## 5. Собрать windows-версию (шаг скрипта: `--build`)
+
+Один из вариантов (подробности: [сборка](../build/index-ru.md)):
+
+- на windows-машине:
+
+  ```bat
+  pipenv run python scripts\build.py --target windows
+  ```
+
+- на linux — кросс-сборка через wine (требуется `./scripts/setup-wine.sh`):
+
+  ```bash
+  pipenv run python scripts/build.py --target windows
+  ```
+
+Артефакт: `dist/showtime-<tag>.windows.x64.exe`.
+
+## 6. Создать релиз и приложить артефакты (шаги скрипта: `--create-release`, `--upload-artifacts`)
+
+Вручную — через веб-интерфейс хостинга (gitflic):
+
+1. Создать новый релиз по тегу `v0.0.2-alpha` с описанием изменений
+   (changelog: список значимых изменений с прошлого тега —
+   `git log v<предыдущий-тег>..v0.0.2-alpha --oneline`).
+2. Приложить исполняемые файлы. Конвенция имён вложений:
+   - для windows — `showtime-<tag>.windows.x64.exe`
+   - для linux — `showtime-<tag>.linux.x64.bin`
+
+## 7. Опубликовать релиз (шаг скрипта: `--publish-release`)
+
+Опубликовать релиз (в веб-интерфейсе: превратить черновик в опубликованный).
+Релиз должен стать видимым по постоянной ссылке тега.
+
+## Автоматизация: scripts/release.py
+
+Скрипт выполняет шаги 2–7 по флагам, ничего не делая без явного указания:
+
+```bash
+pipenv run python scripts/release.py --tag v0.0.2-alpha --create-tag --push-tag
+pipenv run python scripts/release.py --tag v0.0.2-alpha --build
+pipenv run python scripts/release.py --tag v0.0.2-alpha --create-release --upload-artifacts --publish-release
+```
+
+- `--create-tag` — создать аннотированный тег (шаг 2);
+- `--push-tag` — отправить тег в `origin` (шаг 3);
+- `--build` — собрать обе платформы через `scripts/build.py` (шаги 4–5);
+- `--create-release` — вывести заготовку описания релиза из git log
+  и открыть страницу создания релиза (шаг 6; на хостинге без API релиз
+  создаётся вручную);
+- `--upload-artifacts` — вывести артефакты для ручного вложения и проверить
+  их имена по конвенции (шаг 6);
+- `--publish-release` — напомнить финальные проверки публикации (шаг 7).
+
+Каждый шаг идемпотентен и безопасен для повторного запуска; скрипт не
+выполняет действий, требующих полномочий веб-интерфейса, без подтверждения.
