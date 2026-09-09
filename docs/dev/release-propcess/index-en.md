@@ -1,6 +1,9 @@
 [Select Language](index.md)
+[Разработка](../index-en.md) >
+[Release process description](index-en.md)
 
-# Releas process description
+
+# Release process description
 
 1. create tag
 ```bash
@@ -17,8 +20,8 @@ git push origin v0.0.1-alpha
 5. create new release with description
 
 6. attach files executables to release
-attachments naming convension:
-for windows - `showtime-<tag>.windows10.x64.exe`
+attachments naming convention:
+for windows - `showtime-<tag>.windows.x64.exe`
 for linux - `showtime-<tag>.linux.x64.bin`
 
-1. publish release
+7. publish release

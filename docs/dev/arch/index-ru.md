@@ -1,4 +1,7 @@
 [Select Language](index.md)
+[Разработка](../index-ru.md) >
+[Архитектура](index-ru.md)
+
 
 # Архитектура
 
@@ -76,8 +79,8 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    UI["UI (source)"] --|signal_get_state, signal_action| CTRL["link-канал slides_stream_control"] --|те же сигналы| SLS["слайдстрим (target)"]
-    SLS --|signal_state| CTRL --|signal_state| UI
+    UI["UI (source)"] -->|signal_get_state, signal_action| CTRL["link-канал slides_stream_control"] -->|те же сигналы| SLS["слайдстрим (target)"]
+    SLS -->|signal_state| CTRL -->|signal_state| UI
 ```
 
 Противоположный случай — протокол `slides_source`: компонент-**приёмник** (слайдстрим) запрашивает данные у компонента-**источника** (папка на диске). Поэтому запросы (`signal_get_state`, `signal_get_slides`) объявлены `TARGET_TO_SOURCE`, а ответы (`signal_state`, `signal_slides`) — `SOURCE_TO_TARGET`. См. [`channel/base.py`](../../../src/app/lib/channel/base.py) и таблицу направлений в [`docs/usage/configuration/index-ru.md`](../../usage/configuration/index-ru.md).

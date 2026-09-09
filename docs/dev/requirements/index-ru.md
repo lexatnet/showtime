@@ -1,11 +1,14 @@
 [Select Language](index.md)
+[Разработка](../index-ru.md) >
+[Требования (requirements)](index-ru.md)
+
 
 ## requirements:
-- python 3.12
+- python 3.14
 - pipenv
 
 ### python 
-install python 3.12 in your working environment
+установите python 3.14 в рабочее окружение
 
 #### linux
 you could do it with many options with `asdf` of `pyenv` or system package installation
@@ -16,7 +19,7 @@ you could do it with many options with `asdf` of `pyenv` or system package insta
 - install with preferred options
   
 ### pipenv
-install pipenv for python 3.12 in your working environment
+install pipenv for python 3.14 in your working environment
 
 ### linux
 - install pipenv with pip run `pip install pipenv`

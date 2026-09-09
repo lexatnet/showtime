@@ -1,4 +1,8 @@
 [Select Language](index.md)
+[Руководство пользователя](../../index-ru.md) >
+[Конфигурация](../index-ru.md) >
+[Компоненты](index-ru.md)
+
 
 - [`slides_source_folder`](slides_source/folder/index-ru.md) - источник слайдов из папки
 - [`metadata_json`](metadata/json/index-ru.md) - источник метаданных из `json`-файла

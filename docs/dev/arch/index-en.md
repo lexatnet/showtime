@@ -1,4 +1,7 @@
 [Select Language](index.md)
+[Разработка](../index-en.md) >
+[Architecture](index-en.md)
+
 
 # Architecture
 
@@ -76,8 +79,8 @@ For example, for `slides_stream_control`:
 
 ```mermaid
 flowchart LR
-    UI["UI (source)"] --|signal_get_state, signal_action| CTRL["link channel slides_stream_control"] --|same signals| SLS["slides stream (target)"]
-    SLS --|signal_state| CTRL --|signal_state| UI
+    UI["UI (source)"] -->|signal_get_state, signal_action| CTRL["link channel slides_stream_control"] -->|same signals| SLS["slides stream (target)"]
+    SLS -->|signal_state| CTRL -->|signal_state| UI
 ```
 
 The opposite case is the `slides_source` protocol: the **target** component (slides stream) requests data from the **source** component (folder on disk). Hence requests (`signal_get_state`, `signal_get_slides`) are declared `TARGET_TO_SOURCE`, and answers (`signal_state`, `signal_slides`) are `SOURCE_TO_TARGET`. See [`channel/base.py`](../../../src/app/lib/channel/base.py) and the directions table in [`docs/usage/configuration/index-en.md`](../../usage/configuration/index-en.md).

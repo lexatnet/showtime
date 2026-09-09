@@ -1,3 +1,10 @@
+[Select Language](index.md)
+[Руководство пользователя](../../../../index-ru.md) >
+[Конфигурация](../../../index-ru.md) >
+[Компоненты](../../index-ru.md) >
+[slides_source](../index-ru.md) >
+[Компонент  `slides_source_folder`](index-ru.md)
+
 # Компонент  `slides_source_folder`
 
 Представляет собой простой источник слайдов, размещенных в файловой системе.

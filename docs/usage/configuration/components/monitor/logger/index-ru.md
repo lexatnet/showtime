@@ -1,4 +1,10 @@
 [Select Language](index.md)
+[Руководство пользователя](../../../../index-ru.md) >
+[Конфигурация](../../../index-ru.md) >
+[Компоненты](../../index-ru.md) >
+[monitor](../index-ru.md) >
+[Компонент `monitor_logger`](index-ru.md)
+
 
 # Компонент `monitor_logger`
 
@@ -27,9 +33,9 @@
 
 ```mermaid
 flowchart LR
-    BT["beats_stream_timeline"] --|beats_stream| MON["monitor_logger"]
-    SSS["slides_source_folder"] --|slides_source| MON
-    SLS["slides_stream"] --|slides_stream| MON
+    BT["beats_stream_timeline"] -->|beats_stream| MON["monitor_logger"]
+    SSS["slides_source_folder"] -->|slides_source| MON
+    SLS["slides_stream"] -->|slides_stream| MON
 ```
 
 ## Пример конфигурации:

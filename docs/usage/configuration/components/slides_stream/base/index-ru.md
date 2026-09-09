@@ -1,4 +1,10 @@
 [Select Language](index.md)
+[Руководство пользователя](../../../../index-ru.md) >
+[Конфигурация](../../../index-ru.md) >
+[Компоненты](../../index-ru.md) >
+[slides_stream](../index-ru.md) >
+[Компонент  `slides_stream`](index-ru.md)
+
 
 # Компонент  `slides_stream`
 
@@ -16,12 +22,12 @@
 
 ```mermaid
 flowchart LR
-    SSS["slides_source_folder"] --|slides_source| SL[slides_stream]
-    BT["beats_stream_timeline"] --|beats_stream| SL
+    SSS["slides_source_folder"] -->|slides_source| SL[slides_stream]
+    BT["beats_stream_timeline"] -->|beats_stream| SL
     MD["metadata_json"] ---|metadata_control: запрос/ответ| SL
 
-    SL --|slides_stream| UI[ui_main]
-    UI --|slides_stream_control| SL
+    SL -->|slides_stream| UI[ui_main]
+    UI -->|slides_stream_control| SL
 ```
 
 

@@ -1,4 +1,7 @@
 [Select Language](index.md)
+[Разработка](../index-ru.md) >
+[How-to](index-ru.md)
+
 
 * [Запуск](run/index-ru.md)
 * [Проверки и тесты](check/index-ru.md)

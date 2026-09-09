@@ -1,4 +1,10 @@
 [Select Language](index.md)
+[Руководство пользователя](../../../../index-ru.md) >
+[Конфигурация](../../../index-ru.md) >
+[Компоненты](../../index-ru.md) >
+[ui](../index-ru.md) >
+[Компонент `ui_main`](index-ru.md)
+
 
 # Компонент `ui_main`
 
@@ -55,13 +61,13 @@
 flowchart LR
     UI[ui_main]
 
-    BT["beats_stream_timeline"] --|beats_stream| UI
-    SLS["slides_stream"] --|slides_stream| UI
+    BT["beats_stream_timeline"] -->|beats_stream| UI
+    SLS["slides_stream"] -->|slides_stream| UI
     MD["metadata_json"]
 
-    UI --|beats_stream_control| BT
-    UI --|beats_stream_timeline_control| BT
-    UI --|slides_stream_control| SLS
+    UI -->|beats_stream_control| BT
+    UI -->|beats_stream_timeline_control| BT
+    UI -->|slides_stream_control| SLS
 
     UI ---|metadata_control: запрос/ответ| MD
 ```

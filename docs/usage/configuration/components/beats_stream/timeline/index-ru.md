@@ -1,4 +1,10 @@
 [Select Language](index.md)
+[Руководство пользователя](../../../../index-ru.md) >
+[Конфигурация](../../../index-ru.md) >
+[Компоненты](../../index-ru.md) >
+[beats_stream](../index-ru.md) >
+[Компонент  `beats_stream_timeline`](index-ru.md)
+
 
 # Компонент  `beats_stream_timeline`
 
@@ -115,12 +121,12 @@
 flowchart LR
     BT["beats_stream_timeline"]
 
-    BT --|beats_stream: биты| SLS["slides_stream"]
-    BT --|beats_stream: биты| UI["ui_main"]
-    BT --|beats_stream: биты| MON["monitor_logger"]
+    BT -->|beats_stream: биты| SLS["slides_stream"]
+    BT -->|beats_stream: биты| UI["ui_main"]
+    BT -->|beats_stream: биты| MON["monitor_logger"]
 
-    UI --|beats_stream_control| BT
-    UI --|beats_stream_timeline_control| BT
+    UI -->|beats_stream_control| BT
+    UI -->|beats_stream_timeline_control| BT
 ```
 
 

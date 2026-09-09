@@ -1,4 +1,7 @@
 [Select Language](index.md)
+[Руководство пользователя](../index-ru.md) >
+[Конфигурация](index-ru.md)
+
 
 ## Конфигурация
 
@@ -113,20 +116,20 @@ flowchart LR
         MON["monitor_logger<br/>beat-stream-monitor"]
     end
 
-    SS --|slides_source| SLS
-    BT --|beats_stream| SLS
-    BT --|beats_stream| UI
-    BT --|beats_stream| MON
+    SS -->|slides_source| SLS
+    BT -->|beats_stream| SLS
+    BT -->|beats_stream| UI
+    BT -->|beats_stream| MON
 
-    SLS --|slides_stream| UI
-    SLS --|slides_stream| MON
+    SLS -->|slides_stream| UI
+    SLS -->|slides_stream| MON
 
-    UI --|slides_stream_control| SLS
-    UI --|beats_stream_control| BT
-    UI --|beats_stream_timeline_control| BT
+    UI -->|slides_stream_control| SLS
+    UI -->|beats_stream_control| BT
+    UI -->|beats_stream_timeline_control| BT
 
-    UI --|metadata_control: запрос/ответ| MD
-    SLS --|metadata_control: запрос/ответ| MD
+    UI -->|metadata_control: запрос/ответ| MD
+    SLS -->|metadata_control: запрос/ответ| MD
 ```
 
 Так, для работы схемы из примера конфигурации слайдстрим (`main-slide-stream`) должен быть связан как получатель с компонентами-источниками слайдов (`slides_source`), битов (`beats_stream`) и метаданных (`metadata`), а также передавать поток слайдов (`slides_stream`) в `ui_main`. Интерфейс (`main-ui`) в свою очередь отправляет управление в слайдстрим и битстрим по управляющим протоколам.

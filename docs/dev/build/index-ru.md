@@ -1,4 +1,7 @@
 [Language](index.md)
+[Разработка](../index-ru.md) >
+[Сборка (Build)](index-ru.md)
+
 
 # Сборка (Build)
 
@@ -176,7 +179,6 @@ pipenv run pytest tests/test_build.py -m build
 
 ```bash
 # вывод exe под wine — в файл, не пайпом (см. «грабли», п.5)
-~/.showtime-wine/drive_c/python.* 2>/dev/null
 WINEPREFIX=~/.showtime-wine wine dist/showtime-<версия>.windows.x64.exe \
     --config path/to/config.json
 ```

@@ -1,4 +1,8 @@
 [Select Language](index.md)
+[Разработка](../../index-en.md) >
+[How-to](../index-en.md) >
+[Update Python version](index-en.md)
+
 
 # Update Python version
 
@@ -32,7 +36,7 @@ Install the new Python version:
 asdf install python 3.14.3
 ```
 
-Update the `python` version in [`Pipfile`](../../../Pipfile):
+Update the `python` version in [`Pipfile`](../../../../Pipfile):
 
 ```bash
 sed -i "s/python_version = \".*\"/python_version = \"3.14.5\"/" Pipfile
@@ -55,7 +59,7 @@ sed -i "s/python_version = \".*\"/python_version = \"$NEW_VERSION\"/" Pipfile
 pipenv lock
 ```
 
-Update the `python` version in [`.tool-versions`](../../../.tool-versions):
+Update the `python` version in [`.tool-versions`](../../../../.tool-versions):
 
 ```bash
 sed -i 's/python [0-9.]*/python 3.14.5/' .tool-versions

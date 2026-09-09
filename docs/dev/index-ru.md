@@ -1,4 +1,6 @@
 [Язык](index.md)
+[Главная](../index-ru.md)
+
 
 * [Архитектура](arch/index-ru.md)
 * [Окружение](environment/index-ru.md)

@@ -1,4 +1,7 @@
 [Select Language](index.md)
+[Руководство пользователя](../index-en.md) >
+[Configuration](index-en.md)
+
 
 # Configuration
 
@@ -86,18 +89,18 @@ flowchart LR
         MON["monitor_logger<br/>beat-stream-monitor"]
     end
 
-    SS --|slides_source| SLS
-    BT --|beats_stream| SLS
-    BT --|beats_stream| UI
-    BT --|beats_stream| MON
+    SS -->|slides_source| SLS
+    BT -->|beats_stream| SLS
+    BT -->|beats_stream| UI
+    BT -->|beats_stream| MON
 
-    SLS --|slides_stream| UI
-    SLS --|slides_stream| MON
+    SLS -->|slides_stream| UI
+    SLS -->|slides_stream| MON
 
-    UI --|slides_stream_control| SLS
-    UI --|beats_stream_control| BT
-    UI --|beats_stream_timeline_control| BT
+    UI -->|slides_stream_control| SLS
+    UI -->|beats_stream_control| BT
+    UI -->|beats_stream_timeline_control| BT
 
-    UI --|metadata_control: request/reply| MD
-    SLS --|metadata_control: request/reply| MD
+    UI -->|metadata_control: request/reply| MD
+    SLS -->|metadata_control: request/reply| MD
 ```

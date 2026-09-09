@@ -1,4 +1,7 @@
 [Select Language](index.md)
+[Руководство пользователя](../index-en.md) >
+[Клавиши быстрого доступа (хоткеи)](index-en.md)
+
 
 ## hotkeys/shortcuts
 
