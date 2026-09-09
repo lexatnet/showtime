@@ -76,7 +76,7 @@ class BaseSlidesStreamAPI[
             return None
 
         return {
-            "load_from_context": lambda name: hook_context.get(name),
+            "load_from_context": hook_context.get,
             "get_slides": lambda: self.component.slides,
             "set_slides": set_slides,
             "get_slide_metadata": get_slide_metadata,

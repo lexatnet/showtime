@@ -1,7 +1,10 @@
 from abc import abstractmethod
 from typing import TypeVar
 
-from app.lib.channel.base import ExceptionConnectTargetAsSource
+from app.lib.channel.base import (
+    ExceptionConnectTargetAsSource,
+    ExceptionUnknownChannel,
+)
 from app.lib.channel.connection_role import ConnectionRole
 from app.lib.channel.metadata_control import (
     GetMetadataRequest,
@@ -25,10 +28,13 @@ class BaseMetadataComponent[T: BaseMetadataComponentConfig](BaseComponent[T]):
         super().__init__(parent, config=config)
         self._metadata_control_channels = []
 
-    def connect_channel(self, role: ConnectionRole, channel):
-        super().connect_channel(role, channel)
+    def connect_channel(self, role: ConnectionRole, channel) -> bool:
         if isinstance(channel, MetadataControlChannel):
             self.connect_metadata_control_channel(role=role, channel=channel)
+            return True
+        if super().connect_channel(role, channel):
+            return True
+        raise ExceptionUnknownChannel(channel=channel)
 
     def connect_metadata_control_channel(
         self, role: ConnectionRole, channel: MetadataControlChannel

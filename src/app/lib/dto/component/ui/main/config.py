@@ -144,6 +144,7 @@ class MainUIWidgetConfig:
 class MainUIAreaConfig:
     name: str | None
     layout: Optional["MainUILayoutConfig"] = field(
+        # pylint: disable-next=unnecessary-lambda
         default_factory=lambda: MainUIVBoxLayoutConfig()
     )
 

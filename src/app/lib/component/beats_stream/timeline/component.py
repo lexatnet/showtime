@@ -3,7 +3,10 @@ import uuid
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import QTimer
 
-from app.lib.channel.base import ExceptionConnectTargetAsSource
+from app.lib.channel.base import (
+    ExceptionConnectTargetAsSource,
+    ExceptionUnknownChannel,
+)
 from app.lib.channel.beats_stream_control import (
     BeatsStreamControlAction,
     BeatsStreamControlActionData,
@@ -52,12 +55,15 @@ class TimelineBeatsStreamComponent(
         self._timeline: Timeline | None = None
         self._status = Status.PAUSED
 
-    def connect_channel(self, role: ConnectionRole, channel) -> None:
-        super().connect_channel(role, channel)
+    def connect_channel(self, role: ConnectionRole, channel) -> bool:
         if isinstance(channel, BeatsStreamTimelineControlChannel):
             self.connect_beats_stream_timeline_control_channel(
                 channel=channel, role=role
             )
+            return True
+        if super().connect_channel(role, channel):
+            return True
+        raise ExceptionUnknownChannel(channel=channel)
 
     def connect_beats_stream_timeline_control_channel(
         self, role: ConnectionRole, channel: BeatsStreamTimelineControlChannel
@@ -104,18 +110,22 @@ class TimelineBeatsStreamComponent(
             if self.status == Status.STARTED:
                 self.start()
         elif action.action == BeatsStreamTimelineControlAction.NEXT_BEAT:
-            raise NotImplementedError("Subclasses must implement this method")
+            self.timeline.set_next_beat_as_current()
         elif action.action == BeatsStreamTimelineControlAction.PREV_BEAT:
-            raise NotImplementedError("Subclasses must implement this method")
+            self.timeline.set_prev_beat_as_current()
         elif action.action == BeatsStreamTimelineControlAction.RESET_PATTERN:
             self.timeline.reset_pattern_progress()
             # reset timer interval
             if self.status == Status.STARTED:
                 self.start()
         elif action.action == BeatsStreamTimelineControlAction.NEXT_PATTERN:
-            raise NotImplementedError("Subclasses must implement this method")
+            self.timeline.set_next_pattern_as_current()
+            self.timeline.reset_beat_progress()
         elif action.action == BeatsStreamTimelineControlAction.PREV_PATTERN:
-            raise NotImplementedError("Subclasses must implement this method")
+            self.timeline.set_prev_pattern_as_current()
+            self.timeline.reset_beat_progress()
+        else:
+            self.logger.warning("Unknown timeline action: %s", action.action)
 
     def on_signal_beats_stream_timeline_control_get_state(self) -> None:
         self.logger.debug("on_signal_beats_stream_timeline_control_get_state")
@@ -141,7 +151,7 @@ class TimelineBeatsStreamComponent(
     @property
     def timer(self) -> QTimer:
         if self._timer is None:
-            timer = QTimer()
+            timer = QTimer(self)
             timer.timeout.connect(self.tick)
             self._timer = timer
         return self._timer

@@ -2,11 +2,34 @@
 
 Оценка пользовательских выражений с пустыми ``__builtins__``: имена,
 используемые в выражении, обязаны присутствовать в переданном контексте.
+Перед компиляцией скрипт проверяется AST-валидатором
+(см. :mod:`.ast_guard`): доступ к атрибутам, вызовы опасных встроенных
+и любые имена вне контекста запрещены.
 """
 
 import os
 from pathlib import Path
 from typing import Any, Union
+
+from .ast_guard import (
+    ScriptForbiddenNameException,
+    ScriptForbiddenNodeException,
+    validate_script_ast,
+)
+
+__all__ = [
+    "Context",
+    "ContextInvalidKeyTypeException",
+    "ContextInvalidValueException",
+    "ContextKeyAlreadyTakenException",
+    "ContextValue",
+    "Expression",
+    "Script",
+    "ScriptForbiddenNameException",
+    "ScriptForbiddenNodeException",
+    "is_script_file",
+    "validate_script_ast",
+]
 
 
 def is_script_file(file_path: str) -> bool:
@@ -150,8 +173,13 @@ class Expression:
 
         Args:
             definition: исходный текст выражения (mode='eval').
+
+        Raises:
+            ScriptForbiddenNodeException: запрещённая конструкция.
+            ScriptForbiddenNameException: имя вне белого списка.
         """
         self._definition = definition
+        validate_script_ast(definition, context=None)
         self._code = compile(self._definition, "<string>", "eval")
 
     def eval(self, context: dict[str, Any]) -> Any:
@@ -204,10 +232,16 @@ class Script:
 
         Args:
             definition: текст скрипта либо путь к файлу с ним.
+
+        Raises:
+            ScriptForbiddenNodeException: запрещённая конструкция
+                (импорт, доступ к атрибутам, f-строка).
+            ScriptForbiddenNameException: имя вне белого списка.
         """
         source: str = definition
         if is_script_file(definition):
             source = read_python_source(definition)
+        validate_script_ast(source, context=None)
         self._code = compile(source, "<string>", "exec")
 
     def exec(self, context: dict[str, Any]) -> None:
@@ -222,8 +256,8 @@ class Script:
         Raises:
             NameError: имя скрипта отсутствует в контексте.
 
-        TODO: анализ безопасности (AST-проверка доступа к атрибутам,
-        например ``x.y.z``).
+        Скрипт уже проверен AST-валидатором при компиляции (см.
+        ``__init__``) — здесь остаётся только runtime-фильтр имён.
         """
         for name in self._code.co_names:
             if name not in context:

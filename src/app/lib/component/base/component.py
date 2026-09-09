@@ -78,15 +78,20 @@ class BaseComponent(QObject, Generic[T]):
 
     def connect_channel(
         self, role: ConnectionRole, channel: "BaseChannel[Any]"
-    ) -> None:
+    ) -> bool:
         """Раздать канал-линк по определённому протоколу.
 
-        Диспетчеризация по фактическому типу канала (HostChannel здесь,
-        в подклассах — слайдстрим, управление и т.п.). Роль из
-        конфигурации проверяется в соответствующем connect_*_channel.
+        База обрабатывает только HostChannel. Подкласс разбирает свои
+        каналы первым; для неподдерживаемого типа вызывает ``super()``
+        и, если и та не узнала канал, бросает ``ExceptionUnknownChannel``.
+
+        Returns:
+            True, если канал обработан (HostChannel).
         """
         if isinstance(channel, HostChannel):
             self.connect_host_channel(role=role, channel=channel)
+            return True
+        return False
 
     def connect_host_channel(self, role: ConnectionRole, channel: HostChannel) -> None:
         """Привязать локальный канал хоста к каналу-линку.
@@ -111,7 +116,6 @@ class BaseComponent(QObject, Generic[T]):
 
     def on_signal_host_connected(self) -> None:
         """Хук после подключения к хосту; по умолчанию ничего не делает."""
-        pass
 
 
 __all__ = ["BaseComponent"]

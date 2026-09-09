@@ -1,4 +1,4 @@
-from marshmallow import fields
+from marshmallow import ValidationError, fields
 from marshmallow.validate import Length, Range
 
 from app.lib.config.component.base.schema import BaseComponentConfigSchema, hooks_field
@@ -8,6 +8,19 @@ from app.lib.dto.component.beats_stream.timeline.config import (
 )
 
 BEATS_STREAM_HOOK_NAMES = ["on_next_beat", "on_next_pattern", "on_end"]
+
+
+def _validate_structure(value: list[int]) -> None:
+    """Паттерн обязан иметь непустую structure с неотрицательными битами.
+
+    0 — «тихий» бит (без акцента), валидное значение. Иначе пустой или
+    отрицательный паттерн доходит до рантайма и роняет приложение из
+    слота таймера (RuntimeError "Beat not found").
+    """
+    if not value:
+        raise ValidationError("Pattern structure must not be empty")
+    if any(v < 0 for v in value):
+        raise ValidationError("Pattern structure values must not be negative")
 
 
 class TimelineComponentConfigSchema(BaseComponentConfigSchema):
@@ -23,6 +36,8 @@ class TimelineComponentConfigSchema(BaseComponentConfigSchema):
         pass
 
     def load_patterns(self, value: dict):
+        for structure in value.values():
+            _validate_structure(structure)
         return {k: PatternConfig(name=k, structure=v) for k, v in value.items()}
 
     def load(self, *args, **kwargs) -> TimelineBeatsStreamComponentConfig:

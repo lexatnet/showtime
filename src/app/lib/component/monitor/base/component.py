@@ -1,7 +1,10 @@
 from abc import abstractmethod
 from typing import TypeVar
 
-from app.lib.channel.base import ExceptionConnectTargetAsSource
+from app.lib.channel.base import (
+    ExceptionConnectTargetAsSource,
+    ExceptionUnknownChannel,
+)
 from app.lib.channel.beats_stream import BeatsStreamChannel
 from app.lib.channel.connection_role import ConnectionRole
 from app.lib.channel.slides_source import SlidesSourceChannel
@@ -22,16 +25,22 @@ class BaseMonitorComponent[T: BaseMonitorComponentConfig](BaseComponent[T]):
         self._slides_stream_channel: SlidesStreamChannel | None = None
         self._slides_stream_control_channel: SlidesStreamControlChannel | None = None
 
-    def connect_channel(self, role: ConnectionRole, channel) -> None:
-        super().connect_channel(role, channel)
+    def connect_channel(self, role: ConnectionRole, channel) -> bool:
         if isinstance(channel, BeatsStreamChannel):
             self.connect_beats_stream_channel(role=role, channel=channel)
-        elif isinstance(channel, SlidesSourceChannel):
+            return True
+        if isinstance(channel, SlidesSourceChannel):
             self.connect_slides_source_channel(role=role, channel=channel)
-        elif isinstance(channel, SlidesStreamChannel):
+            return True
+        if isinstance(channel, SlidesStreamChannel):
             self.connect_slides_stream_channel(role=role, channel=channel)
-        elif isinstance(channel, SlidesStreamControlChannel):
+            return True
+        if isinstance(channel, SlidesStreamControlChannel):
             self.connect_slides_stream_control_channel(role=role, channel=channel)
+            return True
+        if super().connect_channel(role, channel):
+            return True
+        raise ExceptionUnknownChannel(channel=channel)
 
     @property
     def beats_stream_channel(self) -> BeatsStreamChannel:

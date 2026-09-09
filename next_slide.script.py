@@ -1,4 +1,4 @@
-log("next_slide SCRIPT")
+log("next_slide SCRIPT BEGIN")
 
 reset_pattern_progress()
 if get_status() != "in_progress":

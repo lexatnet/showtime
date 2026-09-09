@@ -17,8 +17,6 @@ from PySide6.QtGui import (
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import (
-    QDialog,
-    QInputDialog,
     QMainWindow,
     QStackedLayout,
     QWidget,
@@ -42,10 +40,10 @@ from .display import Display
 from .grid import Grid
 from .overlay import Overlay
 from .overlay_factory import OverlayFactory
-from .shortcut_engine import ShortcutEngine, get_tree_levels
+from .shortcut_engine import ShortcutEngine
 from .slides_stream_info import SlidesStreamInfo
 from .status import Status
-from .tags.tags_input_dialog import TagsInputDialog
+from .tags_controller import TagsController
 
 
 def tags_to_text(tags: list[str]) -> str:
@@ -121,15 +119,11 @@ class MainWindow(QMainWindow):
         self._grid: Grid | None = None
         self._overlay_factory = OverlayFactory(self)
         self._shortcut_engine = ShortcutEngine(self, self, config)
+        self._tags_controller = TagsController(self, logger)
         self.slide: Slide | None = None
         self.is_fullscreen = False
         self._status = Status.IDLE
         self._listen_hotkeys = True
-        self.tags_suggestions: List[str] = []
-
-        # --- Memory Store for Position and Size ---
-        # Storing raw geometry bytes lets us destroy the dialog object entirely
-        self._saved_dialog_geometry: bytes | None = None
 
         self.signal_slide_metadata.connect(self.set_slide_metadata)
         self.signal_unset_slide_metadata.connect(lambda: self.set_slide_metadata(None))
@@ -203,63 +197,22 @@ class MainWindow(QMainWindow):
 
     def show_tags_dialog(self) -> None:
         """Модально открыть диалог редактирования тегов слайда."""
-        with self.pause_on():
-            if self.slide_metadata is None:
-                self.logger.warning("cant tag  missing metadata")
-                return
+        if self.slide_metadata is None:
+            self.logger.warning("cant tag  missing metadata")
+            return
+        self._tags_controller.show_tags_dialog(self.slide_metadata)
 
-            tags_list = self.slide_metadata.tags if self.slide_metadata.tags else []
-
-            dialog: TagsInputDialog = TagsInputDialog(
-                title="slide tags",
-                label_text="Add relevant tags:",
-                tags_list=tags_list,
-                suggestions=self.tags_suggestions,
-                parent=self,
-            )
-
-            # Restore the position/size from the previous call if it exists
-            if self._saved_dialog_geometry is not None:
-                dialog.restoreGeometry(self._saved_dialog_geometry)
-
-            dialog.tags_widget.line_edit.setFocus()
-
-            # exec() blocks code progression until the dialog frame closes
-            if dialog.exec() == QDialog.DialogCode.Accepted:
-                selected_tags = dialog.get_selected_tags()
-                new_tags = [i for i in selected_tags if i not in tags_list]
-                self.append_tags_suggestions(tags=new_tags)
-                self.slide_metadata.tags = selected_tags
-                self.push_slide_metadata(self.slide_metadata)
-
-            # 5. Extract and save the final window layout before it is garbage collected
-            # convert to bytes via bytes() since QByteArray can clear out out-of-scope
-            self._saved_dialog_geometry = bytes(dialog.saveGeometry().data())
-
-    def append_tags_suggestions(self, tags: List[str]) -> None:
-        """Пополнить подсказки тегов уровнями иерархии новых тегов."""
-        suggestions = [
-            level for tag in tags for level in get_tree_levels(tree_string=tag)
-        ]
-
-        self.tags_suggestions = list(set(self.tags_suggestions) | set(suggestions))
+    @property
+    def tags_suggestions(self) -> List[str]:
+        """Подсказки тегов (владелец — TagsController)."""
+        return self._tags_controller.suggestions
 
     def vote_slide(self) -> None:
         """Модально запросить оценку слайда и сохранить её в метаданных."""
         if self.slide_metadata is None:
             self.logger.warning("cant vote missing metadata")
             return
-
-        with self.pause_on():
-            val, ok = QInputDialog.getInt(
-                self,
-                "slide rate",
-                "rate:",
-                value=self.slide_metadata.rate,
-            )
-            if ok:
-                self.slide_metadata.rate = val
-                self.push_slide_metadata(self.slide_metadata)
+        self._tags_controller.vote_slide(self.slide_metadata)
 
     # _________________________________________
 

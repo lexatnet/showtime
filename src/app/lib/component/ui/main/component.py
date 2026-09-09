@@ -3,6 +3,7 @@
 from app.lib.channel.base import (
     ExceptionConnectSourceAsTarget,
     ExceptionConnectTargetAsSource,
+    ExceptionUnknownChannel,
 )
 from app.lib.channel.beats_stream import BeatsStreamChannel
 from app.lib.channel.beats_stream_control import (
@@ -60,26 +61,33 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
         self._metadata_control_channel: MetadataControlChannel | None = None
         self._ui_main_window: MainWindow | None = None
         self._tap_receptor: TapReceptor | None = None
-        self._slide_metadata: Metadata | None = None
         self.ui_main_window.show()
 
-    def connect_channel(self, role: ConnectionRole, channel) -> None:
+    def connect_channel(self, role: ConnectionRole, channel) -> bool:
         """Раздать канал по протоколу соответствующему методу подключения."""
-        super().connect_channel(role, channel)
         if isinstance(channel, BeatsStreamChannel):
             self.connect_beats_stream_channel(role=role, channel=channel)
-        elif isinstance(channel, BeatsStreamControlChannel):
+            return True
+        if isinstance(channel, BeatsStreamControlChannel):
             self.connect_beats_stream_control_channel(role=role, channel=channel)
-        elif isinstance(channel, BeatsStreamTimelineControlChannel):
+            return True
+        if isinstance(channel, BeatsStreamTimelineControlChannel):
             self.connect_beats_stream_timeline_control_channel(
                 role=role, channel=channel
             )
-        elif isinstance(channel, SlidesStreamChannel):
+            return True
+        if isinstance(channel, SlidesStreamChannel):
             self.connect_slides_stream_channel(role=role, channel=channel)
-        elif isinstance(channel, SlidesStreamControlChannel):
+            return True
+        if isinstance(channel, SlidesStreamControlChannel):
             self.connect_slides_stream_control_channel(role=role, channel=channel)
-        elif isinstance(channel, MetadataControlChannel):
+            return True
+        if isinstance(channel, MetadataControlChannel):
             self.connect_metadata_control_channel(role=role, channel=channel)
+            return True
+        if super().connect_channel(role, channel):
+            return True
+        raise ExceptionUnknownChannel(channel=channel)
 
     def connect_beats_stream_channel(
         self, role: ConnectionRole, channel: BeatsStreamChannel
@@ -217,17 +225,13 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
 
     @property
     def slide_metadata(self) -> Metadata | None:
-        """Метаданные текущего слайда."""
-        return self._slide_metadata
+        """Метаданные текущего слайда (единственный источник — окно)."""
+        return self.ui_main_window.slide_metadata
 
     @slide_metadata.setter
-    def slide_metadata(self, val: Metadata | None):
-        """Установить метаданные и уведомить окно."""
-        self._slide_metadata = val
-        if val is None:
-            self.ui_main_window.signal_unset_slide_metadata.emit()
-        else:
-            self.ui_main_window.signal_slide_metadata.emit(val)
+    def slide_metadata(self, val: Metadata | None) -> None:
+        """Установить метаданные в окне (напрямую, без кругового сигнала)."""
+        self.ui_main_window.set_slide_metadata(val)
 
     @property
     def ui_main_window(self) -> MainWindow:
@@ -247,7 +251,7 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
 
     def on_signal_slides_stream_slide(self, slide: Slide) -> None:
         """Загрузить метаданные слайда и показать его."""
-        self.load_metedata(ids=[slide.path])
+        self.load_metadata(ids=[slide.path])
         self.ui_main_window.display_slide(slide)
 
     def on_signal_slides_stream_control_state(
@@ -268,7 +272,7 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
         """Пробросить состояние таймлайна битов в окно."""
         self.ui_main_window.on_signal_beats_stream_timeline_control_state(state)
 
-    def load_metedata(self, ids: list[str]):
+    def load_metadata(self, ids: list[str]) -> None:
         """Запросить метаданные по идентификаторам слайдов."""
         if self.metadata_control_channel_connected:
             self.slide_metadata = None
@@ -291,12 +295,16 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
         self.ui_main_window.on_beat(beat)
 
     def on_signal_beats_stream_control_status_updated(self, bs_status: TimelineStatus):
-        """Обновить статус UI по статусу потока битов."""
+        """Обновить статус UI по статусу потока битов.
+
+        Неизвестный статус не роняет Qt-слот (исключение в слоте
+        молча теряет стек) — логируется и игнорируется.
+        """
         status = self.timeline_status_to_main_ui_status(status=bs_status)
         if status is not None:
             self.ui_main_window.status = status
         else:
-            raise ValueError(f"Unknown beats stream status: {bs_status}")
+            self.logger.warning("Unknown beats stream status: %s", bs_status)
 
     def on_signal_beats_stream_control_bpm_updated(self, bpm: float) -> None:
         """Пробросить обновление BPM в окно."""

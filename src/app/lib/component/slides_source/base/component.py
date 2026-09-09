@@ -1,7 +1,10 @@
 from abc import abstractmethod
 from typing import TypeVar
 
-from app.lib.channel.base import ExceptionConnectSourceAsTarget
+from app.lib.channel.base import (
+    ExceptionConnectSourceAsTarget,
+    ExceptionUnknownChannel,
+)
 from app.lib.channel.connection_role import ConnectionRole
 from app.lib.channel.slides_source import SlidesSourceChannel
 from app.lib.component.base import BaseComponent
@@ -18,10 +21,13 @@ class BaseSlidesSourceComponent[T: BaseSlidesSourceComponentConfig](BaseComponen
         super().__init__(parent, config=config)
         self._slides_source_channel: SlidesSourceChannel | None = None
 
-    def connect_channel(self, role: ConnectionRole, channel) -> None:
-        super().connect_channel(role, channel)
+    def connect_channel(self, role: ConnectionRole, channel) -> bool:
         if isinstance(channel, SlidesSourceChannel):
             self.connect_slides_source_channel(role=role, channel=channel)
+            return True
+        if super().connect_channel(role, channel):
+            return True
+        raise ExceptionUnknownChannel(channel=channel)
 
     def connect_slides_source_channel(
         self, role: ConnectionRole, channel: SlidesSourceChannel

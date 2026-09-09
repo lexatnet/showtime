@@ -6,6 +6,7 @@ from PySide6.QtCore import QObject
 from app.lib.channel.base import (
     ExceptionConnectSourceAsTarget,
     ExceptionConnectTargetAsSource,
+    ExceptionUnknownChannel,
 )
 from app.lib.channel.beats_stream import BeatsStreamChannel
 from app.lib.channel.connection_role import ConnectionRole
@@ -56,18 +57,25 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
             component=self, logger=self.logger, params=config.hooks
         )
 
-    def connect_channel(self, role: ConnectionRole, channel):
-        super().connect_channel(role, channel)
+    def connect_channel(self, role: ConnectionRole, channel) -> bool:
         if isinstance(channel, BeatsStreamChannel):
             self.connect_beats_stream_channel(role=role, channel=channel)
-        elif isinstance(channel, SlidesSourceChannel):
+            return True
+        if isinstance(channel, SlidesSourceChannel):
             self.connect_slides_source_channel(role=role, channel=channel)
-        elif isinstance(channel, SlidesStreamChannel):
+            return True
+        if isinstance(channel, SlidesStreamChannel):
             self.connect_slides_stream_channel(role=role, channel=channel)
-        elif isinstance(channel, SlidesStreamControlChannel):
+            return True
+        if isinstance(channel, SlidesStreamControlChannel):
             self.connect_slides_stream_control_channel(role=role, channel=channel)
-        elif isinstance(channel, MetadataControlChannel):
+            return True
+        if isinstance(channel, MetadataControlChannel):
             self.connect_metadata_control_channel(role=role, channel=channel)
+            return True
+        if super().connect_channel(role, channel):
+            return True
+        raise ExceptionUnknownChannel(channel=channel)
 
     def connect_beats_stream_channel(
         self, role: ConnectionRole, channel: BeatsStreamChannel
@@ -142,6 +150,9 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
             channel_name = f"{self.objectName()}/{Protocol.SLIDES_STREAM_CONTROL}"
             channel = SlidesStreamControlChannel(parent=self, objectName=channel_name)
             channel.signal_action.connect(self.on_signal_slides_stream_control_action)
+            channel.signal_get_state.connect(
+                self.on_signal_slides_stream_control_get_state
+            )
             self._slides_stream_control_channel = channel
         return self._slides_stream_control_channel
 
@@ -197,6 +208,10 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
                 self.emit_current_slide()
         else:
             self.logger.info("Slides is empty")
+
+    def on_signal_slides_stream_control_get_state(self) -> None:
+        """Ответить на запрос состояния UI (до получения слайдов — нули)."""
+        self.send_state()
 
     def on_signal_metadata_metadata(self, data: GetMetadataResponse):
         self._metadata_cache.set(metas=data.data)

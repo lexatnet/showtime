@@ -41,7 +41,7 @@ flowchart TB
 
 Ключевые элементы:
 
-- **`Host`** — точка входа приложения; держит `Config`, `Components` (реестр компонентов), `Linker` (построитель линков), общий `HostChannel` и `QTimer`.
+- **`Host`** — точка входа приложения; держит `Config`, `Components` (реестр компонентов), `Linker` (построитель линков) и общий `HostChannel`.
 - **`Components`** — создаёт компоненты по `config.components` (тип → класс через `Components._map`), разрешает имена.
 - **`Linker`** — по `config.connections` разворачивает картезианское произведение `protocols × sources × targets` в объекты `Link`; для каждого протокола создаёт канал-линк (`protocol_to_channels_map`) и связывает через `connect_components(source, target)`.
 - **`BaseChannel`** — канал-линк между двумя компонентами одного протокола. Декларирует `signal_decl` (имя сигнала + направление `SOURCE_TO_TARGET` / `TARGET_TO_SOURCE`); по нему автоматически строит симметричные соединения в `_connect_peer`.
@@ -84,3 +84,32 @@ flowchart LR
 ```
 
 Противоположный случай — протокол `slides_source`: компонент-**приёмник** (слайдстрим) запрашивает данные у компонента-**источника** (папка на диске). Поэтому запросы (`signal_get_state`, `signal_get_slides`) объявлены `TARGET_TO_SOURCE`, а ответы (`signal_state`, `signal_slides`) — `SOURCE_TO_TARGET`. См. [`channel/base.py`](../../../src/app/lib/channel/base.py) и таблицу направлений в [`docs/usage/configuration/index-ru.md`](../../usage/configuration/index-ru.md).
+
+## Строгая линковка (ExceptionUnknownChannel)
+
+`connect_channel(role, channel)` каждого компонента диспетчеризует канал по фактическому типу. Канал неподдерживаемого протокола — ошибка: компонент бросает `ExceptionUnknownChannel` (`channel/base.py`). Раньше цепочка `isinstance/elif` без `else` молча «подключала» такой канал — линк получал статус `CONNECTED`, но ни один сигнал не доставлялся.
+
+Контракт иерархии:
+
+- `BaseComponent.connect_channel` обрабатывает только `HostChannel` и возвращает `bool` (обработан ли канал);
+- подкласс разбирает **свои** каналы первым и вызывает `super()` только для несовпадающих;
+- `else: raise ExceptionUnknownChannel` ставится в классах, чей набор каналов не расширяется подклассами.
+
+## Песочница скриптов (ast_guard)
+
+Пользовательские скрипты (хуки слайдстрима, шорткаты) компилируются через `app/lib/expressions/ast_guard.py`: **белый список узлов AST** до `compile()`.
+
+Запрещено:
+
+- доступ к атрибутам (`x.y`, `().__class__` — главный путь обхода eval-песочницы);
+- `import` / `import from`, f-строки, `try`/`with`/`yield`;
+- вызовы `eval`, `exec`, `compile`, `globals`, `getattr`, `__import__` по имени;
+- любые имена вне контекста исполнения (собственные переменные — только с префиксом `var_`).
+
+Скрипт проверяется в конструкторе `Script`/`Expression` — опасный код падает при загрузке конфига, а не в Qt-слоте во время исполнения.
+
+## Внутреннее устройство ui_main
+
+- `MainWindow` владеет состоянием окна (отображение, статус, метаданные слайда — единственный источник); `MainUIComponent` читает/пишет метаданные напрямую через окно, без дублирующего хранилища.
+- Диалоги тегов и оценки, подсказки тегов и геометрия диалогов вынесены в `TagsController` (`tags_controller.py`); чистая логика подсказок — Qt-free `TagsSuggestionsStore` (`tags/suggestions.py`).
+- Построение оверлея из конфига — `OverlayFactory`, горячие клавиши — `ShortcutEngine` с белым списком `ALLOWED_ACTIONS`: `action` из конфига резолвится через `getattr` только среди разрешённых методов окна, имя вне списка — warning и пропуск.

@@ -171,6 +171,8 @@ flowchart LR
 | Действие | Описание |
 |---|---|
 | `toggle_fullscreen` | переключить полноэкранный режим |
+| `enter_fullscreen` | развернуть окно на весь экран |
+| `exit_fullscreen` | вернуть окно в развёрнутый режим |
 | `cancel_action` | выход из полноэкранного режима |
 | `display_next_slide` | следующий слайд |
 | `display_previous_slide` | предыдущий слайд |
@@ -179,6 +181,7 @@ flowchart LR
 | `tap_tempo` | задание темпа постукиванием (tap tempo) |
 | `reset_tap_tempo` | сброс tap tempo |
 | `toggle_pause` | пауза/продолжение |
+| `toggle_listen_hotkeys` | переключить обработку горячих клавиш |
 | `reset_beat_progress` | сброс прогресса бита |
 | `next_beat` | следующий бит |
 | `prev_beat` | предыдущий бит |
@@ -187,6 +190,8 @@ flowchart LR
 | `prev_pattern` | предыдущий паттерн |
 
 В контексте скриптов доступны функции: `log`, `display_next_slide`, `display_previous_slide`, `reset_beat_progress`, `reset_pattern_progress`, `next_beat`, `prev_beat`, `next_pattern`, `prev_pattern`, `get_status`.
+
+Скрипты выполняются в песочнице: доступны только функции контекста и переменные с префиксом `var_`; f-строки, доступ к атрибутам и имена вне контекста запрещены. Действие (`action`) резолвится только среди методов окна из белого списка — имя вне списка логируется как warning и шорткат пропускается.
 
 См. также [Клавиши быстрого доступа](../../../../hotkeys/index-ru.md).
 

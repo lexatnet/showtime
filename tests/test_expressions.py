@@ -8,6 +8,8 @@ from app.lib.expressions import (
     ContextValue,
     Expression,
     Script,
+    ScriptForbiddenNameException,
+    ScriptForbiddenNodeException,
     is_script_file,
 )
 
@@ -58,9 +60,10 @@ def test_expression_unknown_name_raises_nameerror():
 
 
 def test_expression_blocks_builtins():
-    expr = Expression("__import__('os')")
-    with pytest.raises(NameError):
-        expr.eval({})
+    # __import__ отсекается AST-guard'ом уже в КОНСТРУКТОРЕ Expression
+    # (раньше NameError приходил только из eval во время исполнения)
+    with pytest.raises(ScriptForbiddenNameException):
+        Expression("__import__('os')")
 
 
 def test_script_from_string():

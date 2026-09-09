@@ -16,6 +16,12 @@ class Pattern:
     accents: list[int] = field(init=False)
 
     def __post_init__(self) -> None:
+        if not self.structure:
+            raise ValueError(f"{self.__class__.__name__}: structure must not be empty")
+        if any(v < 0 for v in self.structure):
+            raise ValueError(
+                f"{self.__class__.__name__}: structure values must not be negative"
+            )
         self.length = len(self.structure)
         self.accents = list(set(self.structure))
         self.depth = len(self.accents)
@@ -28,26 +34,30 @@ class Pattern:
         super(Pattern, self).__setattr__(prop, val)
 
     def validate_depth(self, value: int) -> None:
+        """Depth не может быть отрицательным или больше length.
+
+        При инициализации length ещё не установлен — проверка против
+        length выполняется только когда тот существует (getattr).
+        """
         if value < 0:
             raise ValueError(f"{self.__class__.__name__}: depth should greater then 0")
-        try:
-            if value > self.length:
-                raise ValueError(
-                    f"{self.__class__.__name__}: depth should be less or equal length"
-                )
-        except AttributeError:
-            pass
+        if getattr(self, "length", None) is not None and value > self.length:
+            raise ValueError(
+                f"{self.__class__.__name__}: depth should be less or equal length"
+            )
 
     def validate_length(self, value: int) -> None:
+        """Length не может быть отрицательным или меньше depth.
+
+        При инициализации depth ещё не установлен — проверка против
+        depth выполняется только когда тот существует (getattr).
+        """
         if value < 0:
             raise ValueError(f"{self.__class__.__name__}: length should greater then 0")
-        try:
-            if self.depth > value:
-                raise ValueError(
-                    f"{self.__class__.__name__}: depth should be less or equal length"
-                )
-        except AttributeError:
-            pass
+        if getattr(self, "depth", None) is not None and self.depth > value:
+            raise ValueError(
+                f"{self.__class__.__name__}: depth should be less or equal length"
+            )
 
     def accent(self, beat_index: int) -> PatternAccent:
         return PatternAccent(

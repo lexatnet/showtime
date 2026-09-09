@@ -81,8 +81,8 @@ class Timeline:
         )
 
     def set_prev_pattern_as_current(self) -> None:
-        if self._current_pattern_index == 0:
-            self._current_pattern_index = len(self._flow) - 1
+        # Python-модуль сам оборачивает отрицательные индексы:
+        # (0 - 1) % n == n - 1. Ручной if давал двойной вычет при wrap.
         self._current_pattern_index = (self._current_pattern_index - 1) % len(
             self._flow
         )

@@ -19,6 +19,8 @@ List of available `action` values:
 | Action | Description |
 |---|---|
 | `toggle_fullscreen` | toggle fullscreen mode |
+| `enter_fullscreen` | maximize to fullscreen |
+| `exit_fullscreen` | return to maximized mode |
 | `cancel_action` | exit fullscreen mode |
 | `display_next_slide` | display next slide |
 | `display_previous_slide` | display previous slide |
@@ -27,6 +29,7 @@ List of available `action` values:
 | `tap_tempo` | tap tempo |
 | `reset_tap_tempo` | reset tap tempo |
 | `toggle_pause` | pause/resume |
+| `toggle_listen_hotkeys` | toggle hotkey handling |
 | `reset_beat_progress` | reset beat progress |
 | `next_beat` | next beat |
 | `prev_beat` | previous beat |
@@ -62,6 +65,8 @@ Instead of an action you may specify a path to a Python script. The script runs 
 - `next_beat()`, `prev_beat()`;
 - `next_pattern()`, `prev_pattern()`;
 - `get_status()` - current status (`idle`, `in_progress`, `paused`).
+
+Scripts run in a sandbox: only context functions and `var_`-prefixed variables are available; f-strings, attribute access (`x.y`) and names outside the context are forbidden — a script with a forbidden construct is rejected at config load.
 
 ## Example (from the example config)
 

@@ -1,4 +1,4 @@
-log("prev_slide SCRIPT")
+log("prev_slide SCRIPT BEGIN")
 
 
 reset_pattern_progress()

@@ -1,3 +1,5 @@
+log("on_after_metadata_loaded SCRIPT BEGIN")
+
 var_slides = []
 for var_slide in get_slides():
     var_rate = get_slide_rate(var_slide)
@@ -9,3 +11,6 @@ for var_slide in get_slides():
 
 var_slides = shuffling(var_slides)
 set_slides(var_slides)
+
+
+log("on_after_metadata_loaded SCRIPT BEGIN")

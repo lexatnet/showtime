@@ -93,7 +93,6 @@ class AutoCompleteTagsWidget(QWidget):
             # Check isinstance so Pylance and Mypy narrow the type to QKeyEvent
             if isinstance(event, QKeyEvent):
                 cursor_pos = self.line_edit.cursorPosition()
-                text_len = len(self.line_edit.text())
                 tag_widgets = self._get_tag_widgets()
 
                 if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):

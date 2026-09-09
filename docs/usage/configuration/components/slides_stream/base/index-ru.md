@@ -110,9 +110,14 @@ set_slides(var_slides)                         # установить её ка�
 ```python
 var_bpa = load_from_context("beat.pattern_accent")
 if var_bpa < 1:
-    log(f"Beat skipped beat.pattern_accent = {var_bpa}")
+    log("Beat skipped: beat.pattern_accent < 1")
     pass
 else:
     set_next_slide()
     emit_current_slide()
 ```
+
+Примечание: скрипты хуков исполняются в песочнице — f-строки, доступ к
+атрибутам (`x.y`) и имена вне контекста запрещены (см.
+`app/lib/expressions/ast_guard.py`). Локальные переменные объявляются с
+префиксом `var_`.

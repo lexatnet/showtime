@@ -72,6 +72,24 @@ class ExceptionConnectTargetAsSource(Exception):
         super().__init__(self.message)
 
 
+class ExceptionUnknownChannel(Exception):
+    """Канал неизвестного протокола передан connect_channel компонента.
+
+    Раньше цепочка isinstance/elif без else молча «подключала» канал
+    неподдерживаемого протокола: линк получал статус CONNECTED, но ни
+    один сигнал не доставлялся. Теперь конфиг с ошибкой падает сразу.
+    """
+
+    def __init__(
+        self,
+        channel: "BaseChannel[Any]",
+        message: str = "Unknown channel type for component",
+    ) -> None:
+        self.channel = channel
+        self.message = message
+        super().__init__(self.message)
+
+
 class SignalDirection(StrEnum):
     """Направление потока сигнала между компонентами.
 
@@ -202,6 +220,7 @@ __all__ = [
     "BaseChannel",
     "ExceptionConnectSourceAsTarget",
     "ExceptionConnectTargetAsSource",
+    "ExceptionUnknownChannel",
     "SignalDecl",
     "SignalDirection",
 ]

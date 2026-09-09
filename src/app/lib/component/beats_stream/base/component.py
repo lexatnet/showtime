@@ -26,12 +26,14 @@ class BaseBeatsStreamComponent[T: TimelineBeatsStreamComponentConfig](BaseCompon
         self._beats_stream_channel: BeatsStreamChannel | None = None
         self._beats_stream_control_channel: BeatsStreamControlChannel | None = None
 
-    def connect_channel(self, role: ConnectionRole, channel) -> None:
-        super().connect_channel(role, channel)
+    def connect_channel(self, role: ConnectionRole, channel) -> bool:
         if isinstance(channel, BeatsStreamChannel):
             self.connect_beats_stream_channel(channel=channel, role=role)
-        elif isinstance(channel, BeatsStreamControlChannel):
+            return True
+        if isinstance(channel, BeatsStreamControlChannel):
             self.connect_beats_stream_control_channel(channel=channel, role=role)
+            return True
+        return super().connect_channel(role, channel)
 
     def connect_beats_stream_channel(
         self, role: ConnectionRole, channel: BeatsStreamChannel
