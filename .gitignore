@@ -9,3 +9,5 @@ __pycache__
 .ruff_cache
 
 pidfile.pid
+tmp.md
+showtime-config.pics.json
