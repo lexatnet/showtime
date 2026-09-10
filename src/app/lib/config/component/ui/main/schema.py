@@ -7,6 +7,8 @@ from app.lib.dto.component.ui.main.config import (
     MainUIAlignment,
     MainUIBaseLayoutNestedConfig,
     MainUIComponentConfig,
+    MainUIDisplayConfig,
+    MainUIDisplayScaleMode,
     MainUIGridAreaConfig,
     MainUIGridLayoutColumnConfig,
     MainUIGridLayoutConfig,
@@ -206,8 +208,21 @@ class MainUIMainWindowShortcutConfigSchema(Schema):
         return MainUIMainWindowShortcutConfig(**{k: v for k, v in data.items()})
 
 
+class MainUIDisplayConfigSchema(Schema):
+    scale_mode = fields.Enum(
+        MainUIDisplayScaleMode, by_value=True, load_default=MainUIDisplayScaleMode.FIT
+    )
+    background_color = fields.String(load_default="#000000")
+    blur_radius = fields.Float(load_default=30.0)
+
+    @post_load
+    def _to_obj(self, data: dict[str, Any], **kwargs: Any) -> MainUIDisplayConfig:
+        return MainUIDisplayConfig(**data)
+
+
 class MainUIMainWindowConfigSchema(Schema):
     overlay = fields.Nested(MainUIMainWindowOverlayConfigSchema)
+    display = fields.Nested(MainUIDisplayConfigSchema)
     shortcuts = fields.List(
         fields.Nested(MainUIMainWindowShortcutConfigSchema), load_default=list
     )

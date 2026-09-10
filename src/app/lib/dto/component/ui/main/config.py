@@ -20,6 +20,33 @@ class MainUIWidgetType(StrEnum):
     SLIDES_STREAM_INFO = auto()
 
 
+class MainUIDisplayScaleMode(StrEnum):
+    """Стратегия масштабирования изображения при отображении слайда."""
+
+    # вписывание с сохранением пропорций (весь слайд виден, возможны поля)
+    FIT = auto()
+    # растягивание на весь дисплей без сохранения пропорций
+    STRETCH = auto()
+    # заполнение дисплея с сохранением пропорций (лишнее за краем)
+    FILL = auto()
+    # масштаб по ширине (избыток по высоте за краем)
+    FIT_WIDTH = auto()
+    # масштаб по высоте (избыток по ширине за краем)
+    FIT_HEIGHT = auto()
+    # вписывание, поля заполняются сплошным цветом
+    FIT_COLOR_BG = auto()
+    # вписывание, поля заполняются увеличенной расфокусированной копией
+    FIT_BLUR_BG = auto()
+    # как FIT_BLUR_BG, фоновая копия отражена по недостающей оси
+    FIT_BLUR_MIRROR_BG = auto()
+    # как FIT_BLUR_BG, размытие усиливается к краям
+    FIT_BLUR_GRADIENT_BG = auto()
+    # без масштабирования (1:1)
+    ORIGINAL_SIZE = auto()
+    # вписывание с медленным дрейфом/зумом (Ken Burns)
+    KEN_BURNS = auto()
+
+
 class MainUILayoutType(StrEnum):
     GRID = auto()
     VBOX = auto()
@@ -229,8 +256,18 @@ class MainUIMainWindowShortcutConfig:
 
 
 @dataclass(kw_only=True)
+class MainUIDisplayConfig:
+    """Настройка масштабирования отображения слайдов."""
+
+    scale_mode: MainUIDisplayScaleMode = MainUIDisplayScaleMode.FIT
+    background_color: str = "#000000"  # для fit_color_bg
+    blur_radius: float = 30.0  # для fit_blur_* режимов
+
+
+@dataclass(kw_only=True)
 class MainUIMainWindowConfig:
     overlay: MainUIMainWindowOverlayConfig | None = None
+    display: MainUIDisplayConfig | None = None
     shortcuts: list[MainUIMainWindowShortcutConfig] = field(
         default_factory=list[MainUIMainWindowShortcutConfig]
     )

@@ -259,7 +259,7 @@ class MainWindow(QMainWindow):
     def display(self) -> Display:
         """Виджет отображения слайдов (создаётся лениво)."""
         if self._display is None:
-            self._display = Display()
+            self._display = Display(self.config.display if self.config else None)
         return self._display
 
     def display_slide(self, slide: Slide) -> None:
