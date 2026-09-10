@@ -46,6 +46,11 @@
       "type": "ui_main",
       "name": "main-ui",
       "main_window": {
+        "display": {
+          "scale_mode": "fit_blur_bg",
+          "background_color": "#000000",
+          "blur_radius": 30.0
+        },
         "shortcuts": [
           {
             "trigger": "Ctrl+F",
