@@ -234,8 +234,6 @@ class Display(QWidget):
                 -1.0 if width > target.width() else 1.0,
                 -1.0 if height > target.height() else 1.0,
             )
-            item.setTransform(transform)
-            item.setPos(0, 0)
             item.setTransformOriginPoint(0, 0)
             item.setTransform(
                 QTransform.fromScale(
@@ -243,13 +241,27 @@ class Display(QWidget):
                 )
                 * transform
             )
+            # отражённая по оси копия простирается в отрицательные координаты —
+            # сдвигаем, чтобы она оставалась центрированной на дисплее
+            x = (
+                (target.width() + width) / 2
+                if width > target.width()
+                else (target.width() - width) / 2
+            )
+            y = (
+                (target.height() + height) / 2
+                if height > target.height()
+                else (target.height() - height) / 2
+            )
+            item.setPos(x, y)
         else:
             item.setTransform(
                 QTransform.fromScale(
                     width / image_rect.width(), height / image_rect.height()
                 )
             )
-            item.setPos(0, 0)
+            # центрирование: избыток делится поровну по обеим осям
+            item.setPos((target.width() - width) / 2, (target.height() - height) / 2)
 
         if self.scale_mode == MainUIDisplayScaleMode.FIT_BLUR_GRADIENT_BG:
             self._apply_gradient_blur(target)
