@@ -16,11 +16,32 @@ logger = logging.getLogger(__name__)
 class ConfigData:
     components: list[ComponentConfig]
     connections: list[ConnectionConfig]
+    # настройки раскладки блоков редактора (None — не сохранялись)
+    editor: dict | None = None
+
+
+class EditorSectionSchema(Schema):
+    """Служебная секция редактора схемы (позиции блоков).
+
+    Рантайм секцию не читает; валидируется только структура:
+    имя компонента -> {x, y}. Неизвестные имена компонентов
+    не проверяются здесь (компонент мог быть удалён вручную).
+    """
+
+    nodes = fields.Dict(
+        keys=fields.String(),
+        values=fields.Dict(
+            keys=fields.String(),
+            values=fields.Float(),
+        ),
+    )
 
 
 class ConfigDataSchema(Schema):
     components = fields.Method("dump_components", deserialize="load_components")
     connections = fields.Method("dump_connections", deserialize="load_connections")
+    # настройки раскладки блоков редактора схемы (опционально)
+    editor = fields.Nested(EditorSectionSchema, required=False)
 
     # --------------------------------------------
 

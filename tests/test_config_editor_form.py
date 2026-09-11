@@ -1,0 +1,289 @@
+import json
+import os
+
+import pytest
+
+from app.lib.component.ui.config_editor.component_form import ComponentEditDialog
+from app.lib.component.ui.config_editor.editor_window import ConfigEditorWindow
+from app.lib.component.ui.config_editor.model import EditorModel
+
+EXAMPLE = os.path.join(
+    os.path.dirname(__file__), "..", "showtime-config.example.json"
+)
+
+
+@pytest.fixture
+def model(qapp) -> EditorModel:
+    with open(EXAMPLE, encoding="utf-8") as f:
+        return EditorModel.from_config_data(json.load(f))
+
+
+@pytest.fixture
+def window(qapp, model):
+    return ConfigEditorWindow(model)
+
+
+def _find_dialog_for(window, name):
+    """Подменяем exec, чтобы диалог применился без ручного клика."""
+    captured = {}
+
+    class FakeDialog:
+        def __init__(self, component, parent=None):
+            captured["component"] = dict(component)
+            self.new_name = component["name"]
+            self.result_component = dict(component)
+
+        def exec(self):
+            captured["component"]["bpm"] = 333.0
+            self.result_component = captured["component"]
+            return True
+
+    return FakeDialog, captured
+
+
+def test_update_component_replaces_fields(model):
+    component = model.find_component("main-beats-stream")
+    updated = dict(component)
+    updated["bpm"] = 140.0
+    model.update_component("main-beats-stream", updated)
+    assert model.find_component("main-beats-stream")["bpm"] == 140.0
+
+
+def test_update_component_keeps_name(model):
+    component = model.find_component("main-beats-stream")
+    updated = dict(component)
+    updated["name"] = "spoiled-name"
+    model.update_component("main-beats-stream", updated)
+    assert model.find_component("main-beats-stream")["name"] == "main-beats-stream"
+
+
+def test_update_component_unknown_raises(model):
+    import pytest
+
+    from app.lib.component.ui.config_editor.model import EditorModelError
+
+    with pytest.raises(EditorModelError):
+        model.update_component("ghost", {"type": "ui_main"})
+
+
+def test_form_collects_and_updates(window, model, monkeypatch):
+    from app.lib.component.ui.config_editor import component_form
+
+    def fake_init(self, component, parent=None):
+        self._component = dict(component)
+        self._ctype = str(component.get("type", ""))
+        self.new_name = component["name"]
+        self.result_component = dict(component)
+        self.result_component["bpm"] = 145.5
+
+    monkeypatch.setattr(
+        component_form.ComponentEditDialog, "__init__", fake_init
+    )
+    monkeypatch.setattr(
+        component_form.ComponentEditDialog, "exec", lambda self: True
+    )
+    window.edit_component("main-beats-stream")
+    assert model.find_component("main-beats-stream")["bpm"] == 145.5
+
+
+def test_form_prefills_from_component(qapp):
+    component = {
+        "name": "src",
+        "type": "slides_source_folder",
+        "path": "slides",
+        "slides_extensions": ["png", "jpg"],
+    }
+    dialog = ComponentEditDialog(component)
+    from PySide6.QtWidgets import QSpinBox
+
+    assert dialog._name_edit.text() == "src"
+    path_editor = dialog._editor_widgets["path"]
+    ext_editor = dialog._editor_widgets["slides_extensions"]
+    assert path_editor.text() == "slides"
+    assert ext_editor.text() == "png jpg"
+
+
+def test_form_json_sections_roundtrip(qapp):
+    component = {
+        "name": "bs",
+        "type": "beats_stream_timeline",
+        "bpm": 120.0,
+        "ticks_in_beat": 10,
+        "patterns": {"p1": {"structure": [1, 0]}},
+        "flow": ["p1"],
+        "hooks": {},
+    }
+    dialog = ComponentEditDialog(component)
+    # bpm в спинбоксе, patterns/flow/hooks — в специализированном редакторе
+    assert dialog._editor_widgets["bpm"].value() == 120.0
+    assert dialog._json_edit is None
+    dialog._accept()
+    assert dialog.result_component["patterns"]["p1"]["structure"] == [1, 0]
+
+
+def test_form_invalid_json_blocks_accept(qapp):
+    component = {
+        "name": "bs",
+        "type": "beats_stream_timeline",
+        "bpm": 120.0,
+        "ticks_in_beat": 10,
+        "patterns": {},
+        "flow": [],
+        "hooks": {},
+        "custom_section": {"x": 1},
+    }
+    dialog = ComponentEditDialog(component)
+    assert dialog._json_edit is not None
+    dialog._json_edit.setPlainText("{ broken")
+    dialog._accept()
+    # accept заблокирован: диалог всё ещё видим, результата нет
+    assert dialog.result() == 0
+
+
+def test_menu_link_starts_drag(window, model):
+    node = window.scene.node_for("main-ui")
+    assert node is not None
+    window.scene.start_link_by_name("main-ui")
+    assert window.scene._link_source is node
+    # завершение без цели — чистый откат
+    window.scene._finish_link(None)
+    assert window.scene._link_source is None
+
+
+def test_form_uses_patterns_editor_for_beats(qapp):
+    component = {
+        "name": "bs",
+        "type": "beats_stream_timeline",
+        "bpm": 120.0,
+        "ticks_in_beat": 10,
+        "patterns": {"p1": {"structure": [1, 0]}},
+        "flow": ["p1"],
+        "hooks": {},
+    }
+    from app.lib.component.ui.config_editor.patterns_editor import (
+        PatternsFlowEditor,
+    )
+
+    dialog = ComponentEditDialog(component)
+    # patterns/flow/hooks редактируются таблицей, не JSON-секцией
+    assert isinstance(dialog._patterns_editor, PatternsFlowEditor)
+    assert dialog._json_edit is None
+    table = dialog._patterns_editor._table
+    assert table.rowCount() == 1
+    assert table.item(0, 0).text() == "p1"
+    assert table.item(0, 1).text() == "1 0"
+
+
+def test_form_patterns_editor_roundtrip(qapp):
+    component = {
+        "name": "bs",
+        "type": "beats_stream_timeline",
+        "bpm": 120.0,
+        "ticks_in_beat": 10,
+        "patterns": {"p1": {"structure": [1, 0]}},
+        "flow": ["p1"],
+        "hooks": {},
+    }
+    dialog = ComponentEditDialog(component)
+    editor = dialog._patterns_editor
+    editor._table.item(0, 1).setText("1 0 1")
+    dialog._accept()
+    assert dialog.result_component["patterns"]["p1"]["structure"] == [1, 0, 1]
+    assert dialog.result_component["flow"] == ["p1"]
+
+
+def test_form_patterns_editor_invalid_blocks_accept(qapp):
+    component = {
+        "name": "bs",
+        "type": "beats_stream_timeline",
+        "bpm": 120.0,
+        "ticks_in_beat": 10,
+        "patterns": {"p1": {"structure": [1, 0]}},
+        "flow": ["p1"],
+        "hooks": {},
+    }
+    dialog = ComponentEditDialog(component)
+    dialog._patterns_editor._table.item(0, 1).setText("1 x")
+    dialog._accept()
+    # accept заблокирован из-за ошибки структуры паттерна
+    assert dialog.result() == 0
+
+
+def test_form_hooks_editor_for_slides_stream(qapp):
+    component = {
+        "name": "ss",
+        "type": "slides_stream",
+        "hooks": {"on_recept_beat": "/path/to/script.py"},
+    }
+    from app.lib.component.ui.config_editor.hooks_editor import HooksEditor
+
+    dialog = ComponentEditDialog(component)
+    assert isinstance(dialog._hooks_editor, HooksEditor)
+    assert dialog._json_edit is None
+    table = dialog._hooks_editor._table
+    assert table.rowCount() == 2
+    assert table.item(0, 0).text() == "on_after_metadata_loaded"
+    assert table.item(1, 1).text() == "/path/to/script.py"
+    dialog._accept()
+    assert dialog.result_component["hooks"] == {
+        "on_recept_beat": "/path/to/script.py"
+    }
+
+
+def test_form_hooks_editor_empty_values_dropped(qapp):
+    component = {
+        "name": "sf",
+        "type": "slides_source_folder",
+        "path": "slides",
+        "hooks": {"on_load": ""},
+    }
+    dialog = ComponentEditDialog(component)
+    assert dialog._hooks_editor is not None
+    dialog._accept()
+    assert dialog.result_component["hooks"] == {}
+
+
+def test_form_ui_main_display_and_shortcuts_editors(qapp):
+    component = {
+        "name": "ui",
+        "type": "ui_main",
+        "main_window": {
+            "display": {
+                "scale_mode": "fit_blur_bg",
+                "background_color": "#101010",
+                "blur_radius": 12.0,
+            },
+            "shortcuts": [
+                {"trigger": "Ctrl+F", "action": "toggle_fullscreen"}
+            ],
+        },
+    }
+    dialog = ComponentEditDialog(component)
+    assert dialog._display_editor is not None
+    assert dialog._shortcuts_editor is not None
+    assert dialog._json_edit is None
+    dialog._display_editor._blur_spin.setValue(25.0)
+    dialog._shortcuts_editor._table.item(0, 0).setText("Ctrl+G")
+    dialog._accept()
+    main_window = dialog.result_component["main_window"]
+    assert main_window["display"]["blur_radius"] == 25.0
+    assert main_window["display"]["scale_mode"] == "fit_blur_bg"
+    assert main_window["shortcuts"][0]["trigger"] == "Ctrl+G"
+    assert main_window["shortcuts"][0]["action"] == "toggle_fullscreen"
+
+
+def test_form_ui_main_extra_main_window_keys_preserved(qapp):
+    component = {
+        "name": "ui",
+        "type": "ui_main",
+        "main_window": {
+            "overlay": {"widgets": []},
+            "display": {"scale_mode": "fit"},
+        },
+    }
+    dialog = ComponentEditDialog(component)
+    assert dialog._json_edit is not None  # overlay остаётся в JSON-секции
+    dialog._accept()
+    main_window = dialog.result_component["main_window"]
+    assert main_window["overlay"] == {"widgets": []}
+    assert main_window["display"]["scale_mode"] == "fit"

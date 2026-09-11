@@ -29,12 +29,17 @@ show help message and exit
 `-ng`, `--no-gui`:  
 > run application without GUI
 
+`-e`, `--edit`:  
+> open the configuration schema editor instead of running the application  
+> (see [Schema editor](../config-editor/index-en.md))
+
 ## Startup flow
 
 ```mermaid
 flowchart LR
     CLI["Command line"]
-    ARGS["parse_args()<br/>--config, --metadata, --log, --no-gui"]
+    ARGS["parse_args()<br/>--config, --metadata, --log, --no-gui, --edit"]
+    EDIT["Schema editor<br/>(--edit)"]
     CFG["config.json<br/>(--config)"]
     APP["QCoreApplication /<br/>QApplication (--gui/--no-gui)"]
     H["Host"]
@@ -44,6 +49,7 @@ flowchart LR
     CLI --> ARGS
     ARGS --> LOG
     ARGS --> PID
+    ARGS --> EDIT
     ARGS --> CFG --> H
     ARGS --> APP --> H
     H --> RUN["host.run()<br/>(linking components)"]

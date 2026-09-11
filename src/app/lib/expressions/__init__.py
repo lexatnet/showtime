@@ -54,7 +54,12 @@ def read_python_source(filename: str) -> str:
 
     Returns:
         Текст исходного кода.
+
+    Raises:
+        FileNotFoundError: файл не существует, но задан как .py-путь.
     """
+    if not is_script_file(filename):
+        raise FileNotFoundError(f"Script file does not exist: {filename!r}")
     with open(filename, "r", encoding="utf-8") as file:
         return file.read()
 
@@ -237,9 +242,11 @@ class Script:
             ScriptForbiddenNodeException: запрещённая конструкция
                 (импорт, доступ к атрибутам, f-строка).
             ScriptForbiddenNameException: имя вне белого списка.
+            FileNotFoundError: definition задан как путь .py,
+                но файла по нему нет.
         """
         source: str = definition
-        if is_script_file(definition):
+        if Path(definition).suffix == ".py":
             source = read_python_source(definition)
         validate_script_ast(source, context=None)
         self._code = compile(source, "<string>", "exec")

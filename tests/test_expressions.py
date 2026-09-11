@@ -86,10 +86,10 @@ def test_script_var_prefixed_user_variables_allowed():
     sc.exec({"get_slides": lambda: [1, 2, 3]})
 
 
-def test_script_nonexistent_py_path_raises_syntax_error(tmp_path):
+def test_script_nonexistent_py_path_raises_file_not_found(tmp_path):
     bad = tmp_path / "missing.py"
-    # path does not exist -> treated as source string text
-    with pytest.raises(SyntaxError):
+    # .py-путь без файла теперь явная ошибка, а не компиляция пути как кода
+    with pytest.raises(FileNotFoundError):
         Script(str(bad))
 
 

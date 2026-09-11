@@ -5,7 +5,7 @@ import signal
 import sys
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtCore import QCoreApplication
+from PySide6.QtCore import QCoreApplication, QTimer
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import QApplication
@@ -27,6 +27,55 @@ def create_app(gui: bool = True):
     if gui:
         return QApplication()
     return QCoreApplication()
+
+
+def run_config_editor(args: ArgNamespace, logger) -> None:
+    """Открыть редактор схемы конфигурации и выйти после его закрытия.
+
+    Конфиг загружается мягко: ошибки валидации не прерывают запуск —
+    редактор открывается с тем, что удалось распарсить (пустая схема
+    при полном провале), ошибки показываются валидацией при сохранении.
+
+    Args:
+        args: аргументы командной строки (путь к конфигу).
+        logger: логгер; также используется обработчиком SIGINT.
+    """
+    import json
+    import os
+
+    from marshmallow import ValidationError
+
+    from app.lib.component.ui.config_editor.editor_window import ConfigEditorWindow
+    from app.lib.component.ui.config_editor.model import EditorModel
+    from app.lib.config.data import ConfigDataSchema
+
+    app = create_app(gui=True)
+    # Ctrl+C в терминале завершает редактор так же, как обычный запуск.
+    # Python-обработчик сигнала получает управление только когда Qt-цикл
+    # просыпается; у редактора нет собственных таймеров, поэтому будим
+    # цикл периодическим нулевым таймером.
+    signal.signal(signal.SIGINT, get_sigint_handler(app=app, logger=logger))
+    keepalive = QTimer()
+    keepalive.setInterval(200)
+    keepalive.timeout.connect(lambda: None)
+    keepalive.start()
+    model = EditorModel()
+    if os.path.exists(args.config_file_path):
+        try:
+            with open(args.config_file_path, encoding="utf-8") as f:
+                data = json.load(f)
+            # валидируем через схему, но в модель берём сырьё:
+            # неизвестные/сложные секции должны сохраниться как есть
+            ConfigDataSchema().load(data)
+            model = EditorModel.from_config_data(data)
+        except (OSError, json.JSONDecodeError, ValidationError) as error:
+            logging.getLogger(__name__).warning(
+                "Config load for editor: %s — opening with empty schema", error
+            )
+    window = ConfigEditorWindow(model)
+    window.default_save_path = args.config_file_path
+    window.show()
+    app.exec()
 
 
 def get_sigint_handler(app: QCoreApplication, logger):
@@ -54,6 +103,11 @@ def main(args: ArgNamespace) -> None:
     setup_logger(level=args.logging_level.to_logging_level())
     save_pid()
     logger = logging.getLogger(__name__)
+
+    if getattr(args, "edit", False):
+        run_config_editor(args, logger)
+        return
+
     config = Config(args)
 
     app = create_app(args.gui)

@@ -30,6 +30,7 @@ from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 DIST_DIR = PROJECT_DIR / "dist"
+BUILD_DIR = PROJECT_DIR / "build"
 
 ARTIFACT_NAMES = {
     ("linux", "linux"): "showtime.linux.x64.bin",
@@ -81,6 +82,13 @@ def pyinstaller_command(target: str) -> list[str]:
             "--onefile",
             "--name",
             "showtime",
+            # спека и рабочие файлы — в build/, не в корне репозитория
+            "--distpath",
+            "dist",
+            "--workpath",
+            str(BUILD_DIR / "pyi-work"),
+            "--specpath",
+            str(BUILD_DIR / "pyi-work"),
             "src/main.py",
         ]
     if target == "windows" and current_os() == "linux":
@@ -151,7 +159,7 @@ def _build_windows_via_wine(env: dict[str, str]) -> None:
         f"     '--onefile', '--name', 'showtime.exe',\n"
         f"     '--distpath', r'{project_w}\\dist',\n"
         f"     '--workpath', r'C:pyi-work',\n"
-        f"     '--specpath', r'{project_w}',\n"
+        f"     '--specpath', r'C:pyi-work',\n"
         f"     r'{project_w}\\src\\main.py'],\n"
         "    cwd=r'" + project_w + "',\n"
         "    stdout=log, stderr=subprocess.STDOUT,\n"

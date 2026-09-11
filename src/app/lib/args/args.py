@@ -37,6 +37,7 @@ class ArgNamespace(Protocol):
     config_file_path: str
     logging_level: LoggingLevel
     gui: bool
+    edit: bool
 
 
 parser = argparse.ArgumentParser(
@@ -101,6 +102,15 @@ parser.add_argument(
     default=True,
     help="run with gui",
     action="store_false",
+)
+
+parser.add_argument(
+    "-e",
+    "--edit",
+    dest="edit",
+    default=False,
+    help="open the configuration schema editor instead of running the app",
+    action="store_true",
 )
 
 

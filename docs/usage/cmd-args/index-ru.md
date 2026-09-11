@@ -29,12 +29,17 @@
 `-ng`, `--no-gui`:  
 > запустить приложение без графического интерфейса
 
+`-e`, `--edit`:  
+> открыть редактор схемы конфигурации вместо запуска приложения  
+> (см. [Редактор схемы](../config-editor/index-ru.md))
+
 ## Поток запуска
 
 ```mermaid
 flowchart LR
     CLI["Командная строка"]
-    ARGS["parse_args()<br/>--config, --metadata, --log, --no-gui"]
+    ARGS["parse_args()<br/>--config, --metadata, --log, --no-gui, --edit"]
+    EDIT["Редактор схемы<br/>(--edit)"]
     CFG["config.json<br/>(--config)"]
     APP["QCoreApplication /<br/>QApplication (--gui/--no-gui)"]
     H["Host"]
@@ -44,6 +49,7 @@ flowchart LR
     CLI --> ARGS
     ARGS --> LOG
     ARGS --> PID
+    ARGS --> EDIT
     ARGS --> CFG --> H
     ARGS --> APP --> H
     H --> RUN["host.run()<br/>(линковка компонентов)"]

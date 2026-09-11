@@ -104,3 +104,7 @@ flowchart LR
     UI -->|metadata_control: request/reply| MD
     SLS -->|metadata_control: request/reply| MD
 ```
+
+## Visual schema editing
+
+Components and connections can be configured visually in the [schema editor](../config-editor/index-en.md) (`-e` / `--edit` run mode).

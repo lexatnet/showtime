@@ -1,0 +1,200 @@
+"""Окно редактора схемы: сцена графа + панель инструментов + сохранение."""
+
+import json
+import logging
+
+# pylint: disable-next=no-name-in-module
+from PySide6.QtGui import QAction, QPainter
+
+# pylint: disable-next=no-name-in-module
+from PySide6.QtWidgets import (
+    QFileDialog,
+    QGraphicsView,
+    QMainWindow,
+    QMessageBox,
+    QToolBar,
+)
+
+from app.lib.component.ui.config_editor.model import EditorModel
+from app.lib.config.config import format_validation_error
+from app.lib.config.data import ConfigDataSchema
+
+from .scene import EditorScene
+
+logger = logging.getLogger(__name__)
+
+
+class ConfigEditorWindow(QMainWindow):
+    """Окно визуального редактора конфигурации."""
+
+    def __init__(self, model: EditorModel, parent=None) -> None:
+        super().__init__(parent)
+        self.model = model
+        self.setWindowTitle("Редактор схемы")
+        self.resize(1000, 640)
+        self.default_save_path: str | None = None
+        self._update_title()
+
+        self.scene = EditorScene(model, self)
+        self.scene.link_created = self.create_link_dialog
+        self.scene.edge_action = self.on_edge_action
+        self.view = QGraphicsView(self.scene)
+        self.view.setRenderHint(QPainter.RenderHint.Antialiasing)
+        self.setCentralWidget(self.view)
+
+        self._toolbar = QToolBar()
+        self.addToolBar(self._toolbar)
+
+        open_action = QAction("Открыть…", self)
+        open_action.triggered.connect(self.open_config)
+        self._toolbar.addAction(open_action)
+
+        layout_action = QAction("Упорядочить", self)
+        layout_action.triggered.connect(self.auto_layout)
+        self._toolbar.addAction(layout_action)
+
+        add_action = QAction("Добавить компонент", self)
+        add_action.triggered.connect(self.add_component_dialog)
+        self._toolbar.addAction(add_action)
+
+        save_action = QAction("Сохранить…", self)
+        save_action.triggered.connect(self.save_as)
+        self._toolbar.addAction(save_action)
+
+    # ------------------------------ связи -------------------------------
+
+    def create_link_dialog(self, source: str, target: str) -> None:
+        """Диалог протоколов для новой связи source -> target."""
+        from .link_dialog import LinkProtocolsDialog
+
+        dialog = LinkProtocolsDialog(source, target, selected=[], parent=self)
+        if dialog.exec() and dialog.protocols:
+            self.model.add_link(source, target, dialog.protocols)
+            self.scene.rebuild()
+
+    def on_edge_action(self, edge, action: str) -> None:
+        """Меню ребра: изменить протоколы / удалить связь."""
+        from .link_dialog import LinkProtocolsDialog
+
+        source, target = edge.source.name, edge.target.name
+        if action == "remove":
+            self.model.remove_link(source, target)
+            self.scene.rebuild()
+            return
+        if action == "edit":
+            connection = self.model.connection_for_link(source, target)
+            selected = connection.protocols if connection else []
+            dialog = LinkProtocolsDialog(source, target, selected=selected, parent=self)
+            if dialog.exec() and dialog.protocols is not None:
+                if dialog.protocols:
+                    self.model.set_link_protocols(source, target, dialog.protocols)
+                else:
+                    self.model.remove_link(source, target)
+                self.scene.rebuild()
+
+    # --------------------------- операции ------------------------------
+
+    def auto_layout(self) -> None:
+        """Упорядочить блоки автоматически и перерисовать сцену."""
+        self.model.auto_layout()
+        self.scene.rebuild()
+
+    def open_config(self) -> None:
+        """Загрузить конфигурацию из выбранного JSON-файла."""
+        from marshmallow import ValidationError
+
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Открыть конфигурацию", "", "JSON (*.json)"
+        )
+        if not path:
+            return
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+            ConfigDataSchema().load(data)
+            self.model = EditorModel.from_config_data(data)
+        except (OSError, json.JSONDecodeError, ValidationError) as error:
+            QMessageBox.warning(self, "Ошибка загрузки", str(error))
+            return
+        self.default_save_path = path
+        self.scene = EditorScene(self.model, self)
+        self.scene.link_created = self.create_link_dialog
+        self.scene.edge_action = self.on_edge_action
+        self.view.setScene(self.scene)
+        self._update_title()
+
+    def _update_title(self) -> None:
+        """Заголовок окна: имя редактируемого конфига."""
+        if self.default_save_path:
+            self.setWindowTitle(f"Редактор схемы — {self.default_save_path}")
+        else:
+            self.setWindowTitle("Редактор схемы")
+
+    def add_component_dialog(self) -> None:
+        from .dialogs import AddComponentDialog
+
+        dialog = AddComponentDialog(self)
+        if dialog.exec() and dialog.component is not None:
+            self.model.add_component(dialog.component)
+            self.scene.rebuild()
+
+    def edit_component(self, name: str) -> None:
+        from .component_form import ComponentEditDialog
+
+        component = self.model.find_component(name)
+        dialog = ComponentEditDialog(component, self)
+        if dialog.exec():
+            new_name = dialog.new_name
+            if new_name != name:
+                self.model.rename_component(name, new_name)
+            updated = dialog.result_component
+            self.model.update_component(new_name, updated)
+            self.scene.rebuild()
+
+    def remove_component(self, name: str) -> None:
+        answer = QMessageBox.question(
+            self,
+            "Удалить компонент",
+            f"Удалить компонент «{name}» и все его связи?",
+        )
+        if answer == QMessageBox.StandardButton.Yes:
+            self.model.remove_component(name)
+            self.scene.rebuild()
+
+    # --------------------------- сохранение ----------------------------
+
+    def save_as(self) -> None:
+        if self.default_save_path:
+            self.save_to(self.default_save_path)
+            return
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Сохранить конфигурацию", "", "JSON (*.json)"
+        )
+        if not path:
+            return
+        self.save_to(path)
+
+    def save_to(self, path: str) -> list[str]:
+        """Сохранить конфиг; вернуть список ошибок валидации (пуст — ок)."""
+        errors = self.validate()
+        if errors:
+            QMessageBox.warning(self, "Ошибки валидации", "\n".join(errors))
+            return errors
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(self.model.to_config_data(), f, indent=2, ensure_ascii=False)
+        return []
+
+    def validate(self) -> list[str]:
+        schema = ConfigDataSchema()
+        try:
+            schema.load(self.model.to_config_data())
+        except Exception as error:  # pylint: disable=broad-exception-caught
+            return format_validation_error(
+                getattr(error, "messages", None) or str(error)
+            )
+        return []
+
+
+__all__ = [
+    "ConfigEditorWindow",
+]
