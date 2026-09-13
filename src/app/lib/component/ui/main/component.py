@@ -1,5 +1,7 @@
 """UI-компонент главного окна: связывает каналы с MainWindow."""
 
+from typing import Callable
+
 from app.lib.channel.base import (
     ExceptionConnectSourceAsTarget,
     ExceptionConnectTargetAsSource,
@@ -19,6 +21,8 @@ from app.lib.channel.beats_stream_timeline_control import (
 )
 from app.lib.channel.connection_role import ConnectionRole
 from app.lib.channel.metadata_control import (
+    AllTagsResponse,
+    GetAllTagsRequest,
     GetMetadataRequest,
     GetMetadataResponse,
     MetadataControlChannel,
@@ -65,26 +69,23 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
 
     def connect_channel(self, role: ConnectionRole, channel) -> bool:
         """Раздать канал по протоколу соответствующему методу подключения."""
-        if isinstance(channel, BeatsStreamChannel):
-            self.connect_beats_stream_channel(role=role, channel=channel)
-            return True
-        if isinstance(channel, BeatsStreamControlChannel):
-            self.connect_beats_stream_control_channel(role=role, channel=channel)
-            return True
-        if isinstance(channel, BeatsStreamTimelineControlChannel):
-            self.connect_beats_stream_timeline_control_channel(
-                role=role, channel=channel
-            )
-            return True
-        if isinstance(channel, SlidesStreamChannel):
-            self.connect_slides_stream_channel(role=role, channel=channel)
-            return True
-        if isinstance(channel, SlidesStreamControlChannel):
-            self.connect_slides_stream_control_channel(role=role, channel=channel)
-            return True
-        if isinstance(channel, MetadataControlChannel):
-            self.connect_metadata_control_channel(role=role, channel=channel)
-            return True
+        handlers: dict[
+            type,
+            Callable[..., None],
+        ] = {
+            BeatsStreamChannel: self.connect_beats_stream_channel,
+            BeatsStreamControlChannel: self.connect_beats_stream_control_channel,
+            BeatsStreamTimelineControlChannel: (
+                self.connect_beats_stream_timeline_control_channel
+            ),
+            SlidesStreamChannel: self.connect_slides_stream_channel,
+            SlidesStreamControlChannel: self.connect_slides_stream_control_channel,
+            MetadataControlChannel: self.connect_metadata_control_channel,
+        }
+        for channel_type, handler in handlers.items():
+            if isinstance(channel, channel_type):
+                handler(role=role, channel=channel)
+                return True
         if super().connect_channel(role, channel):
             return True
         raise ExceptionUnknownChannel(channel=channel)
@@ -131,7 +132,6 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
         """Подключить канал управления потоком слайдов (UI — источник)."""
         if role == ConnectionRole.SOURCE:
             channel.connect_source_channel(self.slides_stream_control_channel)
-            self.slides_stream_control_channel.signal_get_state.emit()
             return
         raise ExceptionConnectSourceAsTarget(channel=channel)
 
@@ -215,6 +215,7 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
             channel_name = f"{self.objectName()}/{Protocol.METADATA_CONTROL}"
             channel = MetadataControlChannel(parent=self, objectName=channel_name)
             channel.signal_metadata.connect(self.on_signal_metadata_metadata)
+            channel.signal_all_tags.connect(self.on_signal_metadata_all_tags)
             self._metadata_control_channel = channel
         return self._metadata_control_channel
 
@@ -276,8 +277,10 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
         """Запросить метаданные по идентификаторам слайдов."""
         if self.metadata_control_channel_connected:
             self.slide_metadata = None
-            self.metadata_control_channel.signal_get_metadata.emit(
-                GetMetadataRequest(ids=ids)
+            self.send(
+                self.metadata_control_channel,
+                self.metadata_control_channel.signal_get_metadata,
+                GetMetadataRequest(ids=ids),
             )
 
     def timeline_status_to_main_ui_status(
@@ -315,32 +318,59 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
         if len(data.data):
             self.slide_metadata = data.data[0]
 
+    def on_signal_metadata_all_tags(self, data: AllTagsResponse):
+        """Принять все теги хранилища метаданных и передать в окно."""
+        self.ui_main_window.on_all_tags(data.tags)
+
     def display_next_slide(self) -> None:
         """Отправить команду показа следующего слайда."""
-        self.slides_stream_control_channel.signal_action.emit(
-            SlidesStreamControlActionData(action=SlidesStreamControlAction.NEXT_SLIDE)
+        self.send(
+            self.slides_stream_control_channel,
+            self.slides_stream_control_channel.signal_action,
+            SlidesStreamControlActionData(action=SlidesStreamControlAction.NEXT_SLIDE),
         )
 
     def display_prev_slide(self) -> None:
         """Отправить команду показа предыдущего слайда."""
-        self.slides_stream_control_channel.signal_action.emit(
-            SlidesStreamControlActionData(action=SlidesStreamControlAction.PREV_SLIDE)
+        self.send(
+            self.slides_stream_control_channel,
+            self.slides_stream_control_channel.signal_action,
+            SlidesStreamControlActionData(action=SlidesStreamControlAction.PREV_SLIDE),
         )
 
     def on_toggle_pause(self) -> None:
         """Переключить старт/стоп потока битов по статусу UI."""
-        if self.ui_main_window.status in [MainUIStatus.PAUSED, MainUIStatus.IDLE]:
-            self.beats_stream_control_channel.signal_action.emit(
-                BeatsStreamControlActionData(action=BeatsStreamControlAction.START)
-            )
-        else:
-            self.beats_stream_control_channel.signal_action.emit(
-                BeatsStreamControlActionData(action=BeatsStreamControlAction.STOP)
-            )
+        action = (
+            BeatsStreamControlAction.START
+            if self.ui_main_window.status in [MainUIStatus.PAUSED, MainUIStatus.IDLE]
+            else BeatsStreamControlAction.STOP
+        )
+        self.send(
+            self.beats_stream_control_channel,
+            self.beats_stream_control_channel.signal_action,
+            BeatsStreamControlActionData(action=action),
+        )
 
     def on_signal_host_connected(self):
         """Запросить текущее состояние после подключения к хосту."""
-        self.beats_stream_control_channel.signal_get_state.emit()
+        self.send(
+            self.beats_stream_control_channel,
+            self.beats_stream_control_channel.signal_get_state,
+        )
+        self.send(
+            self.slides_stream_control_channel,
+            self.slides_stream_control_channel.signal_get_state,
+        )
+        self.load_all_tags()
+
+    def load_all_tags(self) -> None:
+        """Запросить все теги хранилища для подсказок автодополнения."""
+        if self.metadata_control_channel_connected:
+            self.send(
+                self.metadata_control_channel,
+                self.metadata_control_channel.signal_get_all_tags,
+                GetAllTagsRequest(),
+            )
 
     @property
     def tap_receptor(self) -> TapReceptor:
@@ -355,7 +385,11 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
         self.logger.debug("tap_tempo() .bpm %s", self.tap_receptor.bpm)
         if self.tap_receptor.bpm is not None:
             self.logger.debug("self.tap_receptor.bpm %s", self.tap_receptor.bpm)
-            self.beats_stream_control_channel.signal_set_bpm.emit(self.tap_receptor.bpm)
+            self.send(
+                self.beats_stream_control_channel,
+                self.beats_stream_control_channel.signal_set_bpm,
+                self.tap_receptor.bpm,
+            )
 
     def reset_tap_tempo(self) -> None:
         """Сбросить накопленные тапы."""
@@ -364,8 +398,10 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
     def set_slide_metadata(self, data: Metadata) -> None:
         """Отправить метаданные на сохранение."""
         if self.metadata_control_channel_connected:
-            self.metadata_control_channel.signal_set_metadata.emit(
-                SetMetadataRequest(data=[data])
+            self.send(
+                self.metadata_control_channel,
+                self.metadata_control_channel.signal_set_metadata,
+                SetMetadataRequest(data=[data]),
             )
 
     def send_timeline_action(
@@ -377,7 +413,11 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
             action: Команда, пришедшая от окна (слот сигнала
                 ``signal_timeline_action``).
         """
-        self.beats_stream_timeline_control_channel.signal_action.emit(action)
+        self.send(
+            self.beats_stream_timeline_control_channel,
+            self.beats_stream_timeline_control_channel.signal_action,
+            action,
+        )
 
 
 __all__ = ["MainUIComponent"]

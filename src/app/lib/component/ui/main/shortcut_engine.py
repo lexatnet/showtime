@@ -50,7 +50,7 @@ class ShortcutEngine:
             "cancel_action",
             "show_tags_dialog",
             "vote_slide",
-            "toggle_listen_hotkeys",
+            "push_slide_metadata",
         }
     )
 

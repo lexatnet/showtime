@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QInputDialog
 
 from app.lib.dto.component.metadata.metadata import Metadata
 
+from ..common.geometry_memo import GeometryMemo, run_dialog_with_geometry
 from .tags.suggestions import TagsSuggestionsStore
 from .tags.tags_input_dialog import TagsInputDialog
 
@@ -38,7 +39,15 @@ class TagsController:
         self._window: "MainWindow" = window
         self._logger = logger
         self._suggestions = TagsSuggestionsStore()
-        self._saved_dialog_geometry: bytes | None = None
+        self._geometry = GeometryMemo()
+
+    def set_base_tags(self, tags: list[str]) -> None:
+        """Задать базовые подсказки (все теги из хранилища метаданных).
+
+        Недавние теги текущей сессии остаются впереди — их вес выше.
+        """
+        self._suggestions.set_base(tags)
+        self._logger.info("base tag suggestions loaded: %d", len(tags))
 
     @property
     def suggestions(self) -> list[str]:
@@ -76,24 +85,19 @@ class TagsController:
                 parent=self._window,
             )
 
-            # Restore the position/size from the previous call if it exists
-            if self._saved_dialog_geometry is not None:
-                dialog.restoreGeometry(self._saved_dialog_geometry)
-
+            self._geometry.restore(dialog)
             dialog.tags_widget.line_edit.setFocus()
 
             # exec() blocks code progression until the dialog frame closes
-            if dialog.exec() == TagsInputDialog.DialogCode.Accepted:
+            if (
+                run_dialog_with_geometry(dialog, self._geometry)
+                == TagsInputDialog.DialogCode.Accepted
+            ):
                 selected_tags = dialog.get_selected_tags()
                 new_tags = [i for i in selected_tags if i not in tags_list]
                 self._suggestions.add(new_tags)
                 metadata.tags = selected_tags
                 self._window.push_slide_metadata(metadata)
-
-            # Extract and save the final window layout before it is garbage
-            # collected; convert to bytes via bytes() since QByteArray can
-            # clear out of-scope data.
-            self._saved_dialog_geometry = bytes(dialog.saveGeometry().data())
 
     def vote_slide(self, metadata: Metadata) -> None:
         """Модально запросить оценку слайда и сохранить её в метаданных.

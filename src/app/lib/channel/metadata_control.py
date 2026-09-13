@@ -11,6 +11,18 @@ from app.lib.dto.connection.protocol import Protocol
 
 
 @dataclass
+class GetAllTagsRequest:
+    """Запрос полного списка тегов из хранилища метаданных."""
+
+
+@dataclass
+class AllTagsResponse:
+    """Ответ провайдера: полный список тегов."""
+
+    tags: list[str]
+
+
+@dataclass
 class GetMetadataRequest:
     """Запрос метаданных по списку идентификаторов."""
 
@@ -40,15 +52,20 @@ class MetadataControlChannel(BaseChannel["MetadataControlChannel"]):
 
     Направления сигналов:
     - SOURCE_TO_TARGET — запросы потребителей: ``signal_get_metadata``,
-      ``signal_set_metadata``;
-    - TARGET_TO_SOURCE — ответ провайдера: ``signal_metadata``.
+      ``signal_set_metadata``, ``signal_get_all_tags``;
+    - TARGET_TO_SOURCE — ответ провайдера: ``signal_metadata``,
+      ``signal_all_tags``.
     """
 
+    signal_get_all_tags = Signal(GetAllTagsRequest)
+    signal_all_tags = Signal(AllTagsResponse)
     signal_get_metadata = Signal(GetMetadataRequest)
     signal_metadata = Signal(GetMetadataResponse)
     signal_set_metadata = Signal(SetMetadataRequest)
 
     signal_decl = [
+        SignalDecl("signal_get_all_tags", SignalDirection.SOURCE_TO_TARGET),
+        SignalDecl("signal_all_tags", SignalDirection.TARGET_TO_SOURCE),
         SignalDecl("signal_get_metadata", SignalDirection.SOURCE_TO_TARGET),
         SignalDecl("signal_metadata", SignalDirection.TARGET_TO_SOURCE),
         SignalDecl("signal_set_metadata", SignalDirection.SOURCE_TO_TARGET),
@@ -67,4 +84,11 @@ class MetadataControlChannel(BaseChannel["MetadataControlChannel"]):
         )
 
 
-__all__ = ["MetadataControlChannel"]
+__all__ = [
+    "AllTagsResponse",
+    "GetAllTagsRequest",
+    "GetMetadataRequest",
+    "GetMetadataResponse",
+    "MetadataControlChannel",
+    "SetMetadataRequest",
+]

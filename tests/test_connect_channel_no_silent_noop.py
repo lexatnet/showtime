@@ -46,13 +46,17 @@ def test_ui_get_state_request_reaches_slides_stream(qapp):
     link = SlidesStreamControlChannel(parent=ui, objectName="link")
     ui.connect_channel(role=ConnectionRole.SOURCE, channel=link)
     stream.connect_channel(role=ConnectionRole.TARGET, channel=link)
+    # контракт готовности: линковка завершена — emit-ы разрешены
+    link.mark_linking_complete()
+    # остальные локальные каналы UI тоже получают готовность линкером
+    ui.beats_stream_control_channel.mark_linking_complete()
+    ui.beats_stream_timeline_control_channel.mark_linking_complete()
 
-    # connect_slides_stream_control_channel у UI эмитит signal_get_state;
+    # Стартовый запрос у UI идёт из on_signal_host_connected (после линковки);
     # до фикса слайдстрим его не слушал — состояние не приходило никогда.
     received: list = []
     ui.slides_stream_control_channel.signal_state.connect(received.append)
-    # Повторный явный запрос — теперь должен дойти и вернуться
-    ui.slides_stream_control_channel.signal_get_state.emit()
+    ui.on_signal_host_connected()
     assert len(received) == 1
 
 

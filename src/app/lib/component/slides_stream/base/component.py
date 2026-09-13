@@ -178,12 +178,19 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
 
     def emit_current_slide(self):
         if self.current_slide:
-            self.slides_stream_channel.signal_slide.emit(self.current_slide)
+            self.send(
+                self.slides_stream_channel,
+                self.slides_stream_channel.signal_slide,
+                self.current_slide,
+            )
             self.send_state()
 
     def on_signal_slides_source_state(self, data: SlidesSourceStateData):
         if data.state == SlidesSourceState.READY:
-            self.slides_source_channel.signal_get_slides.emit()
+            self.send(
+                self.slides_source_channel,
+                self.slides_source_channel.signal_get_slides,
+            )
 
     def on_signal_slides_source_slides(self, data: SlidesData):
         self.playlist.slides = data.slides
@@ -192,8 +199,10 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
 
     def load_metadata(self):
         ids = [slide.path for slide in self.playlist.slides]
-        self.metadata_control_channel.signal_get_metadata.emit(
-            GetMetadataRequest(ids=ids)
+        self.send(
+            self.metadata_control_channel,
+            self.metadata_control_channel.signal_get_metadata,
+            GetMetadataRequest(ids=ids),
         )
 
     def on_signal_slides_stream_control_action(
@@ -234,14 +243,19 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
         self.playlist.previous()
 
     def on_signal_host_connected(self):
-        self.slides_source_channel.signal_get_state.emit()
+        self.send(
+            self.slides_source_channel,
+            self.slides_source_channel.signal_get_state,
+        )
 
     def send_state(self):
-        self.slides_stream_control_channel.signal_state.emit(
+        self.send(
+            self.slides_stream_control_channel,
+            self.slides_stream_control_channel.signal_state,
             SlidesStreamControlStateData(
                 slides_count=len(self.playlist),
                 current_slide_index=self.playlist.current_index,
-            )
+            ),
         )
 
     @property

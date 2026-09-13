@@ -71,11 +71,6 @@ class TimelineBeatsStreamComponent(
         if role == ConnectionRole.TARGET:
             self.logger.debug("connect_beats_stream_timeline_control_channel")
             channel.connect_target_channel(self.beats_stream_timeline_control_channel)
-            self.beats_stream_timeline_control_channel.signal_action.emit(
-                BeatsStreamTimelineControlActionData(
-                    action=BeatsStreamTimelineControlAction.RESET_BEAT
-                )
-            )
             return
         raise ExceptionConnectTargetAsSource(channel=channel)
 
@@ -129,7 +124,9 @@ class TimelineBeatsStreamComponent(
 
     def on_signal_beats_stream_timeline_control_get_state(self) -> None:
         self.logger.debug("on_signal_beats_stream_timeline_control_get_state")
-        self.beats_stream_timeline_control_channel.signal_state.emit(
+        self.send(
+            self.beats_stream_timeline_control_channel,
+            self.beats_stream_timeline_control_channel.signal_state,
             BeatsStreamTimelineControlStateData(
                 timeline=[
                     PatternConfig(name=name, structure=pattern.structure)
@@ -141,7 +138,7 @@ class TimelineBeatsStreamComponent(
                 current_pattern_beat_index=self.timeline.current_pattern_beat_index,
                 status=self.status,
                 bpm=self.bpm.value,
-            )
+            ),
         )
 
     @property
@@ -161,7 +158,9 @@ class TimelineBeatsStreamComponent(
         beat = self.timeline.tick()
         if beat:
             self.logger.debug("beat")
-            self.beats_stream_channel.signal_beat.emit(beat)
+            self.send(
+                self.beats_stream_channel, self.beats_stream_channel.signal_beat, beat
+            )
 
     def start(self) -> None:
         self.logger.info("start")
@@ -181,7 +180,11 @@ class TimelineBeatsStreamComponent(
     @status.setter
     def status(self, status: Status):
         self._status = status
-        self.beats_stream_control_channel.signal_status_updated.emit(status)
+        self.send(
+            self.beats_stream_control_channel,
+            self.beats_stream_control_channel.signal_status_updated,
+            status,
+        )
 
     @property
     def timeline(self) -> Timeline:
@@ -207,7 +210,11 @@ class TimelineBeatsStreamComponent(
     def set_bpm(self, bpm: float):
         self.bpm.value = bpm
         self.timer.setInterval(self.timer_interval.milliseconds)
-        return self.beats_stream_control_channel.signal_bpm_updated.emit(bpm)
+        self.send(
+            self.beats_stream_control_channel,
+            self.beats_stream_control_channel.signal_bpm_updated,
+            bpm,
+        )
 
     def on_signal_beats_stream_control_action(
         self, action: BeatsStreamControlActionData
@@ -222,8 +229,10 @@ class TimelineBeatsStreamComponent(
         self.set_bpm(bpm=bpm)
 
     def on_signal_beats_stream_control_get_state(self) -> None:
-        self.beats_stream_control_channel.signal_state.emit(
-            BeatsStreamControlStateData(status=self.status, bpm=self.bpm.value)
+        self.send(
+            self.beats_stream_control_channel,
+            self.beats_stream_control_channel.signal_state,
+            BeatsStreamControlStateData(status=self.status, bpm=self.bpm.value),
         )
 
 

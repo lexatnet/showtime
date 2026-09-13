@@ -13,6 +13,7 @@ from PySide6.QtCore import QObject
 
 from app.lib.channel.base import (
     BaseChannel,
+    ExceptionChannelNotReady,
     ExceptionConnectSourceAsTarget,
 )
 from app.lib.channel.connection_role import ConnectionRole
@@ -21,6 +22,19 @@ from app.lib.dto.component.base import BaseComponentConfig
 from app.lib.dto.connection.protocol import Protocol
 
 logger = logging.getLogger(__name__)
+
+
+def _signal_name(channel: "BaseChannel[Any]", signal) -> str:
+    """Достать имя Qt-сигнала для сообщений об ошибках и логов.
+
+    PySide6 не даёт имя у SignalInstance напрямую — ищем по signal_decl
+    канала; для прочих сигналов возвращаем repr.
+    """
+    for decl in type(channel).signal_decl:
+        if getattr(channel, decl.name) is signal:
+            return decl.name
+    return repr(signal)
+
 
 T = TypeVar("T", bound=BaseComponentConfig)
 
@@ -62,6 +76,12 @@ class BaseComponent(QObject, Generic[T]):
     линка хост уведомляет компонент через ``signal_connected``
     (обработчик ``on_signal_host_connected`` — точка для стартовых
     запросов, например передать текущее состояние).
+
+    Контракт использования каналов: компонент может отправлять сигналы
+    по каналу только после завершения линковки — в обработчиках
+    ``on_signal_host_connected`` и позже. Метод ``send`` проверяет
+    готовность канала и падает с ``ExceptionChannelNotReady``,
+    превращая «молча потерянный сигнал» в диагностируемую ошибку.
     """
 
     def __init__(self, /, parent: QObject | None, *, config: T) -> None:
@@ -75,6 +95,25 @@ class BaseComponent(QObject, Generic[T]):
             },
         )
         self._host_channel: HostChannel | None = None
+
+    def send(self, channel: BaseChannel[Any], signal, /, *args) -> None:
+        """Отправить сигнал по каналу с проверкой готовности.
+
+        Args:
+            channel: Канал-линк, по которому отправляется сигнал.
+            signal: Qt-сигнал канала.
+            args: Аргументы сигнала.
+
+        Raises:
+            ExceptionChannelNotReady: линковка ещё не завершена — сигнал
+                был бы потерян молча.
+        """
+        try:
+            channel.check_ready(_signal_name(channel, signal))
+        except ExceptionChannelNotReady:
+            self.logger.exception("premature send on channel %s", channel.objectName())
+            raise
+        signal.emit(*args)
 
     def connect_channel(
         self, role: ConnectionRole, channel: "BaseChannel[Any]"

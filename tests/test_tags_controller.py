@@ -54,3 +54,20 @@ def test_suggestions_accumulate_through_window(ui):
     window._tags_controller._suggestions.add(["animal.mammal"])
     window._tags_controller._suggestions.add(["animal.mammal"])
     assert window.tags_suggestions == ["animal", "animal.mammal"]
+
+
+def test_on_all_tags_loads_base_suggestions(ui):
+    """on_all_tags окна передаёт теги хранилища в контроллер."""
+    window = ui.ui_main_window
+    window._tags_controller._suggestions.add(["recent"])
+    window.on_all_tags(["old.a", "recent"])
+    assert window.tags_suggestions == ["recent", "old", "old.a"]
+
+
+def test_metadata_all_tags_signal_delivers_to_window(ui):
+    """Сигнал all_tags канала доходит до окна (сквозной)."""
+    from app.lib.channel.metadata_control import AllTagsResponse
+
+    ui.ui_main_window  # создать окно и канал
+    ui.metadata_control_channel.signal_all_tags.emit(AllTagsResponse(tags=["x.y"]))
+    assert ui.ui_main_window.tags_suggestions == ["x", "x.y"]

@@ -18,5 +18,13 @@ class MetadataProvider:
     def get(self, ids: list[str]) -> list[Metadata]:
         return [self._map[_id] for _id in ids if _id in self._map]
 
+    def all_tags(self) -> list[str]:
+        """Собрать все теги всех метаданных без дублей (порядок стабильный)."""
+        tags: dict[str, None] = {}
+        for metadata in self._map.values():
+            for tag in metadata.tags or []:
+                tags.setdefault(tag)
+        return list(tags)
+
     def dump(self) -> list[dict]:
         return [dc_asdict(metadata) for metadata in self._map.values() if metadata]

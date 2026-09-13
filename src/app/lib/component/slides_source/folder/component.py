@@ -19,13 +19,19 @@ class FolderSlidesSourceComponent(
         super().__init__(parent=parent, config=config)
 
     def on_signal_slides_source_get_state(self) -> None:
-        self.slides_source_channel.signal_state.emit(
-            SlidesSourceStateData(state=SlidesSourceState.READY)
+        self.send(
+            self.slides_source_channel,
+            self.slides_source_channel.signal_state,
+            SlidesSourceStateData(state=SlidesSourceState.READY),
         )
 
     def on_signal_slides_source_get_slides(self) -> None:
         slides = self.load()
-        self.slides_source_channel.signal_slides.emit(SlidesData(slides=slides))
+        self.send(
+            self.slides_source_channel,
+            self.slides_source_channel.signal_slides,
+            SlidesData(slides=slides),
+        )
 
     # TODO: implement async load
     def load(self) -> list[Slide]:

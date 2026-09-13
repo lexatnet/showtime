@@ -218,7 +218,7 @@ flowchart LR
 | `tap_tempo` | задание темпа постукиванием (tap tempo) |
 | `reset_tap_tempo` | сброс tap tempo |
 | `toggle_pause` | пауза/продолжение |
-| `toggle_listen_hotkeys` | переключить обработку горячих клавиш |
+| `push_slide_metadata` | сохранить метаданные текущего слайда |
 | `reset_beat_progress` | сброс прогресса бита |
 | `next_beat` | следующий бит |
 | `prev_beat` | предыдущий бит |

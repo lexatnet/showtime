@@ -29,7 +29,7 @@ List of available `action` values:
 | `tap_tempo` | tap tempo |
 | `reset_tap_tempo` | reset tap tempo |
 | `toggle_pause` | pause/resume |
-| `toggle_listen_hotkeys` | toggle hotkey handling |
+| `push_slide_metadata` | save current slide metadata |
 | `reset_beat_progress` | reset beat progress |
 | `next_beat` | next beat |
 | `prev_beat` | previous beat |
@@ -68,7 +68,21 @@ Instead of an action you may specify a path to a Python script. The script runs 
 
 Scripts run in a sandbox: only context functions and `var_`-prefixed variables are available; f-strings, attribute access (`x.y`) and names outside the context are forbidden — a script with a forbidden construct is rejected at config load.
 
-## Example (from the example config)
+## Tags and rating dialogs
+
+The `show_tags_dialog` action (key `T` in the example config) opens a modal dialog for editing the current slide's tags; `vote_slide` (`V`) opens the rating dialog.
+
+Tag suggestions in the dialog:
+
+- base level — all tags from the metadata store (`--metadata`);
+- tags added recently in this session are shown first (higher weight);
+- tags with a `.` separator (e.g. `animal.mammal.canine`) expand into suggestions for every hierarchy level: `animal`, `animal.mammal`, `animal.mammal.canine`.
+
+The dialog position and size are remembered between openings (within a single application run).
+
+## Example configuration
+
+Example script bindings (the current example config's `shortcuts` section contains only built-in actions — scripts can be added following this sample):
 
 ```json
 "shortcuts": [
@@ -88,7 +102,7 @@ Scripts run in a sandbox: only context functions and `var_`-prefixed variables a
 
 ### Script examples
 
-Instead of a **built-in action**, you can bind arbitrary behavior with a script. In the example config the `.` key runs `next_slide.script.py` and `,` runs `prev_slide.script.py`.
+Instead of a **built-in action**, you can bind arbitrary behavior with a script — e.g. the `.` key runs `next_slide.script.py` and `,` runs `prev_slide.script.py` (the files live in the repository root next to the config):
 
 `next_slide.script.py`:
 

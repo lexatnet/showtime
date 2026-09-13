@@ -78,7 +78,7 @@ def run_config_editor(args: ArgNamespace, logger) -> None:
     app.exec()
 
 
-def get_sigint_handler(app: QCoreApplication, logger):
+def get_sigint_handler(app: QCoreApplication | QApplication, logger):
     """Построить обработчик SIGINT, аккуратно завершающий Qt-цикл.
 
     Args:
@@ -87,8 +87,18 @@ def get_sigint_handler(app: QCoreApplication, logger):
     """
 
     def sigint_handler(_signum, _frame) -> None:
-        """Записать событие и корректно завершить Qt-приложение."""
+        """Записать событие и корректно завершить Qt-приложение.
+
+        closeAllWindows нужен, когда SIGINT приходит во время модального
+        диалога: dialog.exec() крутит вложенный цикл событий, который
+        app.quit() не завершает — без закрытия диалогов выход зависает.
+        Вызов делается через getattr: у QCoreApplication (gui=False)
+        closeAllWindows нет, а там модальных циклов не бывает.
+        """
         logger.info("SIGINT received. Shutting down application.")
+        close_all = getattr(app, "closeAllWindows", None)
+        if close_all is not None:
+            close_all()
         app.quit()
 
     return sigint_handler
@@ -113,6 +123,14 @@ def main(args: ArgNamespace) -> None:
     app = create_app(args.gui)
     # Register the SIGINT handler
     signal.signal(signal.SIGINT, get_sigint_handler(app=app, logger=logger))
+    # Ctrl+C в терминале: Python-обработчик получает управление только
+    # когда Qt-цикл будит интерпретатор. Во время паузы битовый таймер
+    # стоит и будить цикл некому — держим нулевой keepalive-таймер
+    # (как в run_config_editor).
+    keepalive = QTimer()
+    keepalive.setInterval(200)
+    keepalive.timeout.connect(lambda: None)
+    keepalive.start()
     host = Host(config=config, app=app)
     host.run()
     sys.exit(app.exec())

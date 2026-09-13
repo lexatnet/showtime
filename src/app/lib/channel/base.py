@@ -90,6 +90,28 @@ class ExceptionUnknownChannel(Exception):
         super().__init__(self.message)
 
 
+class ExceptionChannelNotReady(Exception):
+    """Сигнал отправлен по каналу до окончания линковки.
+
+    Компоненты могут пользоваться каналами только после того, как хост
+    завершил линковку (Host.run: linking() -> mark_linking_complete).
+    Ранний emit терялся молча (соединение второй стороны ещё не
+    установлено) — теперь это диагностируемая ошибка разработки.
+    """
+
+    def __init__(
+        self,
+        channel: "BaseChannel[Any]",
+        signal_name: str,
+    ) -> None:
+        self.channel = channel
+        self.signal_name = signal_name
+        super().__init__(
+            f"Channel '{channel.objectName()}' is not ready: signal "
+            f"'{signal_name}' emitted before linking complete"
+        )
+
+
 class SignalDirection(StrEnum):
     """Направление потока сигнала между компонентами.
 
@@ -165,6 +187,36 @@ class BaseChannel(QObject, Generic[TChannel]):
     ) -> None:
         super().__init__(parent, objectName=objectName)
         self.protocol = protocol
+        self._linking_complete = False
+        self._peers: list[BaseChannel] = []
+
+    @property
+    def linking_complete(self) -> bool:
+        """True, когда хост завершил линковку и каналом можно пользоваться."""
+        return self._linking_complete
+
+    def mark_linking_complete(self) -> None:
+        """Отметить канал готовым: после этого emit-ы разрешены.
+
+        Готовность каскадно распространяется на каналы компонентов,
+        подключённые через connect_source_channel / connect_target_channel.
+        """
+        self._linking_complete = True
+        for peer in self._peers:
+            peer.mark_linking_complete()
+
+    def check_ready(self, signal_name: str) -> None:
+        """Проверить готовность канала перед отправкой сигнала.
+
+        Args:
+            signal_name: Имя сигнала для сообщения об ошибке.
+
+        Raises:
+            ExceptionChannelNotReady: линковка ещё не завершена — сигнал
+                был бы потерян молча.
+        """
+        if not self._linking_complete:
+            raise ExceptionChannelNotReady(self, signal_name)
 
     def connect_components(self, source: Connectable, target: Connectable):
         """Подключить компоненты линка к этому каналу.
@@ -183,6 +235,7 @@ class BaseChannel(QObject, Generic[TChannel]):
         Для каждого SignalDecl из ``signal_decl`` сигнал подключается от
         источника (peer) к этому каналу (local).
         """
+        self._peers.append(channel)
         self._connect_peer(channel, peer_is_source=True)
 
     def connect_target_channel(self, channel: TChannel) -> None:
@@ -191,6 +244,7 @@ class BaseChannel(QObject, Generic[TChannel]):
         Для каждого SignalDecl из ``signal_decl`` сигнал подключается от
         источника (local) к приёмнику (peer).
         """
+        self._peers.append(channel)
         self._connect_peer(channel, peer_is_source=False)
 
     def _connect_peer(self, channel: TChannel, *, peer_is_source: bool) -> None:
@@ -218,6 +272,7 @@ class BaseChannel(QObject, Generic[TChannel]):
 
 __all__ = [
     "BaseChannel",
+    "ExceptionChannelNotReady",
     "ExceptionConnectSourceAsTarget",
     "ExceptionConnectTargetAsSource",
     "ExceptionUnknownChannel",

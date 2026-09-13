@@ -77,6 +77,7 @@ class Linker:
         self.host = host
         self._compotents = components
         self._links: list[Link] = []
+        self._channels: list[BaseChannel] = []
         for component in components:
             self._links.append(
                 Link(
@@ -132,13 +133,21 @@ class Linker:
         channel.connect_components(
             source=cast(Connectable, source), target=cast(Connectable, target)
         )
+        self._channels.append(channel)
         link.status = LinkStatus.CONNECTED
 
     def linking(self) -> None:
-        """Установить все линки: соединить сконфигурированные компоненты."""
+        """Установить все линки: соединить сконфигурированные компоненты.
+
+        По завершении все созданные каналы помечаются готовыми
+        (mark_linking_complete) — компонентам разрешается отправлять
+        сигналы (см. BaseComponent.send).
+        """
         logger.info("linking...")
         for link in self._links:
             self.connect(link)
+        for channel in self._channels:
+            channel.mark_linking_complete()
 
 
 __all__ = [

@@ -16,6 +16,9 @@ class JsonMetadataComponent(BaseMetadataComponent[JsonMetadataComponentConfig]):
     def get_metadata(self, ids: list[str]):
         return self.provider.get(ids=ids)
 
+    def get_all_tags(self) -> list[str]:
+        return self.provider.all_tags()
+
     def set_metadata(self, metas: list[Metadata]):
         self.provider.set(metas=metas)
         self.save(file_path=self.config.path)

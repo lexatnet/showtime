@@ -31,6 +31,11 @@ class PatternsFlowEditor(QWidget):
     def __init__(self, patterns: dict, flow: list, hooks: dict, parent=None) -> None:
         super().__init__(parent)
         self._patterns: dict = json.loads(json.dumps(patterns or {}))
+        # В конфиге паттерн — name -> список битов; внутреннее
+        # представление редактора — name -> {"structure": [...]}.
+        for name, value in self._patterns.items():
+            if isinstance(value, list):
+                self._patterns[name] = {"structure": value}
         self._hooks: dict = json.loads(json.dumps(hooks or {}))
         self._flow: list = list(flow or [])
 
@@ -186,14 +191,7 @@ class PatternsFlowEditor(QWidget):
                     break
                 values.append(value)
             if values:
-                patterns[name] = {
-                    "structure": values,
-                    **{
-                        k: v
-                        for k, v in self._patterns.get(name, {}).items()
-                        if k != "structure"
-                    },
-                }
+                patterns[name] = values
         flow = list(self._flow)
         unknown = [name for name in flow if name not in patterns]
         if unknown and error is None:

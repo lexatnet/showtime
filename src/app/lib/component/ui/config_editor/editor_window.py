@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QToolBar,
 )
 
+from app.lib.component.ui.common.geometry_memo import GeometryMemo
 from app.lib.component.ui.config_editor.model import EditorModel
 from app.lib.config.config import format_validation_error
 from app.lib.config.data import ConfigDataSchema
@@ -33,6 +34,7 @@ class ConfigEditorWindow(QMainWindow):
         self.setWindowTitle("Редактор схемы")
         self.resize(1000, 640)
         self.default_save_path: str | None = None
+        self._component_dialog_geometry = GeometryMemo()
         self._update_title()
 
         self.scene = EditorScene(model, self)
@@ -140,10 +142,13 @@ class ConfigEditorWindow(QMainWindow):
 
     def edit_component(self, name: str) -> None:
         from .component_form import ComponentEditDialog
+        from app.lib.component.ui.common.geometry_memo import (
+            run_dialog_with_geometry,
+        )
 
         component = self.model.find_component(name)
         dialog = ComponentEditDialog(component, self)
-        if dialog.exec():
+        if run_dialog_with_geometry(dialog, self._component_dialog_geometry):
             new_name = dialog.new_name
             if new_name != name:
                 self.model.rename_component(name, new_name)

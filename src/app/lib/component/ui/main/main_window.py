@@ -2,7 +2,7 @@
 
 from contextlib import contextmanager
 from logging import Logger, LoggerAdapter, getLogger
-from typing import List, cast
+from typing import Iterator, List, cast
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import Signal, Slot
@@ -10,8 +10,6 @@ from PySide6.QtCore import Signal, Slot
 # pylint: disable-next=no-name-in-module
 from PySide6.QtGui import (
     QCloseEvent,
-    QColor,
-    QPalette,
     QResizeEvent,
 )
 
@@ -37,40 +35,13 @@ from app.lib.dto.component.ui.main.config import MainUIMainWindowConfig
 from .beat_info import BeatInfo
 from .bpm_info import BpmInfo
 from .display import Display
-from .grid import Grid
+from .fullscreen_controller import FullscreenController
 from .overlay import Overlay
 from .overlay_factory import OverlayFactory
 from .shortcut_engine import ShortcutEngine
 from .slides_stream_info import SlidesStreamInfo
 from .status import Status
 from .tags_controller import TagsController
-
-
-def tags_to_text(tags: list[str]) -> str:
-    """Собрать список тегов в одну строку через пробел."""
-    return " ".join(tags)
-
-
-def text_to_tags(text: str) -> list[str]:
-    """Разбить строку тегов на список непустых тегов."""
-    return list(filter(lambda tag: len(tag) > 0, text.split(" ")))
-
-
-class Color(QWidget):  # pylint: disable=too-few-public-methods
-    """Виджет-заглушка, залитый заданным цветом через палитру."""
-
-    def __init__(self, color: str) -> None:
-        """Задать цвет фона виджета.
-
-        Args:
-            color: Строковое обозначение цвета (например, "#ff0000").
-        """
-        super().__init__()
-        self.setAutoFillBackground(True)
-
-        palette = self.palette()
-        palette.setColor(QPalette.ColorRole.Window, QColor(color))
-        self.setPalette(palette)
 
 
 # pylint: disable-next=too-many-instance-attributes,too-many-public-methods
@@ -108,22 +79,20 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.logger = logger
         self.config = config
-        self._main_layout: QStackedLayout | None = None
+        self._main_layout = QStackedLayout()
         self._overlay: Overlay | None = None
         self._display: Display | None = None
         self._central_widget: QWidget | None = None
+        self._slide_metadata: Metadata | None = None
         self.beat_info_widget: BeatInfo | None = None
         self.bpm_info_widget: BpmInfo | None = None
         self.slides_stream_info_widget: SlidesStreamInfo | None = None
-        self._slide_metadata: Metadata | None = None
-        self._grid: Grid | None = None
         self._overlay_factory = OverlayFactory(self)
+        self._fullscreen_controller = FullscreenController(self)
         self._shortcut_engine = ShortcutEngine(self, self, config)
         self._tags_controller = TagsController(self, logger)
         self.slide: Slide | None = None
-        self.is_fullscreen = False
         self._status = Status.IDLE
-        self._listen_hotkeys = True
 
         self.signal_slide_metadata.connect(self.set_slide_metadata)
         self.signal_unset_slide_metadata.connect(lambda: self.set_slide_metadata(None))
@@ -137,63 +106,51 @@ class MainWindow(QMainWindow):
 
         self._shortcut_engine.create_shortcuts()
         self.showMaximized()
-        # self.show()
 
     def init_main_view(self) -> None:
         """Добавить отображение слайдов и оверлей в основной стек layout."""
-        self.main_layout.addWidget(self.display.view)
-        if self.overlay:
-            self.main_layout.addWidget(self.overlay)
-            self.main_layout.setCurrentIndex(1)
+        self._main_layout.setContentsMargins(0, 0, 0, 0)
+        self._main_layout.setStackingMode(QStackedLayout.StackingMode.StackAll)
+        self._central_widget = QWidget(self)
+        self.setCentralWidget(self._central_widget)
+        self._central_widget.setLayout(self._main_layout)
+
+        self._display = Display(self.config.display if self.config else None)
+        self._main_layout.addWidget(self._display.view)
+
+        if self.config and self.config.overlay is not None:
+            self._overlay = self._overlay_factory.create(self.config.overlay)
+            # созданные информационные виджеты запоминаем для проброса состояний
+            registry = self._overlay_factory.widget_registry
+            self.beat_info_widget = cast(BeatInfo | None, registry.get("beat_info"))
+            self.bpm_info_widget = cast(BpmInfo | None, registry.get("bpm_info"))
+            self.slides_stream_info_widget = cast(
+                SlidesStreamInfo | None, registry.get("slides_stream_info")
+            )
+            self._main_layout.addWidget(self._overlay)
+            self._main_layout.setCurrentIndex(1)
 
     @property
     def main_layout(self) -> QStackedLayout:
-        """Основной стековый layout окна (создаётся лениво)."""
-        if self._main_layout is None:
-            # Create a QGraphicsView and set it as the central widget
-            # self._main_layout = QVBoxLayout(self.central_widget)
-            self._main_layout = QStackedLayout(self.central_widget)
-            self._main_layout.setContentsMargins(0, 0, 0, 0)
-            self._main_layout.setStackingMode(QStackedLayout.StackingMode.StackAll)
+        """Основной стековый layout окна (создаётся в init_main_view)."""
         return self._main_layout
 
     @property
     def central_widget(self) -> QWidget:
-        """Центральный виджет окна (создаётся лениво)."""
-        if self._central_widget is None:
-            self._central_widget = QWidget(self)
-            self.setCentralWidget(self._central_widget)
+        """Центральный виджет окна."""
+        assert self._central_widget is not None
         return self._central_widget
 
     @property
     def overlay(self) -> Overlay | None:
-        """Оверлей с инфо-виджетами (создаётся лениво по конфигу)."""
-        if self._overlay is None and self.config and self.config.overlay is not None:
-            self._overlay = self._overlay_factory.create(self.config.overlay)
-            # созданные информационные виджеты запоминаем для проброса состояний
-            registry = self._overlay_factory.widget_registry
-            self.beat_info_widget = cast("BeatInfo | None", registry.get("beat_info"))
-            self.bpm_info_widget = cast("BpmInfo | None", registry.get("bpm_info"))
-            self.slides_stream_info_widget = cast(
-                "SlidesStreamInfo | None", registry.get("slides_stream_info")
-            )
+        """Оверлей с инфо-виджетами (None, если не задан в конфиге)."""
         return self._overlay
 
     @property
-    def grid(self) -> Grid:
-        """Сетка для размещения дополнительных виджетов (создаётся лениво)."""
-        if self._grid is None:
-            self._grid = Grid(self)
-            self.main_layout.addWidget(self._grid)
-            self.main_layout.setCurrentIndex(1)
-            self._grid.layout.addWidget(QWidget(self), 0, 0)
-            self._grid.layout.addWidget(QWidget(self), 2, 2)
-
-        return self._grid
-
-    def toggle_listen_hotkeys(self) -> None:
-        """Переключить режим обработки горячих клавиш."""
-        self._listen_hotkeys = not self._listen_hotkeys
+    def display(self) -> Display:
+        """Виджет отображения слайдов (создаётся в init_main_view)."""
+        assert self._display is not None
+        return self._display
 
     def show_tags_dialog(self) -> None:
         """Модально открыть диалог редактирования тегов слайда."""
@@ -207,14 +164,16 @@ class MainWindow(QMainWindow):
         """Подсказки тегов (владелец — TagsController)."""
         return self._tags_controller.suggestions
 
+    def on_all_tags(self, tags: List[str]) -> None:
+        """Загрузить базовые подсказки тегов из хранилища метаданных."""
+        self._tags_controller.set_base_tags(tags)
+
     def vote_slide(self) -> None:
         """Модально запросить оценку слайда и сохранить её в метаданных."""
         if self.slide_metadata is None:
             self.logger.warning("cant vote missing metadata")
             return
         self._tags_controller.vote_slide(self.slide_metadata)
-
-    # _________________________________________
 
     def tap_tempo(self) -> None:
         """Эмитить сигнал тапа для определения темпа."""
@@ -225,21 +184,16 @@ class MainWindow(QMainWindow):
         self.signal_reset_tap.emit()
 
     def enter_fullscreen(self) -> None:
-        """Развернуть окно на весь экран."""
-        self.showFullScreen()
-        self.is_fullscreen = True
+        """Развернуть окно на весь экран (делегат FullscreenController)."""
+        self._fullscreen_controller.enter_fullscreen()
 
     def exit_fullscreen(self) -> None:
-        """Вернуть окно в развёрнутый (maximized) режим."""
-        self.showMaximized()
-        self.is_fullscreen = False
+        """Вернуть окно в развёрнутый (maximized) режим (делегат)."""
+        self._fullscreen_controller.exit_fullscreen()
 
     def toggle_fullscreen(self) -> None:
-        """Переключить полноэкранный режим."""
-        if self.is_fullscreen:
-            self.exit_fullscreen()
-        else:
-            self.enter_fullscreen()
+        """Переключить полноэкранный режим (делегат)."""
+        self._fullscreen_controller.toggle_fullscreen()
 
     def resizeEvent(self, event: QResizeEvent) -> None:  # pylint: disable=invalid-name
         """Пробросить изменение размера окна в отображение слайдов.
@@ -247,20 +201,12 @@ class MainWindow(QMainWindow):
         Args:
             event: Qt-событие изменения размера.
         """
-        self.logger.info("Resize")
         self.display.resizeEvent(event)
 
     def cancel_action(self) -> None:
         """Выйти из полноэкранного режима (действие Cancel)."""
-        if self.is_fullscreen:
+        if self._fullscreen_controller.is_fullscreen:
             self.exit_fullscreen()
-
-    @property
-    def display(self) -> Display:
-        """Виджет отображения слайдов (создаётся лениво)."""
-        if self._display is None:
-            self._display = Display(self.config.display if self.config else None)
-        return self._display
 
     def display_slide(self, slide: Slide) -> None:
         """Запомнить слайд и показать его в отображении.
@@ -292,53 +238,39 @@ class MainWindow(QMainWindow):
         """Эмитить сигнал показа предыдущего слайда."""
         self.signal_display_previous_slide.emit()
 
+    def _emit_timeline_action(self, action: BeatsStreamTimelineControlAction) -> None:
+        """Эмитить команду таймлайну битов (общий хелпер методов ниже).
+
+        Args:
+            action: Команда таймлайна.
+        """
+        self.signal_timeline_action.emit(
+            BeatsStreamTimelineControlActionData(action=action)
+        )
+
     def reset_beat_progress(self) -> None:
         """Эмитить команду сброса прогресса бита."""
-        self.signal_timeline_action.emit(
-            BeatsStreamTimelineControlActionData(
-                action=BeatsStreamTimelineControlAction.RESET_BEAT
-            )
-        )
+        self._emit_timeline_action(BeatsStreamTimelineControlAction.RESET_BEAT)
 
     def next_beat(self) -> None:
         """Эмитить команду перехода к следующему биту."""
-        self.signal_timeline_action.emit(
-            BeatsStreamTimelineControlActionData(
-                action=BeatsStreamTimelineControlAction.NEXT_BEAT
-            )
-        )
+        self._emit_timeline_action(BeatsStreamTimelineControlAction.NEXT_BEAT)
 
     def prev_beat(self) -> None:
         """Эмитить команду перехода к предыдущему биту."""
-        self.signal_timeline_action.emit(
-            BeatsStreamTimelineControlActionData(
-                action=BeatsStreamTimelineControlAction.PREV_BEAT
-            )
-        )
+        self._emit_timeline_action(BeatsStreamTimelineControlAction.PREV_BEAT)
 
     def reset_pattern_progress(self) -> None:
         """Эмитить команду сброса прогресса паттерна."""
-        self.signal_timeline_action.emit(
-            BeatsStreamTimelineControlActionData(
-                action=BeatsStreamTimelineControlAction.RESET_PATTERN
-            )
-        )
+        self._emit_timeline_action(BeatsStreamTimelineControlAction.RESET_PATTERN)
 
     def next_pattern(self) -> None:
         """Эмитить команду перехода к следующему паттерну."""
-        self.signal_timeline_action.emit(
-            BeatsStreamTimelineControlActionData(
-                action=BeatsStreamTimelineControlAction.NEXT_PATTERN
-            )
-        )
+        self._emit_timeline_action(BeatsStreamTimelineControlAction.NEXT_PATTERN)
 
     def prev_pattern(self) -> None:
         """Эмитить команду перехода к предыдущему паттерну."""
-        self.signal_timeline_action.emit(
-            BeatsStreamTimelineControlActionData(
-                action=BeatsStreamTimelineControlAction.PREV_PATTERN
-            )
-        )
+        self._emit_timeline_action(BeatsStreamTimelineControlAction.PREV_PATTERN)
 
     @property
     def status(self) -> Status:
@@ -372,7 +304,7 @@ class MainWindow(QMainWindow):
         return self.status in [Status.PAUSED, Status.IDLE]
 
     @contextmanager
-    def pause_on(self):
+    def pause_on(self) -> Iterator[bool]:
         """Контекстный менеджер: поставить паузу и вернуть её по выходу.
 
         Yields:
@@ -440,6 +372,15 @@ class MainWindow(QMainWindow):
         if self.bpm_info_widget:
             self.bpm_info_widget.on_bpm_updated(bpm=bpm)
 
+    def _show_bpm(self, bpm: float | None) -> None:
+        """Показать BPM в виджете BPM (общий хелпер обработчиков состояния).
+
+        Args:
+            bpm: Новое значение BPM.
+        """
+        if self.bpm_info_widget and bpm is not None:
+            self.bpm_info_widget.show_bpm(bpm)
+
     def on_signal_slides_stream_control_state(
         self, state: SlidesStreamControlStateData
     ) -> None:
@@ -459,8 +400,7 @@ class MainWindow(QMainWindow):
         Args:
             state: Состояние управления потоком битов.
         """
-        if self.bpm_info_widget:
-            self.bpm_info_widget.bpm_display.setValue(str(state.bpm))
+        self._show_bpm(state.bpm)
 
     def on_signal_beats_stream_timeline_control_state(
         self, state: BeatsStreamTimelineControlStateData
@@ -470,5 +410,4 @@ class MainWindow(QMainWindow):
         Args:
             state: Состояние управления таймлайном.
         """
-        if self.bpm_info_widget:
-            self.bpm_info_widget.bpm_display.setValue(str(state.bpm))
+        self._show_bpm(state.bpm)

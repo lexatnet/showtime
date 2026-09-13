@@ -109,7 +109,7 @@ def test_form_json_sections_roundtrip(qapp):
         "type": "beats_stream_timeline",
         "bpm": 120.0,
         "ticks_in_beat": 10,
-        "patterns": {"p1": {"structure": [1, 0]}},
+        "patterns": {"p1": [1, 0]},
         "flow": ["p1"],
         "hooks": {},
     }
@@ -118,7 +118,7 @@ def test_form_json_sections_roundtrip(qapp):
     assert dialog._editor_widgets["bpm"].value() == 120.0
     assert dialog._json_edit is None
     dialog._accept()
-    assert dialog.result_component["patterns"]["p1"]["structure"] == [1, 0]
+    assert dialog.result_component["patterns"]["p1"] == [1, 0]
 
 
 def test_form_invalid_json_blocks_accept(qapp):
@@ -156,7 +156,7 @@ def test_form_uses_patterns_editor_for_beats(qapp):
         "type": "beats_stream_timeline",
         "bpm": 120.0,
         "ticks_in_beat": 10,
-        "patterns": {"p1": {"structure": [1, 0]}},
+        "patterns": {"p1": [1, 0]},
         "flow": ["p1"],
         "hooks": {},
     }
@@ -180,7 +180,7 @@ def test_form_patterns_editor_roundtrip(qapp):
         "type": "beats_stream_timeline",
         "bpm": 120.0,
         "ticks_in_beat": 10,
-        "patterns": {"p1": {"structure": [1, 0]}},
+        "patterns": {"p1": [1, 0]},
         "flow": ["p1"],
         "hooks": {},
     }
@@ -188,7 +188,7 @@ def test_form_patterns_editor_roundtrip(qapp):
     editor = dialog._patterns_editor
     editor._table.item(0, 1).setText("1 0 1")
     dialog._accept()
-    assert dialog.result_component["patterns"]["p1"]["structure"] == [1, 0, 1]
+    assert dialog.result_component["patterns"]["p1"] == [1, 0, 1]
     assert dialog.result_component["flow"] == ["p1"]
 
 
@@ -198,7 +198,7 @@ def test_form_patterns_editor_invalid_blocks_accept(qapp):
         "type": "beats_stream_timeline",
         "bpm": 120.0,
         "ticks_in_beat": 10,
-        "patterns": {"p1": {"structure": [1, 0]}},
+        "patterns": {"p1": [1, 0]},
         "flow": ["p1"],
         "hooks": {},
     }

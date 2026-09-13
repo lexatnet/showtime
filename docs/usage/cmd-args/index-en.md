@@ -33,6 +33,10 @@ show help message and exit
 > open the configuration schema editor instead of running the application  
 > (see [Schema editor](../config-editor/index-en.md))
 
+## Shutdown
+
+The application shuts down on `Ctrl+C` in the terminal (SIGINT) at any moment: during playback, while paused, with a modal dialog open (tags, rating) and in the schema editor (`--edit`).
+
 ## Startup flow
 
 ```mermaid

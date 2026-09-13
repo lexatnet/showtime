@@ -31,11 +31,14 @@ def get_tree_levels(tree_string: str, delimiter: str = ".") -> list[str]:
 
 
 class TagsSuggestionsStore:
-    """Хранилище подсказок тегов: объединение без дублей, порядок стабильный.
+    """Хранилище подсказок тегов с двумя уровнями веса.
 
-    Подсказки пополняются уровнями иерархии новых тегов
-    (см. :func:`get_tree_levels`): тег "animal.mammal" добавляет
-    "animal" и "animal.mammal". Порядок — добавления, без сюрпризов
+    - Недавние теги текущей сессии (``add``) — выше весом, впереди
+      списка; пополняются уровнями иерархии (см. :func:`get_tree_levels`).
+    - Базовые теги из хранилища метаданных (``set_base``) — ниже,
+      дописываются после недавних без дублей.
+
+    Порядок внутри каждого уровня — добавления, без сюрпризов
     множества ``set``.
     """
 
@@ -45,15 +48,16 @@ class TagsSuggestionsStore:
         Args:
             suggestions: Начальный список подсказок (опционально).
         """
-        self._suggestions: dict[str, None] = dict.fromkeys(suggestions or [])
+        self._recent: dict[str, None] = dict.fromkeys(suggestions or [])
+        self._base: dict[str, None] = {}
 
     @property
     def suggestions(self) -> list[str]:
-        """Текущий список подсказок в порядке добавления."""
-        return list(self._suggestions)
+        """Текущий список подсказок: недавние, затем базовые без дублей."""
+        return list({**self._recent, **self._base})
 
     def add(self, tags: list[str]) -> list[str]:
-        """Пополнить подсказки уровнями иерархии новых тегов.
+        """Пополнить недавние подсказки уровнями иерархии новых тегов.
 
         Args:
             tags: Новые теги (каждый может быть иерархической строкой).
@@ -63,7 +67,23 @@ class TagsSuggestionsStore:
         """
         levels = [level for tag in tags for level in get_tree_levels(tag)]
         for level in levels:
-            self._suggestions.setdefault(level)
+            self._recent.setdefault(level)
+        return self.suggestions
+
+    def set_base(self, tags: list[str]) -> list[str]:
+        """Задать базовые подсказки (все теги из хранилища метаданных).
+
+        Недавние остаются впереди; совпадения дубликатами не считаются.
+
+        Args:
+            tags: Полный список тегов из метаданных.
+
+        Returns:
+            Обновлённый полный список подсказок.
+        """
+        self._base = dict.fromkeys(
+            level for tag in tags for level in get_tree_levels(tag)
+        )
         return self.suggestions
 
 

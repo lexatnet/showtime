@@ -7,6 +7,8 @@ from app.lib.channel.base import (
 )
 from app.lib.channel.connection_role import ConnectionRole
 from app.lib.channel.metadata_control import (
+    AllTagsResponse,
+    GetAllTagsRequest,
     GetMetadataRequest,
     GetMetadataResponse,
     MetadataControlChannel,
@@ -39,6 +41,7 @@ class BaseMetadataComponent[T: BaseMetadataComponentConfig](BaseComponent[T]):
     def connect_metadata_control_channel(
         self, role: ConnectionRole, channel: MetadataControlChannel
     ):
+        """Подключить потребителя метаданных (UI, слайдстрим) как TARGET."""
         if role == ConnectionRole.TARGET:
             ch = self.get_metadata_control_channel()
             self._metadata_control_channels.append(ch)
@@ -55,13 +58,27 @@ class BaseMetadataComponent[T: BaseMetadataComponentConfig](BaseComponent[T]):
         channel.signal_set_metadata.connect(
             lambda data: self.on_signal_metadata_set_metadata(channel=channel, req=data)
         )
+        channel.signal_get_all_tags.connect(
+            lambda data: self.on_signal_metadata_get_all_tags(channel=channel, req=data)
+        )
         return channel
+
+    def on_signal_metadata_get_all_tags(
+        self, channel: MetadataControlChannel, req: GetAllTagsRequest
+    ):
+        """Ответить на запрос полного списка тегов хранилища."""
+        del req
+        self.send(
+            channel, channel.signal_all_tags, AllTagsResponse(tags=self.get_all_tags())
+        )
 
     def on_signal_metadata_get_metadata(
         self, channel: MetadataControlChannel, req: GetMetadataRequest
     ):
-        channel.signal_metadata.emit(
-            GetMetadataResponse(data=self.get_metadata(ids=req.ids))
+        self.send(
+            channel,
+            channel.signal_metadata,
+            GetMetadataResponse(data=self.get_metadata(ids=req.ids)),
         )
 
     def on_signal_metadata_set_metadata(
@@ -72,6 +89,10 @@ class BaseMetadataComponent[T: BaseMetadataComponentConfig](BaseComponent[T]):
     @abstractmethod
     def get_metadata(self, ids: list[str]):
         raise NotImplementedError("Subclasses must implement this method")
+
+    def get_all_tags(self) -> list[str]:
+        """Все теги хранилища (по умолчанию — из всех метаданных)."""
+        return []
 
     @abstractmethod
     def set_metadata(self, metas: list[Metadata]):

@@ -49,6 +49,8 @@ def wired(qapp):
     link = BeatsStreamTimelineControlChannel(parent=ui, objectName="link")
     ui.connect_channel(role=ConnectionRole.SOURCE, channel=link)
     beats.connect_channel(role=ConnectionRole.TARGET, channel=link)
+    # контракт готовности: линковка завершена — каналом можно пользоваться
+    link.mark_linking_complete()
     return ui.ui_main_window, beats
 
 

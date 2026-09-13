@@ -33,3 +33,19 @@ def test_dump_skips_falsy_metadata():
     p = MetadataProvider()
     p.set([Metadata(id="b", tags=[], rate=0)])
     assert p.dump() == []
+
+
+def test_all_tags_collects_all_without_duplicates():
+    """all_tags собирает теги всех метаданных без дублей."""
+    p = MetadataProvider(
+        data=[
+            {"id": "a", "tags": ["x", "y"], "rate": 0},
+            {"id": "b", "tags": ["y", "z"], "rate": 1},
+        ]
+    )
+    assert p.all_tags() == ["x", "y", "z"]
+
+
+def test_all_tags_empty_storage():
+    """Пустое хранилище — пустой список тегов."""
+    assert MetadataProvider().all_tags() == []

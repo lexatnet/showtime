@@ -63,6 +63,10 @@ class BpmInfo(BaseLayoutWidget):
 
     @Slot(int)
     def on_bpm_updated(self, bpm: float):
+        self.show_bpm(bpm)
+
+    def show_bpm(self, bpm: float) -> None:
+        """Показать значение BPM (публичный метод вместо прямого доступа к bpm_display)."""
         self.bpm_display.setValue(str(bpm))
 
 
