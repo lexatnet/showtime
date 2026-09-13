@@ -4,12 +4,11 @@ import json
 import logging
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtGui import QAction, QPainter
+from PySide6.QtGui import QAction
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import (
     QFileDialog,
-    QGraphicsView,
     QMainWindow,
     QMessageBox,
     QToolBar,
@@ -21,6 +20,7 @@ from app.lib.config.config import format_validation_error
 from app.lib.config.data import ConfigDataSchema
 
 from .scene import EditorScene
+from .zoomable_view import ZoomableView
 
 logger = logging.getLogger(__name__)
 
@@ -40,9 +40,10 @@ class ConfigEditorWindow(QMainWindow):
         self.scene = EditorScene(model, self)
         self.scene.link_created = self.create_link_dialog
         self.scene.edge_action = self.on_edge_action
-        self.view = QGraphicsView(self.scene)
-        self.view.setRenderHint(QPainter.RenderHint.Antialiasing)
+        self.view = ZoomableView(self.scene)
         self.setCentralWidget(self.view)
+        self.view.viewport_changed.connect(self.view.minimap.refresh)
+        self.scene.changed.connect(lambda *_: self.view.minimap.refresh())
 
         self._toolbar = QToolBar()
         self.addToolBar(self._toolbar)
@@ -54,6 +55,10 @@ class ConfigEditorWindow(QMainWindow):
         layout_action = QAction("Упорядочить", self)
         layout_action.triggered.connect(self.auto_layout)
         self._toolbar.addAction(layout_action)
+
+        fit_action = QAction("Вписать", self)
+        fit_action.triggered.connect(self.fit_scene)
+        self._toolbar.addAction(fit_action)
 
         add_action = QAction("Добавить компонент", self)
         add_action.triggered.connect(self.add_component_dialog)
@@ -100,6 +105,11 @@ class ConfigEditorWindow(QMainWindow):
         """Упорядочить блоки автоматически и перерисовать сцену."""
         self.model.auto_layout()
         self.scene.rebuild()
+        self.fit_scene()
+
+    def fit_scene(self) -> None:
+        """Вписать всю схему в окно (кнопка «Вписать» и после раскладок)."""
+        self.view.fit()
 
     def open_config(self) -> None:
         """Загрузить конфигурацию из выбранного JSON-файла."""
@@ -123,6 +133,7 @@ class ConfigEditorWindow(QMainWindow):
         self.scene.link_created = self.create_link_dialog
         self.scene.edge_action = self.on_edge_action
         self.view.setScene(self.scene)
+        self.fit_scene()
         self._update_title()
 
     def _update_title(self) -> None:
