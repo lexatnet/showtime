@@ -11,7 +11,7 @@
 """
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QPointF, Qt, Signal
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtGui import QPainter, QWheelEvent
@@ -38,6 +38,7 @@ class ZoomableView(QGraphicsView):
         self.setDragMode(QGraphicsView.DragMode.RubberBandDrag)
         self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
         self.setMouseTracking(True)  # hover-события без зажатой кнопки
+        self._pan_last: QPointF | None = None  # точка старта панорамирования
         self.minimap = Minimap(self)
 
     # --------------------------- масштаб --------------------------------
@@ -82,55 +83,68 @@ class ZoomableView(QGraphicsView):
         self.viewport_changed.emit()
 
     # ------------------------- мышь / миникарта -------------------------
+    #
+    # Миникарта — дочерний виджет view (не viewport): клики по ней
+    # приходят ей самой; view следит только за hover-раскрытием.
 
     def leaveEvent(self, event) -> None:  # pylint: disable=invalid-name
         """Курсор ушёл из view — свернуть миникарту."""
         super().leaveEvent(event)
         self.minimap.set_hover(False)
 
-    def mousePressEvent(self, event) -> None:
-        """Клик по миникарте — навигация, иначе — обычная обработка."""
-        pos = event.position()
-        if self.minimap.contains(pos) and event.button() == Qt.MouseButton.LeftButton:
-            self.minimap.mouse_press(pos)
+    def mousePressEvent(self, event) -> None:  # pylint: disable=invalid-name
+        """Средняя кнопка или Alt+ЛКМ — панорамирование по схеме."""
+        if self.minimap.contains(event.position()):
+            super().mousePressEvent(event)
+            return
+        pan_button = event.button() == Qt.MouseButton.MiddleButton or (
+            event.button() == Qt.MouseButton.LeftButton
+            and event.modifiers() & Qt.KeyboardModifier.AltModifier
+        )
+        if pan_button:
+            self._pan_last = event.position()
+            self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
             event.accept()
             return
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event) -> None:
-        """Наведение/драг миникарты, иначе — обычная обработка."""
+        """Hover-раскрытие, драг миникарты и панорамирование."""
         pos = event.position()
         if self.minimap.dragging:
             self.minimap.mouse_move(pos)
             event.accept()
             return
-        # hover: раскрыть при наведении на иконку/овлей, свернуть вне
+        if self._pan_last is not None:
+            delta = pos - self._pan_last
+            self._pan_last = pos
+            self.horizontalScrollBar().setValue(
+                self.horizontalScrollBar().value() - int(delta.x())
+            )
+            self.verticalScrollBar().setValue(
+                self.verticalScrollBar().value() - int(delta.y())
+            )
+            event.accept()
+            return
         inside = self.minimap.contains(pos)
-        was = self.minimap.expanded
         self.minimap.set_hover(inside)
-        if inside != was:
-            self.viewport().update()
         super().mouseMoveEvent(event)
 
-    def mouseReleaseEvent(self, event) -> None:
-        """Отпускание кнопки — завершение драга миникарты."""
+    def mouseReleaseEvent(self, event) -> None:  # pylint: disable=invalid-name
+        """Release: завершение драга миникарты или панорамирования."""
         if self.minimap.dragging:
             self.minimap.mouse_release()
             event.accept()
             return
+        if self._pan_last is not None and event.button() in (
+            Qt.MouseButton.MiddleButton,
+            Qt.MouseButton.LeftButton,
+        ):
+            self._pan_last = None
+            self.viewport().unsetCursor()
+            event.accept()
+            return
         super().mouseReleaseEvent(event)
-
-    def paintEvent(self, event) -> None:  # pylint: disable=invalid-name
-        """Отрисовка view + оверлей миникарты поверх.
-
-        Оверлей в drawForeground не годится: он клиппится к scene-rect
-        и живёт в трансформации сцены, а миникарта — фиксированный
-        оверлей в координатах viewport.
-        """
-        super().paintEvent(event)
-        painter = QPainter(self.viewport())
-        self.minimap.paint(painter)
-        painter.end()
 
 
 __all__ = ["ZoomableView", "MIN_SCALE", "MAX_SCALE"]
