@@ -271,6 +271,11 @@ class MainUIMainWindowConfig:
     shortcuts: list[MainUIMainWindowShortcutConfig] = field(
         default_factory=list[MainUIMainWindowShortcutConfig]
     )
+    #: Переопределение таблицы соответствия раскладок: латинская буква
+    #: (символ триггера конфига) -> символ той же физической клавиши в
+    #: раскладке пользователя. Дополняет встроенную ЙЦУКЕН. Формат:
+    #: {"b": "и", "q": "й", ...} — по одной букве на пару.
+    layout_map: dict[str, str] = field(default_factory=dict[str, str])
 
 
 @dataclass(kw_only=True)

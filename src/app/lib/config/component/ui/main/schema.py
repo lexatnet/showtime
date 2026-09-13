@@ -226,6 +226,11 @@ class MainUIMainWindowConfigSchema(Schema):
     shortcuts = fields.List(
         fields.Nested(MainUIMainWindowShortcutConfigSchema), load_default=list
     )
+    # раскладко-независимость шорткатов: латинская буква -> символ той же
+    # физической клавиши в раскладке пользователя (дополняет ЙЦУКЕН)
+    layout_map = fields.Dict(
+        keys=fields.String(), values=fields.String(), load_default=dict
+    )
 
     @post_load
     def _to_obj(self, data: dict[str, Any], **kwargs: Any) -> MainUIMainWindowConfig:

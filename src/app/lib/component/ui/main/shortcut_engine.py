@@ -3,6 +3,21 @@
 Действие шортката из конфига — либо ``action`` (имя метода окна из
 белого списка), либо ``script`` (пользовательский скрипт в ограниченном
 контексте, см. :class:`ShortcutEngine.script_context`).
+
+Сопоставление клавиш — раскладко-независимое: QShortcut матчит по
+``QKeyEvent.key()``, который при русской раскладке даёт ``Key_Cyrillic*``
+для той же физической клавиши, и латинский триггер конфига перестаёт
+срабатывать. Клавиша события нормализуется в «каноническую» (латинскую)
+через :data:`CYRILLIC_TO_LATIN`, после чего сопоставляется с деревом
+шорткатов.
+
+Возможности:
+
+- множественные модификаторы (``"Ctrl+Shift+F"``) — точное равенство
+  набора модификаторов;
+- последовательности клавиш в стиле IDE (``"G G"``, ``"Ctrl+K B"``) —
+  накопление нажатий с таймаутом (см. :data:`SEQUENCE_TIMEOUT_MS`);
+- раскладко-независимость для любой раскладки через нормализацию.
 """
 
 import logging
@@ -10,7 +25,10 @@ from pprint import pformat
 from typing import Any, Callable
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtCore import QEvent, Qt, QTimer
+
+# pylint: disable-next=no-name-in-module
+from PySide6.QtGui import QKeySequence
 
 from app.lib.dto.component.ui.main.config import (
     MainUIMainWindowConfig,
@@ -20,13 +38,149 @@ from app.lib.expressions import Script
 
 logger = logging.getLogger(__name__)
 
+#: Латинская буква -> кириллический эквивалент той же физической клавиши
+#: (стандартная русская ЙЦУКЕН). Для сопоставления шорткатов независимо
+#: от текущей раскладки клавиатуры.
+LAYOUT_PAIRS: dict[str, str] = {
+    "q": "й",
+    "w": "ц",
+    "e": "у",
+    "r": "к",
+    "t": "е",
+    "y": "н",
+    "u": "г",
+    "i": "ш",
+    "o": "щ",
+    "p": "з",
+    "a": "ф",
+    "s": "ы",
+    "d": "в",
+    "f": "а",
+    "g": "п",
+    "h": "р",
+    "j": "о",
+    "k": "л",
+    "l": "д",
+    "z": "я",
+    "x": "ч",
+    "c": "с",
+    "v": "м",
+    "b": "и",
+    "n": "т",
+    "m": "ь",
+}
+
+#: Обратный маппинг Qt.Key кириллической клавиши -> Qt.Key латинского
+#: аналога той же физической клавиши. Строится из LAYOUT_PAIRS; при
+#: сопоставлении нормализует клавишу события к «канонической» латинской.
+CYRILLIC_TO_LATIN: dict[int, int] = {
+    int(Qt.Key(ord(cyr.upper()))): int(Qt.Key(ord(lat.upper())))
+    for lat, cyr in LAYOUT_PAIRS.items()
+}
+
+
+def extend_layout_map(layout_map: dict[str, str]) -> None:
+    """Дополнить таблицу соответствия раскладок пользовательской.
+
+    Args:
+        layout_map: Словарь «латинская буква -> символ той же физической
+            клавиши в раскладке пользователя» (из конфига layout_map).
+            Записи перезаписывают встроенные (ЙЦУКЕН).
+    """
+    for latin, alt in layout_map.items():
+        latin = latin.strip().lower()[:1]
+        alt = alt.strip().lower()[:1]
+        if not latin or not alt or latin == alt:
+            continue
+        LAYOUT_PAIRS[latin] = alt
+    CYRILLIC_TO_LATIN.clear()
+    CYRILLIC_TO_LATIN.update(
+        {
+            int(Qt.Key(ord(cyr.upper()))): int(Qt.Key(ord(lat.upper())))
+            for lat, cyr in LAYOUT_PAIRS.items()
+        }
+    )
+
+
+#: Таймаут последовательности клавиш (мс): нажатия дальше этого
+#: промежутка начинают новую последовательность.
+SEQUENCE_TIMEOUT_MS = 1000
+
+Combo = tuple[int, int]  # (модификаторы, Qt.Key)
+Node = dict  # шаг дерева: Combo -> Node, лист содержит CALLBACK_KEY
+
+CALLBACK_KEY = "__callback__"
+
+
+def _normalize_key(key: int) -> int:
+    """Клавиша события -> каноническая (латинская) клавиша.
+
+    Кириллические клавиши маппятся в латинский аналог той же физической
+    клавиши (ЙЦУКЕН); остальные возвращаются как есть.
+    """
+    return CYRILLIC_TO_LATIN.get(key, key)
+
+
+def _canonical_combo(modifiers: int, key: int) -> Combo:
+    """(модификаторы, клавиша события) -> каноническая пара дерева."""
+    return (modifiers, _normalize_key(key))
+
+
+def _trigger_steps(trigger: str) -> list[Combo]:
+    """Разобрать триггер в шаги последовательности (канонические пары).
+
+    Одиночный триггер (``"B"``, ``"Ctrl+Shift+F"``) — один шаг;
+    последовательность (``"G G"``, ``"Ctrl+K B"``) — шаг на нажатие,
+    шаги разделяются пробелом, модификаторы внутри шага — ``+``.
+
+    Args:
+        trigger: Строка триггера из конфигурации.
+
+    Returns:
+        Список шагов; пустой — триггер не распознан.
+    """
+    steps: list[Combo] = []
+    for step in trigger.split(" "):
+        if not step:
+            continue
+        sequence = QKeySequence(step)
+        if not sequence.count():
+            logger.warning("Shortcut step '%s' is not recognized", step)
+            return []
+        combination = sequence[0]  # type: ignore[index]
+        if combination.key() == Qt.Key.Key_unknown:
+            logger.warning("Shortcut step '%s' is not recognized", step)
+            return []
+        steps.append(
+            (int(combination.keyboardModifiers().value), int(combination.key()))
+        )
+    return steps
+
+
+def trigger_keys(trigger: str) -> set[Combo]:
+    """Разобрать триггер конфига в набор канонических (модификаторы, Key).
+
+    Args:
+        trigger: Строка триггера из конфигурации.
+
+    Returns:
+        Множество пар (int-модификаторы, int-код Qt.Key); пустое —
+        триггер не распознан.
+    """
+    steps = _trigger_steps(trigger)
+    return {steps[0]} if steps else set()
+
 
 class ShortcutEngine:
-    """Создаёт QShortcut из конфигурации и исполняет их действия.
+    """Создаёт шорткаты из конфигурации и исполняет их действия.
 
     Действие шортката — либо метод окна по имени (из белого списка
     ``ALLOWED_ACTIONS``), либо пользовательский скрипт, исполняемый в
     контексте окна (см. ``script_context``).
+
+    Поддерживаются множественные модификаторы (``Ctrl+Shift+F``),
+    последовательности клавиш (``"G G"``, ``"Ctrl+K B"``) и
+    раскладко-независимое сопоставление (ЙЦУКЕН).
     """
 
     #: Методы окна, разрешённые в ``action`` шортката. getattr без
@@ -57,36 +211,98 @@ class ShortcutEngine:
     def __init__(
         self,
         window,  # MainWindow (утинная типизация: hasattr + script_context)
-        parent,  # QWidget-родитель для QShortcut
+        parent,  # QWidget-родитель для eventFilter
         config: MainUIMainWindowConfig | None,
     ) -> None:
-        """Запомнить окно (источник методов и контекста скриптов)."""
+        """Запомнить окно и собрать префиксное дерево шорткатов."""
         self._window = window
         self._parent = parent
         self._config = config
+        self._roots: Node = {}  # шаг Combo -> поддерево; лист: CALLBACK_KEY
+        self._sequence_pos: Node | None = None
+        self._sequence_timer = QTimer()
+        self._sequence_timer.setSingleShot(True)
+        self._sequence_timer.setInterval(SEQUENCE_TIMEOUT_MS)
+        self._sequence_timer.timeout.connect(self._reset_sequence)
 
     def create_shortcuts(self) -> None:
-        """Создать QShortcut для каждой записи в конфиге шорткатов."""
+        """Собрать префиксное дерево и включить перехват нажатий.
+
+        Клавиши сопоставляются через eventFilter окна (раскладко-независимо,
+        см. модульный докстринг), поэтому QShortcut не используется.
+        Пользовательский layout_map расширяет таблицу раскладок.
+        """
         if not self._config:
             return
+        if self._config.layout_map:
+            extend_layout_map(self._config.layout_map)
 
-        standard_keys_map: dict[str, QKeySequence.StandardKey] = {
-            "StandardKey.Cancel": QKeySequence.StandardKey.Cancel,
-            "StandardKey.MoveToNextChar": QKeySequence.StandardKey.MoveToNextChar,
-            "StandardKey.MoveToPreviousChar": (
-                QKeySequence.StandardKey.MoveToPreviousChar
-            ),
+        standard_keys_map: dict[str, Qt.Key] = {
+            "StandardKey.Cancel": Qt.Key.Key_Cancel,
+            "StandardKey.MoveToNextChar": Qt.Key.Key_Right,
+            "StandardKey.MoveToPreviousChar": Qt.Key.Key_Left,
         }
 
         for shortcut in self._config.shortcuts:
-            trigger: str | QKeySequence.StandardKey = standard_keys_map.get(
-                shortcut.trigger, shortcut.trigger
-            )
-            sequence = QKeySequence(trigger)
-            binding = QShortcut(sequence, self._parent)
             callback = self._callback(shortcut=shortcut)
-            if callback:
-                binding.activated.connect(callback)
+            if not callback:
+                continue
+            if shortcut.trigger in standard_keys_map:
+                steps: list[Combo] = [(0, int(standard_keys_map[shortcut.trigger]))]
+            else:
+                steps = _trigger_steps(shortcut.trigger)
+            if not steps:
+                logger.warning(
+                    "Shortcut trigger '%s' is not recognized, skipped",
+                    shortcut.trigger,
+                )
+                continue
+            node = self._roots
+            for step in steps:
+                node = node.setdefault(step, {})
+            node[CALLBACK_KEY] = callback
+
+        self._parent.installEventFilter(self)
+
+    def eventFilter(self, obj, event) -> bool:  # pylint: disable=invalid-name
+        """Перехват нажатий клавиш: сопоставить с деревом шорткатов."""
+        if event.type() != QEvent.Type.KeyPress or not self._roots:
+            return False
+        combo = _canonical_combo(int(event.modifiers().value), int(event.key()))
+        node = self._sequence_pos if self._sequence_pos is not None else self._roots
+        if combo not in node:
+            # не продолжение: сброс накопления и, если клавиша сама —
+            # начало нового шортката, обработать её сразу
+            self._sequence_pos = None
+            if combo not in self._roots:
+                return False
+            node = self._roots[combo]
+        else:
+            node = node[combo]
+        callback = node.get(CALLBACK_KEY)
+        if callback is not None and len(node) == 1:
+            # лист: полное совпадение — исполнить и сбросить накопление
+            callback()
+            self._sequence_pos = None
+            return True
+        # промежуточный узел: ждать продолжения последовательности
+        self._sequence_pos = node
+        self._sequence_timer.start()
+        return True
+
+    def _reset_sequence(self) -> None:
+        """Таймаут последовательности: исполнить накопленный лист, сброс.
+
+        Если накопленный узел — лист с callback'ом (одиночный шорткат,
+        являющийся также префиксом последовательности, например ``B`` при
+        ``"B B"``), по таймауту исполняется его callback: одиночный
+        шорткат не теряется, если пользователь не продолжил нажатия.
+        """
+        if self._sequence_pos is not None:
+            callback = self._sequence_pos.get(CALLBACK_KEY)
+            if callback is not None:
+                callback()
+        self._sequence_pos = None
 
     def _callback(
         self, shortcut: MainUIMainWindowShortcutConfig
@@ -129,4 +345,11 @@ class ShortcutEngine:
         }
 
 
-__all__ = ["ShortcutEngine"]
+__all__ = [
+    "ShortcutEngine",
+    "trigger_keys",
+    "LAYOUT_PAIRS",
+    "CYRILLIC_TO_LATIN",
+    "SEQUENCE_TIMEOUT_MS",
+    "extend_layout_map",
+]
