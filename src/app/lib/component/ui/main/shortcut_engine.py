@@ -25,7 +25,7 @@ from pprint import pformat
 from typing import Any, Callable
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtCore import QEvent, Qt, QTimer
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtGui import QKeySequence
@@ -171,7 +171,7 @@ def trigger_keys(trigger: str) -> set[Combo]:
     return {steps[0]} if steps else set()
 
 
-class ShortcutEngine:
+class ShortcutEngine(QObject):
     """Создаёт шорткаты из конфигурации и исполняет их действия.
 
     Действие шортката — либо метод окна по имени (из белого списка
@@ -215,6 +215,9 @@ class ShortcutEngine:
         config: MainUIMainWindowConfig | None,
     ) -> None:
         """Запомнить окно и собрать префиксное дерево шорткатов."""
+        # parent может быть пустышкой в тестах — QObject-родитель только
+        # если он им является
+        super().__init__(parent if isinstance(parent, QObject) else None)
         self._window = window
         self._parent = parent
         self._config = config
