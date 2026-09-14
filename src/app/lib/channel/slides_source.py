@@ -12,9 +12,11 @@ from app.lib.dto.connection.protocol import Protocol
 
 
 class SlidesSourceState(StrEnum):
-    """Состояние источника слайдов (готов)."""
+    """Состояние источника слайдов."""
 
     READY = auto()
+    #: каталог читается (worker'ом вне UI-потока); slides придут отдельно
+    LOADING = auto()
 
 
 @dataclass

@@ -1,6 +1,10 @@
 import json
+import time
 
 import pytest
+
+# pylint: disable-next=no-name-in-module
+from PySide6.QtCore import QCoreApplication
 
 from app.lib.channel.beats_stream import BeatsStreamChannel
 from app.lib.channel.connection_role import ConnectionRole
@@ -97,10 +101,19 @@ def test_host_builds_components_and_links(integration):
     assert len(host.linker._links) == 10
 
 
+def _wait_slides(stream, timeout_ms: int = 5000):
+    """Дождаться асинхронной загрузки слайдов (worker в QThreadPool)."""
+    deadline = time.monotonic() + timeout_ms / 1000
+    while len(stream.playlist) == 0 and time.monotonic() < deadline:
+        QCoreApplication.processEvents()
+        time.sleep(0.01)
+    return stream
+
+
 def test_host_run_populates_slides(integration):
     slides_dir, metadata_path, host = integration
     host.run()
-    stream = host.components.get_by_name("main-slide-stream")
+    stream = _wait_slides(host.components.get_by_name("main-slide-stream"))
     assert len(stream.playlist) == 2
 
 
@@ -114,7 +127,7 @@ def test_host_run_metadata_roundtrip(tmp_path, qapp):
     cfg_path = write_config(tmp_path, cfg["components"], cfg["connections"])
     host = Host(config=Config(make_args(cfg_path)), app=qapp)
     host.run()
-    stream = host.components.get_by_name("main-slide-stream")
+    stream = _wait_slides(host.components.get_by_name("main-slide-stream"))
     got = stream.metadata_cache.get([str(slides_dir / "a.jpg")])
     assert len(got) == 1
     assert got[0].rate == 5
