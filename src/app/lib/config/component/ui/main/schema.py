@@ -155,6 +155,25 @@ class LayoutField(fields.Field):
             raise ValidationError([f"Unsupported layout type: {layout_type}"])
         return schema_cls().load(value)
 
+    #: DTO не хранит type раскладки — класс объекта и есть дискриминатор
+    _dto_map: dict[type, MainUILayoutType] = {
+        MainUIGridLayoutConfig: MainUILayoutType.GRID,
+        MainUIVBoxLayoutConfig: MainUILayoutType.VBOX,
+        MainUIHBoxLayoutConfig: MainUILayoutType.HBOX,
+    }
+
+    def _serialize(self, value, attr, obj, **kwargs) -> dict:
+        layout_type = self._dto_map.get(type(value))
+        if layout_type is None:
+            raise ValidationError([f"Unsupported layout config: {type(value)}"])
+        schema_cls = self._map[layout_type]
+        dumped_untyped = schema_cls().dump(value)
+        dumped: dict = dict(dumped_untyped)
+        dumped.pop("type", None)
+        dumped = {k: v for k, v in dumped.items() if v is not None}
+        dumped["type"] = layout_type.value
+        return dumped
+
 
 class MainUIVBoxAreaConfigSchema(Schema):
     name = fields.String()

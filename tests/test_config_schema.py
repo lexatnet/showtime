@@ -142,3 +142,97 @@ def test_config_data_schema_builds_lists():
     assert isinstance(data.components[0], LoggerMonitorComponentConfig)
     assert len(data.connections) == 1
     assert data.connections[0].protocols == [Protocol.BEATS_STREAM]
+
+
+# fixture на каждый тип компонента: dump/load-круговой тест
+COMPONENT_FIXTURES = {
+    "slides_source_folder": {
+        "type": "slides_source_folder",
+        "name": "src",
+        "path": "/tmp/photos",
+        "slides_extensions": ["jpg"],
+        "hooks": {},
+    },
+    "beats_stream_timeline": {
+        "type": "beats_stream_timeline",
+        "name": "beats",
+        "bpm": 120.0,
+        "patterns": {"p1": [1, 0]},
+        "flow": ["p1"],
+        "hooks": {},
+    },
+    "slides_stream": {"type": "slides_stream", "name": "stream", "hooks": {}},
+    "metadata_json": {
+        "type": "metadata_json",
+        "name": "meta",
+        "path": "/tmp/meta.json",
+    },
+    "monitor_logger": {"type": "monitor_logger", "name": "mon"},
+    "ui_main": {
+        "type": "ui_main",
+        "name": "ui",
+        "main_window": {
+            "shortcuts": [
+                {"trigger": "Ctrl+F", "action": "toggle_fullscreen"},
+            ],
+            "overlay": {
+                "layout": {
+                    "type": "grid",
+                    "rows": [{"row": 0, "stretch_factor": 1}],
+                    "columns": [{"column": 0, "stretch_factor": 1}],
+                    "areas": [{"name": "a", "row": 0, "column": 0}],
+                },
+                "widgets": [{"type": "beat_info", "area": "a"}],
+            },
+        },
+    },
+}
+
+
+@pytest.mark.parametrize("fixture", COMPONENT_FIXTURES.values(), ids=list(COMPONENT_FIXTURES))
+def test_component_dump_load_roundtrip(fixture):
+    schema = ComponentConfigSchema()
+    cfg = schema.load(dict(fixture))
+    dumped = schema.dump_component(cfg)
+    # dump целиком принимается обратно (marshmallow strict — лишних ключей нет)
+    reloaded = schema.load(dumped)
+    assert reloaded == cfg
+
+
+def test_component_dump_load_roundtrip_full_config():
+    """На полном example-конфиге: load∘dump∘load == load для всех типов."""
+    import json as jsonlib
+    from pathlib import Path
+
+    config_path = Path(__file__).resolve().parent.parent / "showtime-config.example.json"
+    if not config_path.exists():
+        pytest.skip("showtime-config.example.json not found")
+    schema = ConfigDataSchema()
+    raw = jsonlib.loads(config_path.read_text())
+    data = schema.load(raw)
+    dumped = schema.dump(data)
+    reloaded = schema.load(dumped)
+    assert reloaded.components == data.components
+    assert reloaded.connections == data.connections
+
+
+def test_config_data_schema_dump_roundtrip():
+    schema = ConfigDataSchema()
+    data = schema.load(
+        {
+            "components": [
+                COMPONENT_FIXTURES["monitor_logger"],
+                COMPONENT_FIXTURES["slides_stream"],
+            ],
+            "connections": [],
+        }
+    )
+    dumped = schema.dump(data)
+    assert dumped["components"] == [
+        COMPONENT_FIXTURES["monitor_logger"],
+        COMPONENT_FIXTURES["slides_stream"],
+    ]
+    # dump целиком принимается обратно
+    reloaded = schema.load(dumped)
+    assert reloaded.components == data.components
+    assert reloaded.connections == data.connections

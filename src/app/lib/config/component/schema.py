@@ -35,6 +35,39 @@ class ComponentConfigSchema(Schema):
         schema = self._config_schema_map[params_type]()
         return schema.load(params)
 
+    @staticmethod
+    def _drop_none(value: Any) -> Any:
+        """Убрать None-значения из dump.
+
+        Конфиг строго-положительный: 'field': null при load трактуется
+        как ошибка (Unknown/Null field), поэтому опциональные поля
+        из сериализации исключаются.
+        """
+        if isinstance(value, dict):
+            return {
+                k: ComponentConfigSchema._drop_none(v)
+                for k, v in value.items()
+                if v is not None
+            }
+        if isinstance(value, list):
+            return [ComponentConfigSchema._drop_none(v) for v in value]
+        return value
+
+    def dump_component(self, config: ComponentConfig) -> dict[str, Any]:
+        """Сериализовать конфиг компонента: поля суб-схемой + type.
+
+        Схема берётся из той же карты, что и при load, поэтому dump
+        и load всегда согласованы. type добавляется явно: он объявлен
+        в ComponentConfigSchema, а суб-схемы его не описывают.
+        """
+        config_type = ComponentType(config.type)
+        schema = self._config_schema_map[config_type]()
+        dumped_untyped = schema.dump(config)
+        dumped: dict[str, Any] = dict(dumped_untyped)  # type: ignore[arg-type]
+        dumped = self._drop_none(dumped)
+        dumped["type"] = config_type.value
+        return dumped
+
     def load(self, data: dict, **kwargs) -> ComponentConfig:  # type: ignore[override]
         try:
             # валидируем только дискриминатор type; остальные поля —

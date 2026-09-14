@@ -41,22 +41,31 @@ class EditorSectionSchema(Schema):
 class ConfigDataSchema(Schema):
     components = fields.Method("dump_components", deserialize="load_components")
     connections = fields.Method("dump_connections", deserialize="load_connections")
-    # настройки раскладки блоков редактора схемы (опционально)
-    editor = fields.Nested(EditorSectionSchema, required=False)
+    # настройки раскладки блоков редактора схемы (опционально; None —
+    # секции нет в конфиге, при dump не сериализуется)
+    editor = fields.Method(
+        "dump_editor", deserialize="load_editor", dump_default=None, load_default=None
+    )
 
     # --------------------------------------------
 
     def dump_components(self, obj: ConfigData) -> list[dict[str, Any]]:
-        # dump не поддерживается для полиморфных компонентов:
-        # сериализация конфига выполняется только вручную
-        raise NotImplementedError(
-            "Dump of components is not supported: component configs are "
-            "polymorphic and loaded via ComponentConfigSchema"
-        )
+        # диспетчер по типу компонента — через карту схем, общей с load,
+        # чтобы сериализация и десериализация не разъезжались
+        schema = ComponentConfigSchema()
+        return [schema.dump_component(component) for component in obj.components]
 
     def load_components(self, values: list[dict]):
         schema = ComponentConfigSchema()
         return [schema.load(value) for value in values]
+
+    def load_editor(self, value: dict | None) -> dict | None:
+        # в JSON-конфиге editor необязателен; отсутствующее поле и явный
+        # null равнозначны — None. Структуру валидирует EditorSectionSchema.
+        if value is None:
+            return None
+        EditorSectionSchema().load(value)  # валидация структуры
+        return value
 
     def dump_connections(self, obj: ConfigData) -> list[dict[str, Any]]:
         return [
@@ -67,6 +76,10 @@ class ConfigDataSchema(Schema):
             }
             for connection in obj.connections
         ]
+
+    def dump_editor(self, obj: ConfigData) -> dict[str, Any] | None:
+        # None не сериализуем: load с editor=None падает (Field may not be null)
+        return obj.editor if obj.editor is not None else None
 
     def load_connections(self, values: list[dict]):
         schema = ConnectionConfigSchema()

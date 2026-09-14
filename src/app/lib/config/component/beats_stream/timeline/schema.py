@@ -32,8 +32,10 @@ class TimelineComponentConfigSchema(BaseComponentConfigSchema):
     flow = fields.List(fields.String(), validate=Length(min=1))
     hooks = hooks_field(BEATS_STREAM_HOOK_NAMES)
 
-    def dump_patterns(self, obj):
-        pass
+    def dump_patterns(self, obj) -> dict[str, list[int]]:
+        # PatternConfig -> {"<name>": structure}; ключ задаётся в конфиге,
+        # поэтому имя берём из DTO, а не из имени поля
+        return {name: pattern.structure for name, pattern in obj.patterns.items()}
 
     def load_patterns(self, value: dict):
         for structure in value.values():
