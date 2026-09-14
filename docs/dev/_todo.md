@@ -4,7 +4,7 @@
 
 ## Производительность горячего пути
 - [x] Мелкие оптимизации горячего пути (2026-09-14): гвард `logger.debug` в `Timeline.tick()` (isEnabledFor, чтобы не форматировать msg+extra на каждый тик); `_signal_name` — кеш {сигнал: имя} на экземпляре канала вместо линейного прохода по signal_decl на каждый send (SignalInstance хешируем, между экземплярами одного класса сигналы не равны — кеш именно per-instance, проверено в рантайме; фолбэк на старый проход для моков); `BaseSlidesStreamAPI` — статическая часть контекста (9 замыканий) строится один раз в `__init__`, per-call только `load_from_context` (замер: 0.7 мкс на бит). Тест: test_static_context_reused_between_calls.
-- [ ] Time-based тик Timeline (QElapsedTimer/monotonic вместо счётчика тиков + PreciseTimer) — архитектурно главное, отдельная стадия: дрейф, пауза/резюм, смена BPM, тесты.
+- [x] Time-based тик Timeline (2026-09-14): биты считаются от монотонного времени, а не от числа срабатываний таймера. `TickScheduler` (`beats_stream/timeline/tick_scheduler.py`, без Qt): на каждый callback таймера advance(elapsed_ms) отвечает, сколько тиков «пора» — отставание (latency обработки) догоняется, зазор > 4 интервалов — ресинхронизация без лавины. QTimer переведён на PreciseTimer (меньше джиттера); start()/set_bpm()/RESET_BEAT перезапускают якорь QElapsedTimer. Интеграционные тесты: test_timeline_time_based.py — систематическое опоздание обработки на ~30% интервала не даёт дрейфа (25 битов за 2.5с вместо 19), повторный start без лавины, смена BPM меняет частоту. 397 passed, гейты чисто.
 - [ ] Декодирование Pillow в worker + LRU-кеш QPixmap, пре-декод следующего слайда — потребитель AsyncTask (`app/lib/util/async_task.py`), отдельная стадия.
 
 Посмотрел горячий путь (timeline → beats → slides). Оценка по быстродействию, от самого важного к деталям:
@@ -148,7 +148,52 @@
   Ctrl+Space (шум при наборе var_*); 3) включать ли редактор также для
   hooks в JSON-секции (сейчас hooks в JSON для типов без HOOK_NAMES_BY_TYPE).
 
+## Дизайн-система: минималистичный UI (тема, QSS, токены)
 
+Статус: план составлен 2026-09-14, старт не согласован.
+Артефакты: docs/dev/design/README.md (принципы, токены, палитра),
+docs/dev/design/tokens.json (машиночитаемый источник истины).
+
+Проблема: единой темы нет — стили разбросаны setStyleSheet-строками по виджетам
+и хардкодом QColor("white") (bpm_info.py:47 и др.); нативный стиль различается
+Linux/Windows; перекраска setStyleSheet-ом на лету = re-parse + full repaint.
+
+Цель: одна статическая тёмная тема (позже светлая), QSS генерируется из токенов,
+стиль применяется один раз на старте, Fusion-база для кроссплатформенности.
+
+### Этап 1. Инфраструктура темы
+- `scripts/gen_qss.py`: читает tokens.json → генерирует src/app/ui/showtime.qss
+  (шаблон QSS с %-подстановками токенов лежит рядом, scripts/qss_template.qss).
+- `src/app/ui/theme.py`: load_theme(qss_path) — QFile.readAll → qApp.setStyleSheet;
+  QStyleFactory.create("Fusion") + тёмная QPalette (стандартные хуки Fusion-dark),
+  вызов из main.py и run_config_editor.
+- Кроссплатформенность: QSS без платформ-специфики; шрифты fallback-цепочкой;
+  проверка на high-DPI.
+- Приёмка: тест генерации (QSS содержит все токены, нет пропуск "%(");
+  smoke: offscreen QApplication + load_theme + скриншот пустого диалога → vision.
+
+### Этап 2. QSS-стили виджетов
+- В шаблоне: QMainWindow/QDialog/QGroupBox/QTableWidget/QLineEdit/QPushButton
+  (обычная + primary-вариант через property class)/QComboBox/QTabWidget/
+  QScrollBar/QMenu/QToolTip/QHeaderView/selection-цвета.
+- Отступы/радиусы только из токенов; фокус — 1px accent-рамка.
+- Приёмка: скриншоты ключевых диалогов редактора (component edit, patterns
+  editor, link dialog) offscreen → vision-проверка на читаемость и контраст.
+
+### Этап 3. Перевод существующих виджетов на токены
+- Убрать разбросанные setStyleSheet; хардкод QColor("white") и подобное →
+  чтение из палитры/токенов (bpm_info, tag_capsule и др. — по grep-списку).
+- Динамические цвета рантайм-оверлея — через QPalette, не setStyleSheet
+  в горячем пути.
+- Приёмка: grep «setStyleSheet» в src/ → только theme.py; тесты проходят;
+  скриншотный smoke оверлея/миникарты.
+
+### Этап 4. (опционально, по запросу) Светлая тема
+- theme.light уже в tokens.json; своп = перегенерация QSS + другая палитра.
+- Открытые вопросы перед стартом: 1) тёмная тема — дефолт? (предположение: да);
+  2) нужно ли переключение темы в рантайме (без рестарта) или только в конфиге;
+  3) точка применения в run_config_editor — до или после загрузки конфига
+  (влияет на мигание при старте).
 
 ## Известные устаревшие пункты (старый TODO, проверять при воспроизведении)
 - Несколько листов слайдов в слайдстриме (сортировка по тегам + хуки).

@@ -2,7 +2,7 @@ import logging
 import uuid
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QElapsedTimer, Qt, QTimer
 
 from app.lib.channel.base import (
     ExceptionConnectTargetAsSource,
@@ -31,6 +31,7 @@ from app.lib.time_interval import TimeInterval
 
 from .beats_per_minute import BeatsPerMinute
 from .pattern import Pattern
+from .tick_scheduler import TickScheduler
 from .timeline import Timeline
 
 
@@ -55,6 +56,8 @@ class TimelineBeatsStreamComponent(
         self._bpm: BeatsPerMinute | None = None
         self._timeline: Timeline | None = None
         self._status = Status.PAUSED
+        self._elapsed = QElapsedTimer()
+        self._scheduler = TickScheduler(interval_ms=self.timer_interval.milliseconds)
 
     def connect_channel(self, role: ConnectionRole, channel) -> bool:
         if isinstance(channel, BeatsStreamTimelineControlChannel):
@@ -150,6 +153,10 @@ class TimelineBeatsStreamComponent(
     def timer(self) -> QTimer:
         if self._timer is None:
             timer = QTimer(self)
+            # PreciseTimer: меньше джиттера самого таймера; дрейф всё равно
+            # компенсирует TickScheduler — период битов считается от
+            # монотонного времени, а не от числа срабатываний
+            timer.setTimerType(Qt.TimerType.PreciseTimer)
             timer.timeout.connect(self.tick)
             self._timer = timer
         return self._timer
@@ -159,16 +166,27 @@ class TimelineBeatsStreamComponent(
         # и extra на каждый тик при выключенном DEBUG-уровне
         if self.logger.isEnabledFor(logging.DEBUG):
             self.logger.debug("tick")
-        beat = self.timeline.tick()
-        if beat:
-            if self.logger.isEnabledFor(logging.DEBUG):
-                self.logger.debug("beat")
-            self.send(
-                self.beats_stream_channel, self.beats_stream_channel.signal_beat, beat
-            )
+        # сколько тиков «должно» произойти к текущему моменту: считаем от
+        # монотонных миллисекунд с момента старта, а не от числа
+        # срабатываний таймера — отставание (latency обработки) догоняется,
+        # зазор больше интервала — ресинхронизация без лавины битов
+        ticks = self._scheduler.advance(now_ms=self._elapsed.elapsed())
+        for _ in range(ticks):
+            beat = self.timeline.tick()
+            if beat:
+                if self.logger.isEnabledFor(logging.DEBUG):
+                    self.logger.debug("beat")
+                self.send(
+                    self.beats_stream_channel,
+                    self.beats_stream_channel.signal_beat,
+                    beat,
+                )
 
     def start(self) -> None:
         self.logger.info("start")
+        # якорь времени заново: первый тик — немедленно (advance(0) == 1)
+        self._elapsed.start()
+        self._scheduler.reset(interval_ms=self.timer_interval.milliseconds)
         self.timer.start(self.timer_interval.milliseconds)
         self.status = Status.STARTED
         self.tick()
@@ -214,6 +232,10 @@ class TimelineBeatsStreamComponent(
 
     def set_bpm(self, bpm: float):
         self.bpm.value = bpm
+        # якорь времени заново: интервал сменился — прежняя сетка тиков
+        # больше не имеет смысла, планируем от текущего момента
+        self._elapsed.start()
+        self._scheduler.reset(interval_ms=self.timer_interval.milliseconds)
         self.timer.setInterval(self.timer_interval.milliseconds)
         self.send(
             self.beats_stream_control_channel,
