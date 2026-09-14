@@ -1,0 +1,101 @@
+"""Регрессия: хоткеи при фокусе на QGraphicsView (display).
+
+Две ловушки, из-за которых стрелки не работали:
+1. eventFilter на окне не видит KeyPress, отправленные напрямую виджету
+   в фокусе (QGraphicsView), — фильтр должен стоять на QApplication.
+2. Стрелки — встроенные QShortcut-ы скроллинга scroll-area: Qt шлёт
+   ShortcutOverride, который scroll-area принимает, и KeyPress не
+   доходит. Движок должен accept-ать ShortcutOverride для своих клавиш.
+"""
+
+import pytest
+
+# pylint: disable-next=no-name-in-module
+from PySide6.QtCore import QEvent, Qt
+
+# pylint: disable-next=no-name-in-module
+from PySide6.QtGui import QKeyEvent
+
+from app.lib.component.ui.main.component import MainUIComponent
+from app.lib.component.ui.main.shortcut_engine import ShortcutEngine
+from app.lib.dto.component.ui.main.config import (
+    MainUIComponentConfig,
+    MainUIMainWindowConfig,
+    MainUIMainWindowShortcutConfig,
+)
+
+
+@pytest.fixture
+def env(qapp):
+    """Живое окно + движок со стрелками + focus на QGraphicsView."""
+    ui = MainUIComponent(
+        parent=qapp,
+        config=MainUIComponentConfig(
+            name="ui", type="ui_main", main_window=None  # type: ignore[arg-type]
+        ),
+    )
+    window = ui.ui_main_window
+    # фиксация вызовов через сигналы окна: callback'и шорткатов биндятся на
+    # методы окна в create_shortcuts (подмена методов позже не действует)
+    calls: list[str] = []
+    window.signal_display_next_slide.connect(lambda: calls.append("next"))
+    window.signal_display_previous_slide.connect(lambda: calls.append("prev"))
+    window.signal_toggle_pause.connect(lambda: calls.append("pause"))
+
+    config = MainUIMainWindowConfig(
+        shortcuts=[
+            MainUIMainWindowShortcutConfig(
+                trigger=trigger, action=action, script=None
+            )
+            for trigger, action in (
+                ("Right", "display_next_slide"),
+                ("Left", "display_previous_slide"),
+                ("Space", "toggle_pause"),
+                ("B", "tap_tempo"),
+            )
+        ]
+    )
+    engine = ShortcutEngine(window, window, config)
+    engine.create_shortcuts()
+
+    from PySide6.QtWidgets import QGraphicsView  # pylint: disable=import-outside-toplevel
+
+    views = window.findChildren(QGraphicsView)
+    assert views, "display view not found"
+    views[0].setFocus()
+    assert window.focusWidget() is not window, "focus must be on the view"
+    return window, views[0], calls
+
+
+def _press(qapp, target, key):
+    event = QKeyEvent(QEvent.Type.KeyPress, key, Qt.KeyboardModifier.NoModifier)
+    qapp.notify(target, event)  # реальный путь доставки Qt
+
+
+def test_arrows_work_with_focus_on_view(env, qapp):
+    """Right/Left при фокусе на view доходят до actions окна."""
+    _, view, calls = env
+
+    _press(qapp, view, Qt.Key.Key_Right)
+    _press(qapp, view, Qt.Key.Key_Left)
+
+    assert calls == ["next", "prev"]
+
+
+def test_letters_still_work_with_focus_on_view(env, qapp):
+    """Space не сломан глобальным фильтром и ShortcutOverride-логикой."""
+    _, view, calls = env
+
+    _press(qapp, view, Qt.Key.Key_Space)
+
+    assert calls == ["pause"]
+
+
+def test_shortcut_override_accepted_for_own_keys(env, qapp):
+    """ShortcutOverride для своих клавиш принимается (гасит scroll-shortcut)."""
+    _, view, _ = env
+    event = QKeyEvent(
+        QEvent.Type.ShortcutOverride, Qt.Key.Key_Right, Qt.KeyboardModifier.NoModifier
+    )
+    qapp.notify(view, event)
+    assert event.isAccepted()

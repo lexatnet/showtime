@@ -30,6 +30,9 @@ from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 # pylint: disable-next=no-name-in-module
 from PySide6.QtGui import QKeySequence
 
+# pylint: disable-next=no-name-in-module
+from PySide6.QtWidgets import QApplication
+
 from app.lib.dto.component.ui.main.config import (
     MainUIMainWindowConfig,
     MainUIMainWindowShortcutConfig,
@@ -265,10 +268,33 @@ class ShortcutEngine(QObject):
                 node = node.setdefault(step, {})
             node[CALLBACK_KEY] = callback
 
-        self._parent.installEventFilter(self)
+        # Фильтр ставится на QApplication, а не на окно: фильтры предков
+        # не видят KeyPress, отправленные напрямую виджету в фокусе
+        # (QGraphicsView), — фильтр на окне ловил нажатия, только когда
+        # фокус был на самом окне. Глобальный фильтр получает все события;
+        # eventFilter отсекает всё, кроме KeyPress/ShortcutOverride.
+        app = QApplication.instance()
+        if app is None:  # pragma: no cover — движок живёт только в GUI
+            logger.warning("QApplication not available, shortcuts disabled")
+            return
+        app.installEventFilter(self)
 
-    def eventFilter(self, obj, event) -> bool:  # pylint: disable=invalid-name
+    def eventFilter(  # pylint: disable=invalid-name,unused-argument
+        self, obj, event
+    ) -> bool:
         """Перехват нажатий клавиш: сопоставить с деревом шорткатов."""
+        if event.type() == QEvent.Type.ShortcutOverride and self._roots:
+            # Стрелки — встроенные QShortcut-ы скроллинга QGraphicsView/
+            # QScrollBar: Qt шлёт ShortcutOverride, скроллбар его принимает,
+            # и KeyPress до нашего фильтра не доходит. Если клавиша — наш
+            # шорткат, принимаем ShortcutOverride (QShortcut не сработает,
+            # нажатие продолжит доставку как обычный KeyPress). Возврат
+            # False — не блокировать доставку: блокировка на этом типе
+            # события прерывает и последующий KeyPress.
+            combo = _canonical_combo(int(event.modifiers().value), int(event.key()))
+            if combo in self._roots:
+                event.accept()
+            return False
         if event.type() != QEvent.Type.KeyPress or not self._roots:
             return False
         combo = _canonical_combo(int(event.modifiers().value), int(event.key()))
