@@ -125,6 +125,10 @@ class Display(QWidget):
 
         self._apply_layout()
 
+    def prepare_slides(self, paths: list[str]) -> None:
+        """Пре-декодировать слайды в фоне (кандидаты предсказания)."""
+        self._pixmap_cache.prepare(paths)
+
     def set_display_config(self, config: MainUIDisplayConfig) -> None:
         """Задать конфигурацию отображения и переложить текущий слайд."""
         self._display_config = config

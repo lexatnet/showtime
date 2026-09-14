@@ -57,8 +57,11 @@ def test_beats_stream_single_s2t():
     assert _decl(BeatsStreamChannel) == {"signal_beat": S2T}
 
 
-def test_slides_stream_single_s2t():
-    assert _decl(SlidesStreamChannel) == {"signal_slide": S2T}
+def test_slides_stream_decl():
+    assert _decl(SlidesStreamChannel) == {
+        "signal_slide": S2T,
+        "signal_prediction": S2T,
+    }
 
 
 def test_slides_source_requests_t2s_answers_s2t():

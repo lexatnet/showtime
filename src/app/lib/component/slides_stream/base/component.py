@@ -21,7 +21,10 @@ from app.lib.channel.slides_source import (
     SlidesSourceState,
     SlidesSourceStateData,
 )
-from app.lib.channel.slides_stream import SlidesStreamChannel
+from app.lib.channel.slides_stream import (
+    SlidesStreamChannel,
+    SlidesStreamPredictionData,
+)
 from app.lib.channel.slides_stream_control import (
     SlidesStreamControlAction,
     SlidesStreamControlActionData,
@@ -52,6 +55,7 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
         self._slides_stream_control_channel: SlidesStreamControlChannel | None = None
         self._metadata_control_channel: MetadataControlChannel | None = None
         self.playlist = Playlist()
+        self._last_beat: Beat | None = None
         self._metadata_cache = SlideMetadataCache()
         self.api: BaseSlidesStreamAPI = BaseSlidesStreamAPI(
             component=self, logger=self.logger, params=config.hooks
@@ -170,6 +174,7 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
         return self._metadata_control_channel is not None
 
     def on_signal_beats_stream_beat(self, beat: Beat):
+        self._last_beat = beat
         if self.api.on_recept_beat_script:
             self.api.on_recept_beat(beat=beat)
         else:
@@ -182,6 +187,13 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
                 self.slides_stream_channel,
                 self.slides_stream_channel.signal_slide,
                 self.current_slide,
+            )
+            self.send(
+                self.slides_stream_channel,
+                self.slides_stream_channel.signal_prediction,
+                SlidesStreamPredictionData(
+                    slides=self.api.on_prediction(beat=self._last_beat)
+                ),
             )
             self.send_state()
 

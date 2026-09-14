@@ -1,5 +1,7 @@
 """Каналы потока слайдов между компонентами."""
 
+from dataclasses import dataclass, field
+
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import QObject, Signal
 
@@ -8,17 +10,35 @@ from app.lib.dto.component.slides_source.slide import Slide
 from app.lib.dto.connection.protocol import Protocol
 
 
+@dataclass(slots=True)
+class SlidesStreamPredictionData:
+    """Кандидаты на следующий показ (по вероятности, первый — самый вероятный).
+
+    UI пре-декодирует их в кеш пиксельных карт, чтобы показ при
+    наступлении бита был мгновенным. Слайдстрим может предсказывать
+    несколько вариантов: точное значение следующего слайда зависит от
+    параметров будущего бита (акцент, часть паттерна — см. хук
+    ``on_prediction`` в конфигурации слайдстрима).
+    """
+
+    slides: list[Slide] = field(default_factory=list)
+
+
 class SlidesStreamChannel(BaseChannel["SlidesStreamChannel"]):
     """Канал потока слайдов (Protocol.SLIDES_STREAM).
 
     Слайдстрим эмитит текущий слайд ``signal_slide`` приёмникам (UI,
-    монитор) — направление SOURCE_TO_TARGET.
+    монитор) — направление SOURCE_TO_TARGET. ``signal_prediction`` —
+    кандидаты на следующий показ (тоже SOURCE_TO_TARGET): приёмники,
+    интересующиеся мгновенным показом, пре-декодируют их заранее.
     """
 
     signal_slide = Signal(Slide)
+    signal_prediction = Signal(SlidesStreamPredictionData)
 
     signal_decl = [
         SignalDecl("signal_slide", SignalDirection.SOURCE_TO_TARGET),
+        SignalDecl("signal_prediction", SignalDirection.SOURCE_TO_TARGET),
     ]
 
     def __init__(
@@ -32,4 +52,4 @@ class SlidesStreamChannel(BaseChannel["SlidesStreamChannel"]):
         super().__init__(parent, objectName=objectName, protocol=Protocol.SLIDES_STREAM)
 
 
-__all__ = ["SlidesStreamChannel"]
+__all__ = ["SlidesStreamChannel", "SlidesStreamPredictionData"]

@@ -28,7 +28,7 @@ from app.lib.channel.metadata_control import (
     MetadataControlChannel,
     SetMetadataRequest,
 )
-from app.lib.channel.slides_stream import SlidesStreamChannel
+from app.lib.channel.slides_stream import SlidesStreamChannel, SlidesStreamPredictionData
 from app.lib.channel.slides_stream_control import (
     SlidesStreamControlAction,
     SlidesStreamControlActionData,
@@ -195,6 +195,7 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
             channel_name = f"{self.objectName()}/{Protocol.SLIDES_STREAM}"
             channel = SlidesStreamChannel(parent=self, objectName=channel_name)
             channel.signal_slide.connect(self.on_signal_slides_stream_slide)
+            channel.signal_prediction.connect(self.on_signal_slides_stream_prediction)
             self._slides_stream_channel = channel
         return self._slides_stream_channel
 
@@ -254,6 +255,14 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
         """Загрузить метаданные слайда и показать его."""
         self.load_metadata(ids=[slide.path])
         self.ui_main_window.display_slide(slide)
+
+    def on_signal_slides_stream_prediction(
+        self, prediction: SlidesStreamPredictionData
+    ) -> None:
+        """Пре-декодировать кандидатов следующего слайда (мгновенный показ)."""
+        paths = [slide.path for slide in prediction.slides]
+        if paths:
+            self.ui_main_window.display.prepare_slides(paths)
 
     def on_signal_slides_stream_control_state(
         self, state: SlidesStreamControlStateData

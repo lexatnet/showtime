@@ -21,9 +21,9 @@ class BaseSlidesStreamAPI[
 ](BaseComponentAPI[C, L]):
     """API slides_stream.
 
-    Разбирает параметры хуков ``on_recept_beat`` и
-    ``on_after_metadata_loaded`` из конфигурации и исполняет их
-    скрипты в контексте компонента.
+    Разбирает параметры хуков ``on_recept_beat``,
+    ``on_after_metadata_loaded`` и ``on_prediction`` из конфигурации и
+    исполняет их скрипты в контексте компонента.
     """
 
     def __init__(self, component: C, logger: L, params) -> None:
@@ -32,6 +32,7 @@ class BaseSlidesStreamAPI[
 
         self.on_after_metadata_loaded_script: Script | None = None
         self.on_recept_beat_script: Script | None = None
+        self.on_prediction_script: Script | None = None
 
         if params.get("on_recept_beat"):
             self.on_recept_beat_script = Script(params["on_recept_beat"])
@@ -39,11 +40,14 @@ class BaseSlidesStreamAPI[
             self.on_after_metadata_loaded_script = Script(
                 params["on_after_metadata_loaded"]
             )
+        if params.get("on_prediction"):
+            self.on_prediction_script = Script(params["on_prediction"])
 
         # Статическая часть контекста: замыкания зависят только от
         # self/component и не меняются между битами. Горячий путь —
         # on_recept_beat на каждый бит; строим словарь один раз, per-call
         # добавляется только ``load_from_context`` (зависит от hook_context).
+        self._prediction_collector = _PredictionCollector()
         self._static_context: dict[str, Any] = self._build_static_context()
 
     def _build_static_context(self) -> dict[str, Any]:
@@ -84,7 +88,47 @@ class BaseSlidesStreamAPI[
             "set_next_slide": self.component.set_next_slide,
             "emit_current_slide": self.component.emit_current_slide,
             "log": lambda data: self.logger.info(pformat(data)),
+            # предсказание: скрипт передаёт кандидатов (по вероятности)
+            "predict": self._prediction_collector.add,
         }
+
+    def on_prediction(self, beat: Beat | None) -> list[Slide]:
+        """Кандидаты следующего слайда: хук on_prediction либо дефолт.
+
+        Дефолт (хук не задан) — следующий слайд плейлиста за текущим.
+        Скрипт хука получает контекст данных бита ``beat`` (None — до
+        первого бита: скрипт исполняется с пустым hook-контекстом) и
+        передаёт кандидатов через хелпер ``predict(slides)`` — порядок
+        в списке = порядок вероятности.
+
+        Returns:
+            Кандидаты (может быть пустым — тогда UI просто не греет кеш).
+        """
+        self._prediction_collector.reset()
+        if self.on_prediction_script:
+            context = Context()
+            if beat is not None:
+                context.add("beat.pattern_id", beat.pattern_id)
+                context.add("beat.pattern_name", beat.pattern_name)
+                context.add(
+                    "beat.pattern_part", ContextValue(float, beat.pattern_part)
+                )
+                context.add(
+                    "beat.pattern_accent",
+                    ContextValue(float, beat.pattern_accent),
+                )
+            self.on_prediction_script.exec(
+                context=self._get_script_context(hook_context=context)
+            )
+            candidates = self._prediction_collector.candidates
+            if candidates:
+                return candidates
+        # дефолт: сосед текущего слайда в плейлисте
+        playlist = self.component.playlist
+        if len(playlist) < 2:
+            return []
+        next_index = (playlist.current_index + 1) % len(playlist)
+        return [playlist.slides[next_index]]
 
     def _get_script_context(self, hook_context: Context) -> dict[str, Any]:
         """Собрать контекст исполнения hook-скрипта.
@@ -116,6 +160,34 @@ class BaseSlidesStreamAPI[
             self.on_after_metadata_loaded_script.exec(
                 context=self._get_script_context(hook_context=Context())
             )
+
+
+class _PredictionCollector:
+    """Копит кандидатов, переданных хуком on_prediction через predict().
+
+    Слайды дедуплицируются по пути, порядок первого добавления
+    сохраняется (порядок вероятности).
+    """
+
+    def __init__(self) -> None:
+        self.reset()
+
+    def reset(self) -> None:
+        """Начать новый сбор (перед исполнением хука)."""
+        self._candidates: list[Slide] = []
+        self._seen: set[str] = set()
+
+    def add(self, slides: list[Slide]) -> None:
+        """Добавить кандидатов (вызывается из хук-скрипта как predict(slides))."""
+        for slide in slides:
+            if slide.path not in self._seen:
+                self._seen.add(slide.path)
+                self._candidates.append(slide)
+
+    @property
+    def candidates(self) -> list[Slide]:
+        """Собранные кандидаты в порядке добавления."""
+        return list(self._candidates)
 
 
 __all__ = ["BaseSlidesStreamAPI"]
