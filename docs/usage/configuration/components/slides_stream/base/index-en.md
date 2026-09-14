@@ -18,6 +18,8 @@ The component contains no slide or beat settings of its own; it receives them fr
 
 The slide stream is passed to [`ui_main`](../../ui/main/index-en.md) via the `slides_stream` protocol, and control (next/previous slide) is received via the `slides_stream_control` protocol.
 
+Together with each slide the stream passes a **prediction** of the next show (`signal_prediction`): a list of candidate slides ordered by likelihood. The UI pre-decodes them in advance (image decoding runs in a background thread; the pixmap cache is an LRU with a memory limit), so a slide change is usually shown instantly. The exact next slide may depend on the parameters of the future beat — see the [`on_prediction`](#on_prediction) hook.
+
 Connection diagram:
 
 ```mermaid
@@ -26,7 +28,8 @@ flowchart LR
     BT["beats_stream_timeline"] -->|beats_stream| SL
     MD["metadata_json"] ---|metadata_control: request/response| SL
 
-    SL -->|slides_stream| UI[ui_main]
+    SL -->|slides_stream: current slide| UI[ui_main]
+    SL -.->|slides_stream: prediction candidates| UI
     UI -->|slides_stream_control| SL
 ```
 
@@ -37,7 +40,8 @@ flowchart LR
   "name": "main-slide-stream",
   "hooks": {
     "on_after_metadata_loaded": "<path-to-script>.py",
-    "on_recept_beat": "<path-to-script>.py"
+    "on_recept_beat": "<path-to-script>.py",
+    "on_prediction": "<path-to-script>.py"
   }
 }
 ```
@@ -53,6 +57,29 @@ Unique name of the configured component. Used in the connections configuration s
 ## Default behavior
 
 Without the `on_recept_beat` hook, every received beat advances to the next slide and passes it to `ui_main`.
+
+Slide show lifecycle (without the `on_recept_beat` hook):
+
+```mermaid
+sequenceDiagram
+    participant BT as beats_stream
+    participant SL as slides_stream
+    participant H as hooks
+    participant UI as ui_main
+
+    BT->>SL: Beat
+    SL->>H: on_recept_beat (if set)
+    SL->>SL: set_next_slide() — playlist neighbor
+    SL->>UI: signal_slide (current slide)
+    SL->>H: on_prediction (next candidates)
+    SL->>UI: signal_prediction (candidates)
+    Note over UI: the cache pre-decodes candidates in the background —<br/>the next show is usually instant
+```
+
+With the `on_recept_beat` hook the transitions and showing are driven by
+the script: the script calls `set_next_slide()`/`emit_current_slide()`
+itself (see the example below) — up to skipping beats or showing an
+off-queue slide.
 
 ## `hooks`
 
@@ -73,6 +100,7 @@ Available script context functions:
 - `shuffling(sequence)` - shuffle a sequence;
 - `set_next_slide()` - advance to the next slide;
 - `emit_current_slide()` - pass the current slide to `ui_main`;
+- `predict(slides)` - pass prediction candidates (see [`on_prediction`](#on_prediction));
 - `log(data)` - write a message to the log.
 
 ### `on_after_metadata_loaded`
@@ -121,3 +149,38 @@ Note: hook scripts run in a sandbox — f-strings, attribute access (`x.y`)
 and names outside the context are forbidden (see
 `app/lib/expressions/ast_guard.py`). Local variables are declared with
 the `var_` prefix.
+
+### `on_prediction`
+
+Called after each slide is passed to `ui_main`: the slide stream asks for
+**candidates for the next show**. The script receives the same beat values
+as `on_recept_beat` (`beat.pattern_id`, `beat.pattern_name`,
+`beat.pattern_part`, `beat.pattern_accent`) and passes the candidates via
+the `predict(slides)` function — the order in the list corresponds to the
+likelihood of showing (the first one is the most likely).
+
+Why this matters: the UI decodes candidate images in advance in a
+background thread (an LRU pixmap cache with a memory limit). If the
+prediction comes true, the next slide is shown instantly, with no file
+read/decode delay. If not, the slide is decoded asynchronously as usual.
+
+When to predict several variants: if the next slide depends on the
+parameters of the future beat (e.g. "on the strong beat show slide A, on a
+weak one continue series B"), pass all the variants — the cache warms up
+for each of them.
+
+```python
+var_slides = get_slides()
+var_bpa = load_from_context("beat.pattern_accent")
+if var_bpa > 0.5:
+    predict([var_slides[1], var_slides[2]])   # slides 1 and 2 are likelier
+else:
+    predict([var_slides[0]])                  # slide 0 is likelier
+```
+
+If the hook is not set (or passed nothing via `predict`), the default
+prediction is used — the **next slide of the playlist** (cyclically, after
+the one just shown). A one-slide playlist is not predicted.
+
+Note: duplicate candidates are collapsed by slide path; the order of the
+first addition is preserved.

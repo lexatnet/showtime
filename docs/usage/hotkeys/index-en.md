@@ -12,6 +12,32 @@ Each shortcut is an object with fields:
 - `action` - the name of a built-in action, or
 - `script` - a path to a `.py` script to run.
 
+## How key handling works
+
+Keys are handled by the shortcut engine (`ShortcutEngine`) installed as a
+global event filter on the application — key presses are caught no matter
+which widget has focus. Key matching is layout-independent: a Cyrillic key
+is normalized to its "canonical" Latin counterpart (JCUKEN layout), so the
+`B` trigger also fires on a Russian layout (the physical `И` key).
+
+```mermaid
+flowchart TD
+    KEY["Key press<br/>in any widget"] --> APP["QApplication<br/>global eventFilter"]
+    APP --> SO{ShortcutOverride<br/>from scroll areas?}
+    SO -->|"key is ours"| ACC["event.accept()<br/>built-in shortcut suppressed"]
+    SO -->|not ours| SKIP["delivered as usual"]
+    ACC --> NORM
+    APP --> NORM["Key normalization<br/>(JCUKEN → Latin)"]
+    NORM --> TREE{"Search the<br/>shortcut tree"}
+    TREE -->|"leaf: action"| ACT["action from the white-list<br/>or script"]
+    TREE -->|"prefix"| SEQ["Sequence accumulation<br/>(e.g. 'G G', 1s timeout)"]
+    TREE -->|"not found"| PASS["event passes on"]
+```
+
+Key sequences work IDE-style: `"G G"`, `"Ctrl+K B"` — presses accumulate
+with a 1s timeout; a single shortcut that is also a sequence prefix
+executes on timeout.
+
 ## Actions
 
 List of available `action` values:

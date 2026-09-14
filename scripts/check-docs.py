@@ -219,8 +219,13 @@ def slides_stream_context() -> tuple[set[str], set[str]]:
     """(функции контекста hook-скриптов, имена beat.* из on_recept_beat)."""
     from app.lib.component.slides_stream.base.api import BaseSlidesStreamAPI
 
-    src = inspect.getsource(BaseSlidesStreamAPI._get_script_context)
-    funcs = set(re.findall(r'^\s{12}"(\w+)":', src, flags=re.M))
+    # статическая часть контекста (9 хелперов) строится в
+    # _build_static_context; load_from_context добавляется per-call
+    # в _get_script_context
+    src_static = inspect.getsource(BaseSlidesStreamAPI._build_static_context)
+    src_ctx = inspect.getsource(BaseSlidesStreamAPI._get_script_context)
+    funcs = set(re.findall(r'^\s{12}"(\w+)":', src_static, flags=re.M))
+    funcs |= set(re.findall(r'"(\w+)":\s*hook_context', src_ctx))
     src_recept = inspect.getsource(BaseSlidesStreamAPI.on_recept_beat)
     beats = {f"beat.{name}" for name in re.findall(r'context\.add\("beat\.(\w+)"', src_recept)}
     return funcs, beats

@@ -53,12 +53,34 @@ A section with script settings that allow interfering with the component's opera
 
 Reserved (not implemented yet).
 
+## Async loading
+
+The directory traversal runs in a background thread (`QThreadPool`), so
+large folders do not block the UI. The `slides_source` channel behavior:
+
+1. On a `get_slides` request the component immediately replies with the
+   `LOADING` state;
+2. after the traversal completes it sends the `READY` state and the slide
+   list as a separate signal;
+3. a repeated request during loading drops the result of the stale run
+   (delivery stays ordered).
+
 ## Connection diagram
 
 Via the `slides_source` protocol the slide stream (receiver) requests the slide list from the source, and the source replies with the list (`slides_source_folder`).
 
 ```mermaid
-flowchart LR
-    F["slides_source_folder<br/>folder on disk"] ---|slides_source: response, slide list| SL["slides_stream"]
-    SL ---|slides_source: request| F
+sequenceDiagram
+    participant SL as slides_stream
+    participant F as slides_source_folder
+    participant W as QThreadPool
+
+    SL->>F: signal_get_state
+    F-->>SL: state = READY
+    SL->>F: signal_get_slides
+    F-->>SL: state = LOADING (immediately)
+    F->>W: AsyncTask: folder traversal
+    W-->>F: file list (queued signal)
+    F-->>SL: state = READY + signal_slides (list)
+    Note over SL,F: a repeated get_slides during loading<br/>drops the stale result
 ```

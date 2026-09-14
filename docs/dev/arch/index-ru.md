@@ -108,6 +108,92 @@ flowchart LR
 
 Скрипт проверяется в конструкторе `Script`/`Expression` — опасный код падает при загрузке конфига, а не в Qt-слоте во время исполнения.
 
+## Потоковая модель (threading)
+
+Долгое время всё приложение жило в одном Qt-потоке; точки выноса работы
+из UI-потока появились начиная с асинхронной загрузки слайдов и
+собираются вокруг переиспользуемой утилиты `app/lib/util/async_task.py`.
+
+- **`AsyncTask`** — один вынос вызова в `QThreadPool` (глобальный пул).
+  Результат или исключение доставляется в GUI-поток через queued-сигнал
+  (`_TaskSignals.done/failed`), независимо от того, где создан
+  подписчик. Канал-архитектура не затрагивается.
+- **`TickScheduler`** (`beats_stream/timeline/tick_scheduler.py`) —
+  чисто питоновский планировщик без Qt: QTimer тикает с интервалом
+  `tick_delta`, а число исполняемых тиков считается от монотонных
+  миллисекунд `QElapsedTimer` (`advance(now_ms)`). Отставание обработки
+  (latency) догоняется пачкой до 4 интервалов; зазор больше —
+  ресинхронизация одним тиком без лавины битов.
+
+```mermaid
+flowchart LR
+    subgraph GUI["GUI-поток"]
+        T["QTimer (PreciseTimer)"] -->|"timeout → tick()"| SCH["TickScheduler.advance(elapsed_ms)"]
+        SCH -->|"0..N тиков"| TL["Timeline.tick() → Beat"]
+        TL -->|send signal_beat| CH
+
+        subgraph DISP["ui_main Display"]
+            DC["SlidePixmapCache.get(path)"]
+            HIT{в кеше?}
+            SHOW["_display_pixmap(pixmap)"]
+            DC --> HIT
+            HIT -->|да| SHOW
+        end
+    end
+
+    subgraph POOL["QThreadPool (worker'ы)"]
+        W1["AsyncTask: QImage(path)"]
+        W2["AsyncTask: get_files() + Slide(...)"]
+    end
+
+    CH["beats_stream-канал"] --> SLS["slides_stream"]
+    SLS -->|signal_slide| DC
+    SLS -.->|signal_prediction: кандидаты| PREP["SlidePixmapCache.prepare()"]
+
+    HIT -->|нет| W1
+    W1 -->|"queued-сигнал: QImage"| DC
+    PREP --> W1
+
+    SLS -->|get_slides| SRC["slides_source_folder"]
+    SRC --- W2
+    W2 -->|"queued-сигнал: список слайдов"| SLS
+```
+
+Правила:
+
+- QPixmap создаётся **только** в GUI-потоке (`QPixmap.fromImage` в
+  `SlidePixmapCache._store`); в worker'е допустим `QImage`.
+- Всё, что приходит из worker'а, доставляется queued-сигналом —
+  подписчики не знают о потоках.
+- Устаревшие ответы дропаются generation-счётчиком (см.
+  `SlidePixmapCache`, `FolderSlidesSourceComponent`): пока грузился
+  слайд A, запрос B отменяет колбэк A.
+
+## Показ слайда: от бита до пикселей
+
+```mermaid
+sequenceDiagram
+    participant TL as Timeline (GUI)
+    participant SS as slides_stream
+    participant UI as ui_main / Display
+    participant PC as SlidePixmapCache
+    participant WP as QThreadPool
+
+    TL->>SS: signal_beat
+    SS->>UI: signal_slide (текущий слайд)
+    SS->>UI: signal_prediction (кандидаты)
+    UI->>PC: get(path, on_ready)
+    alt hit
+        PC-->>UI: pixmap → показ немедленно
+    else miss
+        PC->>WP: AsyncTask(QImage(path))
+        WP-->>PC: queued: QImage
+        PC->>PC: QPixmap.fromImage (GUI), LRU-store
+        PC-->>UI: on_ready(pixmap) → показ
+    end
+    UI->>PC: prepare(кандидаты) — пре-декод в фоне
+```
+
 ## Внутреннее устройство ui_main
 
 - `MainWindow` владеет состоянием окна (отображение, статус, метаданные слайда — единственный источник); `MainUIComponent` читает/пишет метаданные напрямую через окно, без дублирующего хранилища.

@@ -99,6 +99,18 @@ When the end of the flow structure is reached it automatically continues from th
 }
 ```
 
+The cyclic flow of the example (on reaching the end it starts over):
+
+```mermaid
+flowchart LR
+    A1["my-1<br/>1 0 0 0"] --> B1["my-2<br/>1 0 0"] --> A2["my-1<br/>1 0 0 0"] --> B2["my-2<br/>1 0 0"] --> B3["my-2<br/>1 0 0"] -->|wrap| A1
+```
+
+Accents inside a pattern are normalized by the number of distinct values
+(`depth`): the `my-2` pattern of three values `[1, 0, 0]` gives its beats
+the accents `1`, `1/2`, `1/2` — these fractions become
+`beat.pattern_accent`.
+
 
 
 ## `hooks`
@@ -116,6 +128,31 @@ Reserved (not implemented yet).
 ### `on_end`
 
 Reserved (not implemented yet).
+
+## Beat timing (time-based tick)
+
+Beats are anchored to monotonic time, not to the timer's fire count:
+QTimer does not compensate for drift (the real period = interval +
+processing latency), so the number of ticks executed on each firing is
+computed from `QElapsedTimer` (the `TickScheduler`):
+
+- processing lag is caught up — the beat grid does not drift;
+- a gap larger than 4 intervals (process stall, debugger pause) triggers
+  a one-tick resynchronisation without a backlog avalanche;
+- `start()` and a BPM change re-anchor the time grid;
+- the timer runs in `PreciseTimer` mode (less jitter).
+
+```mermaid
+sequenceDiagram
+    participant T as QTimer (interval=100ms)
+    participant S as TickScheduler
+    participant TL as Timeline
+
+    T->>S: tick() → advance(elapsed_ms)
+    S-->>TL: how many ticks are due (0..N)
+    TL->>TL: execute ticks; Beat on grid crossing
+    Note over S: 350ms lag at a 100ms interval = 3 ticks;<br/>600ms gap = resynchronisation (1 tick)
+```
 
 ## Connection diagram
 

@@ -63,6 +63,7 @@ flowchart LR
 
     BT["beats_stream_timeline"] -->|beats_stream| UI
     SLS["slides_stream"] -->|slides_stream| UI
+    SLS -.->|slides_stream: prediction| UI
     MD["metadata_json"]
 
     UI -->|beats_stream_control| BT
@@ -70,6 +71,20 @@ flowchart LR
     UI -->|slides_stream_control| SLS
 
     UI ---|metadata_control: request/response| MD
+```
+
+Inside the window, incoming data is distributed as follows:
+
+```mermaid
+flowchart TD
+    BEAT["signal_beat"] --> BIW["beat_info<br/>(beat progress)"]
+    BEAT --> BIW2["bpm_info<br/>(tempo)"]
+    SLIDE["signal_slide"] --> DISP["Display<br/>(scaling + showing)"]
+    SLIDE --> SSI["slides_stream_info<br/>(queue progress)"]
+    STATE["signal_state<br/>(slides_stream_control)"] --> SSI
+    DISP --- OVL["Overlay (widgets by areas)"]
+    KEYS["shortcuts"] -->|action/script| CTRL["control channels"]
+    KEYS -->|"push_slide_metadata"| META["slide metadata"]
 ```
 
 ## `main_window`

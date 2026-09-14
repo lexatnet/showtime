@@ -52,12 +52,31 @@
 ### `on_load`
 
 Зарезервировано (пока не реализовано).
+
+## Асинхронная загрузка
+
+Обход каталога выполняется в фоновом потоке (`QThreadPool`), поэтому большие папки не блокируют UI. Поведение канала `slides_source`:
+
+1. На запрос `get_slides` компонент немедленно отвечает состоянием `LOADING`;
+2. по завершении обхода присылает состояние `READY` и список слайдов отдельным сигналом;
+3. повторный запрос во время загрузки отбрасывает результат устаревшего прогона (доставка остаётся упорядоченной).
+
 ## Схема связей
 
 По протоколу `slides_source` слайдстрим (приёмник) запрашивает список слайдов у источника, а источник отвечает списком (`slides_source_folder`).
 
 ```mermaid
-flowchart LR
-    F["slides_source_folder<br/>папка на диске"] ---|slides_source: ответ, список слайдов| SL["slides_stream"]
-    SL ---|slides_source: запрос| F
+sequenceDiagram
+    participant SL as slides_stream
+    participant F as slides_source_folder
+    participant W as QThreadPool
+
+    SL->>F: signal_get_state
+    F-->>SL: state = READY
+    SL->>F: signal_get_slides
+    F-->>SL: state = LOADING (немедленно)
+    F->>W: AsyncTask: обход папки
+    W-->>F: список файлов (queued-сигнал)
+    F-->>SL: state = READY + signal_slides (список)
+    Note over SL,F: повторный get_slides во время загрузки<br/>дропает устаревший результат
 ```

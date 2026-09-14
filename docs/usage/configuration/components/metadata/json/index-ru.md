@@ -51,6 +51,17 @@
 
 Файл метаданных используется компонентами `slides_stream` (для чтения при построении очереди слайдов) и `ui_main` (для отображения и редактирования тегов и оценок).
 
+Жизненный цикл метаданных слайда:
+
+```mermaid
+flowchart LR
+    FILE["showtime-metadata.json<br/>(--metadata)"] -->|загрузка| MD["metadata_json"]
+    MD -->|metadata_control: get| SLS["slides_stream<br/>очередь: rate-взвешивание"]
+    MD -->|metadata_control: get/set| UI["ui_main<br/>теги и оценка (V, T)"]
+    UI -->|"push_slide_metadata:<br/>set → запись в файл"| MD
+    MD -.->|сохранение| FILE
+```
+
 Схема связей (по протоколу `metadata_control` провайдер — объект контроля, потребители — источники запросов):
 
 ```mermaid

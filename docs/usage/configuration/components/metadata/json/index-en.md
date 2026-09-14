@@ -51,6 +51,17 @@ Object fields:
 
 The metadata file is used by the `slides_stream` component (read when building the slide queue) and `ui_main` (for displaying and editing tags and rates).
 
+Slide metadata lifecycle:
+
+```mermaid
+flowchart LR
+    FILE["showtime-metadata.json<br/>(--metadata)"] -->|load| MD["metadata_json"]
+    MD -->|metadata_control: get| SLS["slides_stream<br/>queue: rate weighting"]
+    MD -->|metadata_control: get/set| UI["ui_main<br/>tags and rate (V, T)"]
+    UI -->|"push_slide_metadata:<br/>set → write to file"| MD
+    MD -.->|save| FILE
+```
+
 Connection diagram (via the `metadata_control` protocol the provider is the control object, consumers are the requesters):
 
 ```mermaid

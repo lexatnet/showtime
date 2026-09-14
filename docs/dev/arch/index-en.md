@@ -108,6 +108,93 @@ Forbidden:
 
 A script is validated in the `Script`/`Expression` constructor — dangerous code fails at config load, not inside a Qt slot at runtime.
 
+## Threading model
+
+For a long time the whole application lived in a single Qt thread; the
+points that move work off the UI thread appeared starting with async
+slide loading and are built around the reusable utility
+`app/lib/util/async_task.py`.
+
+- **`AsyncTask`** — moves a single call onto the `QThreadPool` (global
+  pool). The result or exception is delivered to the GUI thread via a
+  queued signal (`_TaskSignals.done/failed`), regardless of where the
+  subscriber lives. The channel architecture is not affected.
+- **`TickScheduler`** (`beats_stream/timeline/tick_scheduler.py`) — a
+  pure-Python scheduler without Qt: QTimer ticks at the `tick_delta`
+  interval, while the number of ticks to execute is computed from
+  monotonic `QElapsedTimer` milliseconds (`advance(now_ms)`). Processing
+  lag is caught up in batches of up to 4 intervals; a larger gap triggers
+  a one-tick resynchronisation without a beat avalanche.
+
+```mermaid
+flowchart LR
+    subgraph GUI["GUI thread"]
+        T["QTimer (PreciseTimer)"] -->|"timeout → tick()"| SCH["TickScheduler.advance(elapsed_ms)"]
+        SCH -->|"0..N ticks"| TL["Timeline.tick() → Beat"]
+        TL -->|send signal_beat| CH
+
+        subgraph DISP["ui_main Display"]
+            DC["SlidePixmapCache.get(path)"]
+            HIT{in cache?}
+            SHOW["_display_pixmap(pixmap)"]
+            DC --> HIT
+            HIT -->|yes| SHOW
+        end
+    end
+
+    subgraph POOL["QThreadPool (workers)"]
+        W1["AsyncTask: QImage(path)"]
+        W2["AsyncTask: get_files() + Slide(...)"]
+    end
+
+    CH["beats_stream channel"] --> SLS["slides_stream"]
+    SLS -->|signal_slide| DC
+    SLS -.->|signal_prediction: candidates| PREP["SlidePixmapCache.prepare()"]
+
+    HIT -->|no| W1
+    W1 -->|"queued signal: QImage"| DC
+    PREP --> W1
+
+    SLS -->|get_slides| SRC["slides_source_folder"]
+    SRC --- W2
+    W2 -->|"queued signal: slide list"| SLS
+```
+
+Rules:
+
+- QPixmap is created **only** in the GUI thread (`QPixmap.fromImage` in
+  `SlidePixmapCache._store`); `QImage` is allowed inside a worker.
+- Everything coming from a worker is delivered via a queued signal —
+  subscribers are unaware of threads.
+- Stale answers are dropped with a generation counter (see
+  `SlidePixmapCache`, `FolderSlidesSourceComponent`): while slide A was
+  loading, a request for B cancels A's callback.
+
+## Slide showing: from beat to pixels
+
+```mermaid
+sequenceDiagram
+    participant TL as Timeline (GUI)
+    participant SS as slides_stream
+    participant UI as ui_main / Display
+    participant PC as SlidePixmapCache
+    participant WP as QThreadPool
+
+    TL->>SS: signal_beat
+    SS->>UI: signal_slide (current slide)
+    SS->>UI: signal_prediction (candidates)
+    UI->>PC: get(path, on_ready)
+    alt hit
+        PC-->>UI: pixmap → shown immediately
+    else miss
+        PC->>WP: AsyncTask(QImage(path))
+        WP-->>PC: queued: QImage
+        PC->>PC: QPixmap.fromImage (GUI), LRU-store
+        PC-->>UI: on_ready(pixmap) → shown
+    end
+    UI->>PC: prepare(candidates) — background pre-decode
+```
+
 ## ui_main internals
 
 - `MainWindow` owns the window state (display, status, slide metadata — the single source of truth); `MainUIComponent` reads/writes metadata directly through the window, without a duplicated store.

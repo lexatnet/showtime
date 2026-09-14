@@ -63,6 +63,7 @@ flowchart LR
 
     BT["beats_stream_timeline"] -->|beats_stream| UI
     SLS["slides_stream"] -->|slides_stream| UI
+    SLS -.->|slides_stream: предсказание| UI
     MD["metadata_json"]
 
     UI -->|beats_stream_control| BT
@@ -70,6 +71,20 @@ flowchart LR
     UI -->|slides_stream_control| SLS
 
     UI ---|metadata_control: запрос/ответ| MD
+```
+
+Внутри окна поступающие данные распределяются так:
+
+```mermaid
+flowchart TD
+    BEAT["signal_beat"] --> BIW["beat_info<br/>(прогресс бита)"]
+    BEAT --> BIW2["bpm_info<br/>(темп)"]
+    SLIDE["signal_slide"] --> DISP["Display<br/>(масштабирование + показ)"]
+    SLIDE --> SSI["slides_stream_info<br/>(прогресс очереди)"]
+    STATE["signal_state<br/>(slides_stream_control)"] --> SSI
+    DISP --- OVL["Overlay (widgets по областям)"]
+    KEYS["shortcuts"] -->|action/script| CTRL["control-каналы"]
+    KEYS -->|"push_slide_metadata"| META["метаданные слайда"]
 ```
 
 ## `main_window`
@@ -173,6 +188,24 @@ flowchart LR
 - `area` - имя области, в которую помещается виджет (см. `layout.areas[].name`);
 - `styles` - стили виджета (необязательно): `background` - цвет фона в виде строки (например `"white"`);
 - `sizing` - политика размера (необязательно): `horizontal` и/или `vertical`. Доступные значения: `fixed`, `minimum`, `maximum`, `preferred`, `expanding`, `minimum_expanding`, `ignored`.
+
+Пример раскладки из конфигурации по умолчанию (сетка 3×3 с растяжением центральной строки/колонки) — так области распределяются по экрану поверх слайда:
+
+```mermaid
+block-beta
+    columns 3
+    a["top-left\nbeat_info"] m["middle-top"] b["top-right\nbpm_info"]
+    c["middle-left"] M["middle-middle\n(слайд)"] d["middle-right"]
+    e["bottom-left"] f["middle-bottom"] g["bottom-right\nslides_stream_info"]
+
+    classDef info fill:#1f6feb,color:#fff
+    classDef mid fill:#30363d,color:#8b949e
+    class a,b,g info
+    class M mid
+```
+
+Виджеты `beat_info`, `bpm_info`, `slides_stream_info` показывают живые
+данные (бит, темп, прогресс очереди); `spacer` заполняет остаток области.
 
 Доступные типы виджетов:
 
