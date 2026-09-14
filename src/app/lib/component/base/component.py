@@ -28,8 +28,21 @@ def _signal_name(channel: "BaseChannel[Any]", signal) -> str:
     """Достать имя Qt-сигнала для сообщений об ошибках и логов.
 
     PySide6 не даёт имя у SignalInstance напрямую — ищем по signal_decl
-    канала; для прочих сигналов возвращаем repr.
+    канала; для прочих сигналов возвращаем repr. Соответствие
+    {сигнал: имя} кешируется на экземпляре канала (SignalInstance
+    хешируем и сравним по идентичности в рамках одного экземпляра;
+    между экземплярами одного класса сигналы не равны).
     """
+    names: dict[Any, str] | None = getattr(channel, "_signal_names", None)
+    if names is None:
+        names = {
+            getattr(channel, decl.name): decl.name for decl in type(channel).signal_decl
+        }
+        setattr(channel, "_signal_names", names)  # noqa: B010 — динамический кеш
+    name = names.get(signal)
+    if name is not None:
+        return name
+    # сигнал не из signal_decl этого канала (например, тестовый мок) — как раньше
     for decl in type(channel).signal_decl:
         if getattr(channel, decl.name) is signal:
             return decl.name

@@ -40,15 +40,14 @@ class BaseSlidesStreamAPI[
                 params["on_after_metadata_loaded"]
             )
 
-    def _get_script_context(self, hook_context: Context) -> dict[str, Any]:
-        """Собрать контекст исполнения hook-скрипта.
+        # Статическая часть контекста: замыкания зависят только от
+        # self/component и не меняются между битами. Горячий путь —
+        # on_recept_beat на каждый бит; строим словарь один раз, per-call
+        # добавляется только ``load_from_context`` (зависит от hook_context).
+        self._static_context: dict[str, Any] = self._build_static_context()
 
-        Args:
-            hook_context: контекст хука (например, данные бита).
-
-        Returns:
-            Словарь callable-хелперов, доступных скрипту.
-        """
+    def _build_static_context(self) -> dict[str, Any]:
+        """Собрать постоянные callable-хелперы контекста hook-скрипта."""
 
         def set_slides(slides: list[Slide]):
             """Заменить список слайдов компонента."""
@@ -76,7 +75,6 @@ class BaseSlidesStreamAPI[
             return None
 
         return {
-            "load_from_context": hook_context.get,
             "get_slides": lambda: self.component.slides,
             "set_slides": set_slides,
             "get_slide_metadata": get_slide_metadata,
@@ -87,6 +85,17 @@ class BaseSlidesStreamAPI[
             "emit_current_slide": self.component.emit_current_slide,
             "log": lambda data: self.logger.info(pformat(data)),
         }
+
+    def _get_script_context(self, hook_context: Context) -> dict[str, Any]:
+        """Собрать контекст исполнения hook-скрипта.
+
+        Args:
+            hook_context: контекст хука (например, данные бита).
+
+        Returns:
+            Словарь callable-хелперов, доступных скрипту.
+        """
+        return {"load_from_context": hook_context.get, **self._static_context}
 
     def on_recept_beat(self, beat: Beat) -> None:
         """Исполнить скрипт хука приёма бита, если он задан."""

@@ -1,3 +1,4 @@
+import logging
 import uuid
 
 # pylint: disable-next=no-name-in-module
@@ -154,10 +155,14 @@ class TimelineBeatsStreamComponent(
         return self._timer
 
     def tick(self) -> None:
-        self.logger.debug("tick")
+        # горячий путь: debug-гвард, чтобы не форматировать сообщение
+        # и extra на каждый тик при выключенном DEBUG-уровне
+        if self.logger.isEnabledFor(logging.DEBUG):
+            self.logger.debug("tick")
         beat = self.timeline.tick()
         if beat:
-            self.logger.debug("beat")
+            if self.logger.isEnabledFor(logging.DEBUG):
+                self.logger.debug("beat")
             self.send(
                 self.beats_stream_channel, self.beats_stream_channel.signal_beat, beat
             )

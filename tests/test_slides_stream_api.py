@@ -159,6 +159,22 @@ class TestScriptContext:
 
         assert ctx["load_from_context"]("key") == "value"
 
+    def test_static_context_reused_between_calls(self):
+        """Статические хелперы не пересоздаются на каждый бит."""
+        api, _ = make_api()
+        ctx1 = api._get_script_context(hook_context=Context())
+        ctx2 = api._get_script_context(hook_context=Context())
+
+        # load_from_context — per-call, остальные — общие объекты
+        assert ctx1["load_from_context"] is not ctx2["load_from_context"]
+        for name in ("get_slides", "set_slides", "get_slide_metadata",
+                     "get_slide_rate", "get_slide_tags", "shuffling",
+                     "set_next_slide", "emit_current_slide", "log"):
+            assert ctx1[name] is ctx2[name], name
+
+        # per-call ключ не засоряет статический словарь
+        assert "load_from_context" not in api._static_context
+
     def test_log_goes_to_logger(self):
         api, _ = make_api({"on_after_metadata_loaded": "log({'a': 1})"})
 
