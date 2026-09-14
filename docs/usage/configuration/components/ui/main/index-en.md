@@ -1,11 +1,300 @@
 [Select Language](index.md)
-[Руководство пользователя](../../../../index-en.md) >
+[User guide](../../../../index-en.md) >
 [Configuration](../../../index-en.md) >
-[Компоненты](../../index-en.md) >
+[Components](../../index-en.md) >
 [ui](../index-en.md) >
-[Component `ui_main`](index-en.md)
+[`ui_main` component](index-en.md)
 
 
-# Component `ui_main`
+# `ui_main` component
 
-This page is not yet translated. See the [Russian version](index-ru.md).
+Represents the application graphical interface: the main window, slide display, an information overlay, and hotkey control.
+
+```json
+{
+  "type": "ui_main",
+  "name": "<component-name>",
+  "main_window": {
+    "overlay": {
+      "layout": {
+        "type": "grid",
+        ...
+      },
+      "widgets": [
+        {
+          "type": "<widget-type>",
+          "area": "<area-name>"
+        }
+      ]
+    },
+    "shortcuts": [
+      {
+        "trigger": "<key-sequence>",
+        "action": "<action-name>"
+      }
+    ]
+  }
+}
+```
+
+## `type`
+
+Component type. A common field in every component's configuration specifying the component type. For this component type: `ui_main`
+
+## `name`
+
+Unique name of the configured component. Used in the connections configuration section.
+
+## Connections
+
+The `ui_main` component is wired in the `connections` section as follows:
+
+- receives beats - the `beats_stream` protocol (source - the beat stream);
+- receives the slide stream - the `slides_stream` protocol (source - the slide stream);
+- receives/sends slide metadata - the `metadata_control` protocol (the metadata component);
+- sends beat stream control - the `beats_stream_control` protocol (start/stop, setting BPM) and `beats_stream_timeline_control` (beat and pattern switching);
+- sends slide stream control - the `slides_stream_control` protocol (next/previous slide).
+
+Connection diagram:
+
+```mermaid
+flowchart LR
+    UI[ui_main]
+
+    BT["beats_stream_timeline"] -->|beats_stream| UI
+    SLS["slides_stream"] -->|slides_stream| UI
+    MD["metadata_json"]
+
+    UI -->|beats_stream_control| BT
+    UI -->|beats_stream_timeline_control| BT
+    UI -->|slides_stream_control| SLS
+
+    UI ---|metadata_control: request/response| MD
+```
+
+## `main_window`
+
+Main window configuration section. Contains three subsections: `overlay` (an overlay on top of the slide), `display` (image scaling strategy) and `shortcuts` (hotkeys).
+
+### `display`
+
+Optional section configuring image scaling when a slide is displayed.
+
+```json
+{
+  "display": {
+    "scale_mode": "fit",
+    "background_color": "#000000",
+    "blur_radius": 30.0
+  }
+}
+```
+
+Fields:
+
+- `scale_mode` - scaling strategy. Available values:
+
+| Value | Description |
+|---|---|
+| `fit` | fit into the display keeping the aspect ratio (the whole slide is visible, borders possible). The default mode. |
+| `stretch` | stretch over the whole display without keeping the aspect ratio |
+| `fill` | fill the display keeping the aspect ratio (the excess is cropped off-screen) |
+| `fit_width` | scale by display width without distortion (vertical excess goes off-screen) |
+| `fit_height` | scale by display height without distortion (horizontal excess goes off-screen) |
+| `fit_color_bg` | fit keeping the aspect ratio; the empty borders are filled with `background_color` |
+| `fit_blur_bg` | fit keeping the aspect ratio; the borders are filled with an enlarged blurred copy of the image (scaled by width or height - whichever covers the display aspect-wise) |
+| `fit_blur_mirror_bg` | like `fit_blur_bg`, the background copy is additionally mirrored along the missing axis |
+| `fit_blur_gradient_bg` | like `fit_blur_bg`, the blur visually intensifies towards the frame edges |
+| `original_size` | no scaling (1:1) |
+| `ken_burns` | fit with a slow drift/zoom (Ken Burns) |
+
+- `background_color` - fill color of the empty borders for the `fit_color_bg` mode (string, e.g. `"#101010"`). Default: `"#000000"`.
+- `blur_radius` - defocus radius of the background copy for the `fit_blur_*` modes. Default: `30.0`.
+
+An invalid `scale_mode` value is rejected at config load. The section is optional: without it the `fit` mode with a black background is used.
+
+### `overlay`
+
+The overlay is a translucent information layer on top of the slide. It consists of two parts: `layout` (the area layout) and `widgets` (widgets placed into the areas).
+
+#### `layout`
+
+The layout describes the structure of areas into which widgets are placed. Three layout types are supported:
+
+- `grid` - a grid;
+- `vbox` - a vertical box;
+- `hbox` - a horizontal box.
+
+Common optional field for all types:
+- `debug` - boolean; when `true`, enables the debug display mode for the areas.
+
+##### `grid` layout
+
+```json
+{
+  "layout": {
+    "type": "grid",
+    "rows": [ { "row": 0, "stretch_factor": 1 } ],
+    "columns": [ { "column": 0, "stretch_factor": 1 } ],
+    "areas": [
+      { "name": "top-left", "row": 0, "column": 0, "layout": { "type": "hbox" } }
+    ]
+  }
+}
+```
+
+Fields:
+- `rows` - array of grid rows. Each row: `row` - the row index, `stretch_factor` - stretch coefficient (how much of the vertical space the row takes relative to others).
+- `columns` - array of grid columns. Each column: `column` - the column index, `stretch_factor` - stretch coefficient.
+- `areas` - array of areas. Each area: `name` - unique area name (widgets reference it), `row`/`column` - the area position, `layout` - a nested layout of the area (e.g. `hbox` or `vbox` to align the content inside the area).
+
+##### `vbox` and `hbox` layouts
+
+```json
+{
+  "layout": {
+    "type": "vbox",
+    "nested": { "alignment": ["top", "right"] }
+  }
+}
+```
+
+Fields:
+- `direction` - stacking direction. For `vbox`: `top_to_bottom` (default) or `bottom_to_top`. For `hbox`: `left_to_right` (default) or `right_to_left`.
+- `alignment` - alignment of the content inside the layout. A list of values: `leading`, `left`, `right`, `trailing`, `h_center`, `justify`, `absolute`, `horizontal_mask`, `top`, `bottom`, `v_center`, `center`, `baseline`, `vertical_mask`. A horizontal and a vertical value can be combined, e.g. `["center", "top"]`.
+- `areas` - array of nested areas (same as `areas` of `grid`, but without the `row`/`column` fields).
+- `nested` - settings for stacking nested areas: `alignment` - alignment of nested areas/widgets.
+
+#### `widgets`
+
+Widgets are placed into the areas defined in `layout`. Each widget consists of the fields:
+
+- `type` - the widget type;
+- `area` - the name of the area the widget is placed into (see `layout.areas[].name`);
+- `styles` - widget styles (optional): `background` - background color as a string (e.g. `"white"`);
+- `sizing` - size policy (optional): `horizontal` and/or `vertical`. Available values: `fixed`, `minimum`, `maximum`, `preferred`, `expanding`, `minimum_expanding`, `ignored`.
+
+Available widget types:
+
+- `spacer` - an empty filler widget;
+- `beat_info` - current beat information (beat progress, pattern name, part, accent, accent history);
+- `bpm_info` - current BPM value;
+- `slides_stream_info` - slide stream progress (current slide / total slides).
+
+```json
+{
+  "widgets": [
+    { "type": "beat_info", "area": "top-left" },
+    {
+      "type": "bpm_info",
+      "area": "top-right",
+      "styles": { "background": "white" },
+      "sizing": { "horizontal": "maximum", "vertical": "maximum" }
+    }
+  ]
+}
+```
+
+### `shortcuts`
+
+Array of hotkeys. Each element is an object:
+
+- `trigger` - a key or combination in `QKeySequence` format (e.g. `"Ctrl+F"`, `"Right"`), or a standard key like `"StandardKey.Cancel"`;
+- `action` - the name of a built-in action, or
+- `script` - a path to a Python script executed on the key press.
+
+Available actions (`action`):
+
+| Action | Description |
+|---|---|
+| `toggle_fullscreen` | toggle fullscreen mode |
+| `enter_fullscreen` | maximize to fullscreen |
+| `exit_fullscreen` | return to maximized mode |
+| `cancel_action` | exit fullscreen mode |
+| `display_next_slide` | display next slide |
+| `display_previous_slide` | display previous slide |
+| `show_tags_dialog` | edit slide tags |
+| `vote_slide` | rate the slide |
+| `tap_tempo` | tap tempo |
+| `reset_tap_tempo` | reset tap tempo |
+| `toggle_pause` | pause/resume |
+| `push_slide_metadata` | save current slide metadata |
+| `reset_beat_progress` | reset beat progress |
+| `next_beat` | next beat |
+| `prev_beat` | previous beat |
+| `reset_pattern_progress` | reset pattern progress |
+| `next_pattern` | next pattern |
+| `prev_pattern` | previous pattern |
+
+Script context functions available: `log`, `display_next_slide`, `display_previous_slide`, `reset_beat_progress`, `reset_pattern_progress`, `next_beat`, `prev_beat`, `next_pattern`, `prev_pattern`, `get_status`.
+
+Scripts run in a sandbox: only context functions and `var_`-prefixed variables are available; f-strings, attribute access and names outside the context are forbidden. An action (`action`) is resolved only among window methods from the whitelist — a name outside the list is logged as a warning and the shortcut is skipped.
+
+See also [Hotkeys](../../../../hotkeys/index-en.md).
+
+## Configuration example:
+
+```json
+{
+  "type": "ui_main",
+  "name": "main-ui",
+  "main_window": {
+    "shortcuts": [
+      { "trigger": "Ctrl+F", "action": "toggle_fullscreen" },
+      { "trigger": "StandardKey.Cancel", "action": "cancel_action" },
+      { "trigger": "Right", "action": "display_next_slide" },
+      { "trigger": "Left", "action": "display_previous_slide" },
+      { "trigger": "T", "action": "show_tags_dialog" },
+      { "trigger": "V", "action": "vote_slide" },
+      { "trigger": "B", "action": "tap_tempo" },
+      { "trigger": "R", "action": "reset_tap_tempo" },
+      { "trigger": "Space", "action": "toggle_pause" },
+      { "trigger": ".", "script": "<path-to-script>/next_slide.script.py" },
+      { "trigger": ",", "script": "<path-to-script>/prev_slide.script.py" }
+    ],
+    "overlay": {
+      "layout": {
+        "type": "grid",
+        "rows": [
+          { "row": 0, "stretch_factor": 1 },
+          { "row": 1, "stretch_factor": 3 },
+          { "row": 2, "stretch_factor": 1 }
+        ],
+        "columns": [
+          { "column": 0, "stretch_factor": 1 },
+          { "column": 1, "stretch_factor": 3 },
+          { "column": 2, "stretch_factor": 1 }
+        ],
+        "areas": [
+          { "name": "top-left", "row": 0, "column": 0, "layout": { "type": "hbox" } },
+          { "name": "top-right", "row": 0, "column": 2, "layout": { "type": "vbox", "nested": { "alignment": ["top", "right"] } } },
+          { "name": "bottom-right", "row": 2, "column": 2, "layout": { "type": "vbox", "nested": { "alignment": ["bottom", "right"] } } },
+          { "name": "bottom-left", "row": 2, "column": 0, "layout": { "type": "vbox" } },
+          { "name": "middle-middle", "row": 1, "column": 1 },
+          { "name": "middle-top", "row": 0, "column": 1 },
+          { "name": "middle-right", "row": 1, "column": 2 },
+          { "name": "middle-bottom", "row": 2, "column": 1 },
+          { "name": "middle-left", "row": 1, "column": 0 }
+        ]
+      },
+      "widgets": [
+        { "type": "beat_info", "area": "top-left" },
+        { "type": "spacer", "area": "top-left" },
+        {
+          "type": "bpm_info",
+          "area": "top-right",
+          "styles": { "background": "white" },
+          "sizing": { "horizontal": "maximum", "vertical": "maximum" }
+        },
+        { "type": "spacer", "area": "bottom-right" },
+        {
+          "type": "slides_stream_info",
+          "area": "bottom-right",
+          "styles": { "background": "white" },
+          "sizing": { "horizontal": "maximum", "vertical": "maximum" }
+        }
+      ]
+    }
+  }
+}
+```

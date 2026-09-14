@@ -1,0 +1,73 @@
+site_name: showtime
+site_description: PySide6 media/slideshow application
+site_url: https://fract4lex.github.io/showtime/
+repo_url: https://github.com/fract4lex/showtime
+repo_name: fract4lex/showtime
+
+# структура docs/ задаётся вручную (ниже); _tpl и служебные файлы — исключить
+exclude_docs: |
+  /_tpl/
+  /_todo.md
+
+theme:
+  name: material
+  language: ru
+  features:
+    - content.code.copy
+    - navigation.indexes
+    - navigation.top
+    - search.highlight
+  palette:
+    - scheme: default
+      toggle:
+        icon: material/weather-night
+        name: Тёмная тема
+    - scheme: slate
+      toggle:
+        icon: material/weather-sunny
+        name: Светлая тема
+
+nav:
+  - Главная:
+      - index.md
+      - Русский: index-ru.md
+      - English: index-en.md
+  - Руководство пользователя:
+      - usage/index.md
+      - Русский: usage/index-ru.md
+      - English: usage/index-en.md
+      - Аргументы командной строки:
+          - usage/cmd-args/index.md
+          - Русский: usage/cmd-args/index-ru.md
+          - English: usage/cmd-args/index-en.md
+      - Редактор конфигурации:
+          - usage/config-editor/index.md
+          - Русский: usage/config-editor/index-ru.md
+          - English: usage/config-editor/index-en.md
+      - Конфигурация:
+          - usage/configuration/index.md
+          - Русский: usage/configuration/index-ru.md
+          - English: usage/configuration/index-en.md
+      - Хоткеи:
+          - usage/hotkeys/index.md
+          - Русский: usage/hotkeys/index-ru.md
+          - English: usage/hotkeys/index-en.md
+  - Для разработчика:
+      - dev/index.md
+      - Русский: dev/index-ru.md
+      - English: dev/index-en.md
+
+strict: true
+use_directory_urls: true
+markdown_extensions:
+  - admonition
+  - pymdownx.details
+  - pymdownx.highlight
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - tables
+  - toc:
+      permalink: true

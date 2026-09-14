@@ -17,3 +17,6 @@ showtime-config.pics.json
 # pytest-cov
 .coverage
 htmlcov/
+
+# mkdocs
+site/

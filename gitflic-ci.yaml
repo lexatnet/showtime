@@ -1,5 +1,6 @@
 stages:
   - check
+  - docs
 
 # Проверка качества: pylint (E/W) + тесты.
 # Выполняется в контейнере CI-образа (агент GitFlic типа Docker).
@@ -14,3 +15,25 @@ quality:
     - export VENV_PATH=/opt/ci-venv
     - scripts/check-quality.sh
     - xvfb-run -a "$VENV_PATH/bin/pytest" -q
+
+# Сборка сайта документации (mkdocs-material, strict) и публикация
+# в зеркальный GitHub-репозиторий (ветка gh-pages → GitHub Pages).
+# Секреты: переменная CI DOCS_DEPLOY_KEY — приватный SSH-ключ deploy key;
+# без ключа публикация невозможна (нужна запись в зеркальный репозиторий).
+docs-site:
+  stage: docs
+  tags:
+    - docker
+  rules:
+    # публиковать только с основной ветки; на остальных — ручной запуск
+    - if: '$CI_COMMIT_BRANCH == "master"'
+      when: on_success
+    - when: manual
+  script:
+    - export VENV_PATH=/opt/ci-venv
+    - $VENV_PATH/bin/pip install mkdocs mkdocs-material
+    # deploy-ключ хранится в переменной CI (приватный SSH-ключ)
+    - install -m 600 <(printf '%s\n' "$DOCS_DEPLOY_KEY") /tmp/docs_deploy_key
+    - export GH_DEPLOY_KEY=/tmp/docs_deploy_key
+    - scripts/build-docs.sh
+    - rm -f /tmp/docs_deploy_key

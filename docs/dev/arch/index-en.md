@@ -83,7 +83,7 @@ flowchart LR
     SLS -->|signal_state| CTRL -->|signal_state| UI
 ```
 
-The opposite case is the `slides_source` protocol: the **target** component (slides stream) requests data from the **source** component (folder on disk). Hence requests (`signal_get_state`, `signal_get_slides`) are declared `TARGET_TO_SOURCE`, and answers (`signal_state`, `signal_slides`) are `SOURCE_TO_TARGET`. See [`channel/base.py`](../../../src/app/lib/channel/base.py) and the directions table in [`docs/usage/configuration/index-en.md`](../../usage/configuration/index-en.md).
+The opposite case is the `slides_source` protocol: the **target** component (slides stream) requests data from the **source** component (folder on disk). Hence requests (`signal_get_state`, `signal_get_slides`) are declared `TARGET_TO_SOURCE`, and answers (`signal_state`, `signal_slides`) are `SOURCE_TO_TARGET`. See `channel/base.py` (in the repository: `src/app/lib/channel/base.py`) and the directions table in [`docs/usage/configuration/index-en.md`](../../usage/configuration/index-en.md).
 
 ## Strict linking (ExceptionUnknownChannel)
 

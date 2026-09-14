@@ -7,15 +7,31 @@
 3. Хлебные крошки: у вложенных страниц есть навигация вверх; каждый уровень
    на своей строке, строки кроме последней заканчиваются ' >', ссылки резолвятся.
 4. Все markdown-ссылки указывают на существующие файлы.
+5. Таблицы действий хоткеев == ShortcutEngine.ALLOWED_ACTIONS (в обе стороны).
+6. Функции контекста скриптов в доках == коду:
+   - хоткеи: ShortcutEngine.script_context() (shortcut_engine.py);
+   - slides_stream hooks: BaseSlidesStreamAPI._get_script_context() (api.py),
+     включая имена контекста бита (beat.*) из on_recept_beat().
+   en-страницы-заглушки («not yet translated») пропускаются.
+7. Каждая index-<lang>.md имеет содержимое либо явный маркер заглушки
+   («not yet translated») — «тихие» пустышки (только крошки) — ошибка.
+8. README.md / README-ru.md зеркальны: заголовки (количество/уровень) и
+   ссылки попарно (языковые страницы docs/ — с суффиксом языка, картинки —
+   только путь, перекрёстные ссылки зеркала — легитимны).
 
 Использование: python scripts/check-docs.py [--root docs]
 Код возврата: 0 — ошибок нет, 1 — есть ошибки.
 """
 
 import argparse
+import inspect
 import re
 import sys
 from pathlib import Path
+
+# импорт кода приложения (ShortcutEngine, BaseSlidesStreamAPI):
+# scripts/ лежит рядом с src/, добавляем её в путь сами
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 LANGS = ("ru", "en")
 LINK_RE = re.compile(r"\[([^\]]*)\]\(([^)]+)\)")
@@ -139,6 +155,249 @@ def check_links(root: Path, rep: Report) -> None:
                 rep.err(p, f"broken link [{m.group(1)}]({target})")
 
 
+def parse_md_table(text: str, header: tuple[str, ...]) -> list[dict[str, str]]:
+    """Первая markdown-таблица с данным заголовком → строки-словари.
+
+    Args:
+        text: содержимое страницы (без code-блоков).
+        header: кортеж имён колонок заголовка, например ('Действие', 'Описание').
+
+    Returns:
+        Список строк таблицы (dict: имя колонки -> значение ячейки);
+        пустой, если таблицы с таким заголовком нет.
+    """
+    for m in re.finditer(
+        r"^\|(.+)\|\s*\n^\|[-| ]+\|\s*\n((?:^\|.*\|\s*\n?)*)",
+        text,
+        flags=re.M,
+    ):
+        cols = [c.strip() for c in m.group(1).split("|")]
+        if tuple(cols) == header:
+            rows = []
+            for line in m.group(2).splitlines():
+                cells = [c.strip() for c in line.strip().strip("|").split("|")]
+                rows.append(dict(zip(cols, cells)))
+            return rows
+    return []
+
+
+def quoted_names(rows: list[dict[str, str]], col: str) -> set[str]:
+    """Имена в бэктиках из колонки таблицы: `name` -> name."""
+    names: set[str] = set()
+    for row in rows:
+        cell = row.get(col, "")
+        m = re.fullmatch(r"`([^`]+)`", cell)
+        if m:
+            names.add(m.group(1).split("(")[0].strip())
+    return names
+
+
+STUB_MARKERS = ("not yet translated", "see the russian version")
+
+
+def is_stub(text: str) -> bool:
+    """EN-страница-заглушка: маркер «not yet translated» вместо контента."""
+    return any(marker in text.lower() for marker in STUB_MARKERS)
+
+
+def shortcut_engine_actions() -> set[str]:
+    """ALLOWED_ACTIONS без инстанцирования Qt-классов."""
+    from app.lib.component.ui.main.shortcut_engine import ShortcutEngine
+
+    return set(ShortcutEngine.ALLOWED_ACTIONS)
+
+
+def shortcut_engine_context() -> set[str]:
+    """Ключи script_context() без создания окна: имена возвращаемого dict."""
+    from app.lib.component.ui.main.shortcut_engine import ShortcutEngine
+
+    src = inspect.getsource(ShortcutEngine.script_context)
+    return set(re.findall(r'^\s{12}"(\w+)":', src, flags=re.M))
+
+
+def slides_stream_context() -> tuple[set[str], set[str]]:
+    """(функции контекста hook-скриптов, имена beat.* из on_recept_beat)."""
+    from app.lib.component.slides_stream.base.api import BaseSlidesStreamAPI
+
+    src = inspect.getsource(BaseSlidesStreamAPI._get_script_context)
+    funcs = set(re.findall(r'^\s{12}"(\w+)":', src, flags=re.M))
+    src_recept = inspect.getsource(BaseSlidesStreamAPI.on_recept_beat)
+    beats = {f"beat.{name}" for name in re.findall(r'context\.add\("beat\.(\w+)"', src_recept)}
+    return funcs, beats
+
+
+def doc_context_names(text: str, anchor: str) -> set[str]:
+    r"""Имена функций контекста из списка после строки-якоря ``anchor``.
+
+    Берутся маркированные элементы от якоря до следующего заголовка
+    markdown — так имена из примеров/разбора вне раздела не попадают
+    в сверку.
+    """
+    names: set[str] = set()
+    lines = text.splitlines()
+    started = False
+    for line in lines:
+        if not started:
+            if anchor in line:
+                started = True
+            continue
+        if line.startswith("#"):
+            break
+        if line.lstrip().startswith("- "):
+            names.update(re.findall(r"`(\w+)\(", line))
+    return names
+
+
+def check_hotkeys(root: Path, rep: Report) -> None:
+    """Таблицы действий хоткеев и функции контекста скриптов == коду."""
+    page = root / "usage" / "hotkeys"
+    try:
+        actions = shortcut_engine_actions()
+        ctx = shortcut_engine_context()
+    except ImportError as exc:  # код недоступен (запуск вне репо)
+        rep.err(page / "index-ru.md", f"cannot import ShortcutEngine: {exc}")
+        return
+
+    for lang in LANGS:
+        p = page / f"index-{lang}.md"
+        text = strip_code_fences(p.read_text())
+        header = ("Action", "Description") if lang == "en" else ("Действие", "Описание")
+        rows = parse_md_table(text, header)
+        if not rows:
+            rep.err(p, "hotkey actions table not found")
+            continue
+        doc_actions = quoted_names(rows, "Action" if lang == "en" else "Действие")
+        if doc_actions != actions:
+            rep.err(p, f"actions mismatch: doc-only={sorted(doc_actions - actions)}, "
+                       f"code-only={sorted(actions - doc_actions)}")
+
+    # функции контекста скриптов хоткеев: список в разделе Scripts
+    for lang in LANGS:
+        p = page / f"index-{lang}.md"
+        text = strip_code_fences(p.read_text())
+        ctx_anchor = (
+            "В контексте скрипта доступны следующие функции"
+            if lang == "ru"
+            else "The following functions are available in the script context"
+        )
+        doc_ctx = doc_context_names(text, ctx_anchor)
+        if doc_ctx != ctx:
+            rep.err(p, f"script context mismatch: doc-only={sorted(doc_ctx - ctx)}, "
+                       f"code-only={sorted(ctx - doc_ctx)}")
+
+
+def check_slides_stream_hooks(root: Path, rep: Report) -> None:
+    """Функции контекста hook-скриптов slides_stream == api.py."""
+    page = root / "usage" / "configuration" / "components" / "slides_stream" / "base"
+    try:
+        funcs, beats = slides_stream_context()
+    except ImportError as exc:
+        rep.err(page / "index-ru.md", f"cannot import BaseSlidesStreamAPI: {exc}")
+        return
+
+    p_ru = page / "index-ru.md"
+    text = strip_code_fences(p_ru.read_text())
+    doc_ctx = doc_context_names(text, "Доступные функции контекста скриптов:")
+    if doc_ctx != funcs:
+        rep.err(p_ru, f"hook context mismatch: doc-only={sorted(doc_ctx - funcs)}, "
+                      f"code-only={sorted(funcs - doc_ctx)}")
+
+    doc_beats = set(re.findall(r"`(beat\.\w+)`", text))
+    if doc_beats != beats:
+        rep.err(p_ru, f"beat context mismatch: doc-only={sorted(doc_beats - beats)}, "
+                      f"code-only={sorted(beats - doc_beats)}")
+
+    # en-версия: если не заглушка — те же требования
+    p_en = page / "index-en.md"
+    if is_stub(p_en.read_text()):
+        return
+    doc_funcs_en = doc_context_names(strip_code_fences(p_en.read_text()),
+                                     "Available script context functions:")
+    if doc_funcs_en != funcs:
+        rep.err(p_en, f"hook context mismatch: doc-only={sorted(doc_funcs_en - funcs)}, "
+                      f"code-only={sorted(funcs - doc_funcs_en)}")
+
+
+def check_stub_markers(root: Path, rep: Report) -> None:
+    """Каждая index-<lang>.md: либо содержимое, либо явный маркер заглушки.
+
+    «Тихая» пустышка (только переключатель и хлебные крошки, без контента
+    и без баннера) — ошибка: страница незаметно проваливается в сайте.
+    """
+    for lang in LANGS:
+        for p in sorted(root.rglob(f"index-{lang}.md")):
+            rel = p.relative_to(root)
+            if "_tpl" in rel.parts:
+                continue
+            text = p.read_text()
+            if is_stub(text):
+                continue
+            # содержимое = всё после хлебных крошек
+            lines = text.splitlines()
+            crumbs = crumb_lines(text)
+            # +2: служебные пустые строки после крошек; тело может быть
+            # списком ссылок, заголовком или абзацем — любое непустое
+            tail = lines[len(crumbs) + 2:] if crumbs else lines[2:]
+            content = [line for line in tail if line.strip()]
+            if not content:
+                rep.err(p, "empty page: no content and no stub banner "
+                           "(add 'This page is not yet translated. "
+                           "See the [Russian version](index-ru.md).')")
+
+
+def check_readme_mirror(root: Path, rep: Report) -> None:
+    """README.md и README-ru.md зеркальны: заголовки и ссылки попарно.
+
+    - последовательности заголовков должны совпадать по количеству/уровню
+      (тексты на разных языках — не сверяются);
+    - ссылки должны быть попарно идентичны, кроме суффикса языка
+      у файлов docs/ (index-ru.md <-> index-en.md) и alt-текстов картинок.
+    """
+    readme = root.parent / "README.md"
+    readme_ru = root.parent / "README-ru.md"
+    if not readme.exists() or not readme_ru.exists():
+        rep.err(readme, "missing README.md / README-ru.md mirror pair")
+        return
+
+    def sections(text: str) -> list[tuple[int, str]]:
+        return [(len(h), t.strip()) for h, t in re.findall(r"^(#+) (.+)$", text, flags=re.M)]
+
+    def links(text: str) -> list[str]:
+        return [m.group(2) for m in LINK_RE.finditer(strip_code_fences(text))]
+
+    heads_en, heads_ru = sections(readme.read_text()), sections(readme_ru.read_text())
+    if len(heads_en) != len(heads_ru) or [h for h, _ in heads_en] != [h for h, _ in heads_ru]:
+        rep.err(readme, f"heading structure mismatch vs README-ru.md: "
+                        f"en={heads_en}, ru={heads_ru}")
+
+    lang_suffix = re.compile(r"index(?:-(ru|en))?\.md$")
+    links_en, links_ru = links(readme.read_text()), links(readme_ru.read_text())
+    if len(links_en) != len(links_ru):
+        rep.err(readme, f"link count mismatch vs README-ru.md: "
+                        f"en={len(links_en)}, ru={len(links_ru)}")
+        return
+    for le, lr in zip(links_en, links_ru):
+        # перекрёстные ссылки зеркала (README <-> README-ru) — легитимны
+        if {le.split("#")[0], lr.split("#")[0]} == {"README.md", "README-ru.md"}:
+            continue
+        # картинки: сравниваем только путь (alt-текст на разных языках)
+        le_path = le.split(" ")[0].strip('"') if " " in le else le.split("#")[0]
+        if le_path.endswith((".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp")):
+            pr_img = lr.split(" ")[0].strip('"') if " " in lr else lr.split("#")[0]
+            if le_path.split("#")[0] != pr_img.split("#")[0]:
+                rep.err(readme, f"image path pair does not match: {le!r} vs {lr!r}")
+            continue
+        pe, pr = le.split("#")[0], lr.split("#")[0]
+        me, mr = lang_suffix.search(pe), lang_suffix.search(pr)
+        if me and mr:
+            # языковые страницы docs/: должны отличаться только суффиксом
+            if pe.replace(me.group(0), "") != pr.replace(mr.group(0), ""):
+                rep.err(readme, f"docs link pair does not match: {le!r} vs {lr!r}")
+            continue
+        if pe != pr:
+            rep.err(readme, f"link pair does not match: {le!r} vs {lr!r}")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--root", default=str(Path(__file__).resolve().parent.parent / "docs"),
@@ -154,6 +413,10 @@ def main() -> int:
     check_switcher(root, rep)
     check_breadcrumbs(root, rep)
     check_links(root, rep)
+    check_hotkeys(root, rep)
+    check_slides_stream_hooks(root, rep)
+    check_stub_markers(root, rep)
+    check_readme_mirror(root, rep)
     return rep.finish()
 
 

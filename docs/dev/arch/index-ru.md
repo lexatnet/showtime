@@ -83,7 +83,7 @@ flowchart LR
     SLS -->|signal_state| CTRL -->|signal_state| UI
 ```
 
-Противоположный случай — протокол `slides_source`: компонент-**приёмник** (слайдстрим) запрашивает данные у компонента-**источника** (папка на диске). Поэтому запросы (`signal_get_state`, `signal_get_slides`) объявлены `TARGET_TO_SOURCE`, а ответы (`signal_state`, `signal_slides`) — `SOURCE_TO_TARGET`. См. [`channel/base.py`](../../../src/app/lib/channel/base.py) и таблицу направлений в [`docs/usage/configuration/index-ru.md`](../../usage/configuration/index-ru.md).
+Противоположный случай — протокол `slides_source`: компонент-**приёмник** (слайдстрим) запрашивает данные у компонента-**источника** (папка на диске). Поэтому запросы (`signal_get_state`, `signal_get_slides`) объявлены `TARGET_TO_SOURCE`, а ответы (`signal_state`, `signal_slides`) — `SOURCE_TO_TARGET`. См. `channel/base.py` (в репозитории: `src/app/lib/channel/base.py`) и таблицу направлений в [`docs/usage/configuration/index-ru.md`](../../usage/configuration/index-ru.md).
 
 ## Строгая линковка (ExceptionUnknownChannel)
 
