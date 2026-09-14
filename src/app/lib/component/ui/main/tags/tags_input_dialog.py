@@ -1,6 +1,7 @@
 from typing import List
 
-from PySide6.QtCore import Qt  # pylint: disable=no-name-in-module
+# pylint: disable-next=no-name-in-module
+from PySide6.QtCore import Qt
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import (
@@ -66,38 +67,3 @@ class TagsInputDialog(QDialog):
     def get_selected_tags(self) -> List[str]:
         """Public getter method to access choices after a successful accept execution."""
         return self.tags_widget.get_tags()
-
-    # def keyPressEvent(self, event: QKeyEvent) -> None:
-    #     """Intercepts keyboard Enter presses to prevent premature dialog closing."""
-    #     if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-    #         # Check if the user is currently typing inside our tags input field
-    #         pprint(f"self.tags_widget.line_edit.hasFocus(){self.tags_widget.line_edit.hasFocus()}")
-    #         if self.tags_widget.line_edit.hasFocus():
-    #             remaining_text: str = self.tags_widget.line_edit.text().strip()
-
-    #             pprint(f"remaining_text({remaining_text})")
-    #             if remaining_text:
-    #                 # Commit the text into a tag pill
-    #                 self.tags_widget.commit_tag(remaining_text)
-    #                 # Mark the event as handled so the dialog doesn't close
-    #                 event.accept()
-    #                 return
-
-    #     # Fallback to default dialog behavior (e.g., closing on empty enter or closing via Esc)
-    #     super().keyPressEvent(event)
-
-    # def accept(self) -> None:
-    #     """Intercepts the OK action to ensure uncommitted text isn't lost or closed prematurely."""
-    #     # Check if the internal text entry field contains characters
-    #     remaining_text: str = self.tags_widget.line_edit.text().strip()
-
-    #     if remaining_text:
-    #         # Commit the remaining text straight into a tag capsule
-    #         self.tags_widget.commit_tag(remaining_text)
-
-    #         # Intentionally return without calling super().accept()
-    #         # This prevents the window frame from closing out
-    #         return
-
-    #     # If the text box is entirely empty, safely proceed with standard exit procedures
-    #     super().accept()

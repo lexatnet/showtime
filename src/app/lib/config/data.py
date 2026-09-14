@@ -4,10 +4,11 @@ from typing import Any
 
 from marshmallow import Schema, ValidationError, fields
 
-from .component.schema import ComponentConfigSchema
-from .connection.schema import ConnectionConfigSchema
 from app.lib.dto.component import ComponentConfig
 from app.lib.dto.connection.config import ConnectionConfig
+
+from .component.schema import ComponentConfigSchema
+from .connection.schema import ConnectionConfigSchema
 
 logger = logging.getLogger(__name__)
 

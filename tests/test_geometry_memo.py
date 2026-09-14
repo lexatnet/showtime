@@ -7,8 +7,8 @@ run_dialog_with_geometry exec мокается.
 
 from unittest.mock import patch
 
-from app.lib.component.ui.common.geometry_memo import GeometryMemo
 from app.lib.component.ui.common.geometry_memo import (
+    GeometryMemo,
     run_dialog_with_geometry,
 )
 from app.lib.component.ui.config_editor.component_form import ComponentEditDialog

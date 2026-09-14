@@ -3,7 +3,6 @@ from marshmallow import fields, post_load
 from app.lib.config.component.slides_source.base.schema import (
     BaseSlidesSourceComponentConfigSchema,
 )
-
 from app.lib.dto.component.slides_source.folder.config import (
     FolderSlidesSourceComponentConfig,
 )

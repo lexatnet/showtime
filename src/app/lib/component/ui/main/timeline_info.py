@@ -1,16 +1,19 @@
 import logging
 
-from PySide6.QtCore import Slot  # pylint: disable=no-name-in-module
+# pylint: disable-next=no-name-in-module
+from PySide6.QtCore import Slot
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtGui import QColor, QPalette
 
-from PySide6.QtWidgets import (  # pylint: disable=no-name-in-module
+# pylint: disable-next=no-name-in-module
+from PySide6.QtWidgets import (
     QGraphicsOpacityEffect,
     QLayout,
     QVBoxLayout,
     QWidget,
 )
+
 from app.lib.channel.beats_stream_timeline_control import (
     BeatsStreamTimelineControlStateData,
 )

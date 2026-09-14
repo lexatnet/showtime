@@ -9,9 +9,9 @@
 import pytest
 
 from app.lib.component.ui.main.component import MainUIComponent
+from app.lib.component.ui.main.status import Status
 from app.lib.dto.component.metadata.metadata import Metadata
 from app.lib.dto.component.ui.main.config import MainUIComponentConfig
-from app.lib.component.ui.main.status import Status
 
 
 @pytest.fixture

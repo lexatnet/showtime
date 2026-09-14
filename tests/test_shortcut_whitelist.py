@@ -8,8 +8,8 @@
 import pytest
 
 from app.lib.component.ui.main.component import MainUIComponent
-from app.lib.dto.component.ui.main.config import MainUIComponentConfig
 from app.lib.component.ui.main.shortcut_engine import ShortcutEngine
+from app.lib.dto.component.ui.main.config import MainUIComponentConfig
 
 
 @pytest.fixture

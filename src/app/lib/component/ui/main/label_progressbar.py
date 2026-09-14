@@ -2,10 +2,10 @@ import logging
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import (
-    QWidget,
     QHBoxLayout,
-    QProgressBar,
     QLabel,
+    QProgressBar,
+    QWidget,
 )
 
 logger = logging.getLogger(__name__)

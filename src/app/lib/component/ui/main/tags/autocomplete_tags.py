@@ -154,7 +154,8 @@ class AutoCompleteTagsWidget(QWidget):
                         if self._selected_tag_index == -1:
                             self._clear_selection()
                         else:
-                            # Delay briefly to let layout count reset smoothly before repainting highlights
+                            # Delay briefly to let layout count reset smoothly
+                            # before repainting highlights
                             QTimer.singleShot(0, self._update_selection_visuals)
                         return True
 
@@ -223,7 +224,7 @@ class AutoCompleteTagsWidget(QWidget):
         return self.tags_list
 
     def add_initial_tag(self, text: str) -> None:
-        """Internal helper to populate initial tags without clearing inputs or firing change loops."""
+        """Populate initial tags without clearing inputs or firing change loops."""
         text = text.strip()
         if text and text not in self.tags_list:
             self.tags_list.append(text)

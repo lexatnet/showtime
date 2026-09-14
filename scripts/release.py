@@ -16,8 +16,6 @@
 Документация процесса: docs/dev/release-propcess/index-ru.md
 """
 
-from __future__ import annotations
-
 import argparse
 import subprocess
 import sys

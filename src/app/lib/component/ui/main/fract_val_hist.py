@@ -2,9 +2,11 @@ import logging
 from collections import deque
 from fractions import Fraction
 
-from PySide6.QtCore import QRect, Qt  # pylint: disable=no-name-in-module
+# pylint: disable-next=no-name-in-module
+from PySide6.QtCore import QRect, Qt
 
-from PySide6.QtGui import QBrush, QColor, QPainter  # pylint: disable=no-name-in-module
+# pylint: disable-next=no-name-in-module
+from PySide6.QtGui import QBrush, QColor, QPainter
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import (

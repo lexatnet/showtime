@@ -3,9 +3,9 @@ import os
 
 import pytest
 
-from app.lib.component.ui.config_editor.model import EditorModel
 from app.lib.component.ui.config_editor.edge import ConnectionEdge
 from app.lib.component.ui.config_editor.editor_window import ConfigEditorWindow
+from app.lib.component.ui.config_editor.model import EditorModel
 from app.lib.component.ui.config_editor.node import ComponentNode
 from app.lib.component.ui.config_editor.scene import EditorScene
 

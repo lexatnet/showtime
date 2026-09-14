@@ -1,9 +1,10 @@
 import logging
 
-
-from PySide6.QtWidgets import (  # pylint: disable=no-name-in-module
+# pylint: disable-next=no-name-in-module
+from PySide6.QtWidgets import (
     QGraphicsOpacityEffect,
 )
+
 from .areas_layout import AreasLayout
 
 logger = logging.getLogger(__name__)

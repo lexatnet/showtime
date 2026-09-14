@@ -7,7 +7,8 @@ MainUIDisplayScaleMode), background_color, blur_radius.
 
 from typing import Any
 
-from PySide6.QtWidgets import (  # pylint: disable=no-name-in-module
+# pylint: disable-next=no-name-in-module
+from PySide6.QtWidgets import (
     QComboBox,
     QDoubleSpinBox,
     QFormLayout,

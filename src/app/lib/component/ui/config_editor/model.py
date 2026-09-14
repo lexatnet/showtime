@@ -139,8 +139,10 @@ class EditorModel:
         return list(self._connections)
 
     def connections_between(self, source: str, target: str) -> list[ConnectionModel]:
-        """Записи connections, связывающие пару (учёт direction-less
-        не выполняется: источник и приёмник различаются)."""
+        """Записи connections, связывающие пару.
+
+        Учет direction-less не выполняется: источник и приёмник различаются.
+        """
         return [
             connection
             for connection in self._connections
@@ -171,8 +173,10 @@ class EditorModel:
         self._connections.remove(connection)
 
     def links(self) -> list[tuple[str, str, list[str]]]:
-        """Плоский список рёбер графа (source, target, protocols),
-        развёрнутый так же, как это делает Linker."""
+        """Плоский список рёбер графа (source, target, protocols).
+
+        Развёрнутый так же, как это делает Linker.
+        """
         edges: list[tuple[str, str, list[str]]] = []
         for connection in self._connections:
             for source in connection.sources:
@@ -373,8 +377,9 @@ class EditorModel:
     def _row_overlap_cost(
         edges: list[tuple[str, str]], row_of: dict[str, int]
     ) -> tuple[int, int]:
-        """Стоимость раскладки строк: (перекрытия рёбер в одной строке,
-        пересечения рёбер).
+        """Стоимость раскладки строк.
+
+        Возвращает пару (перекрытия рёбер в одной строке, пересечения рёбер).
 
         «Перекрытие» — обе связи горизонтальны (источник и приёмник в
         одной строке) и строки совпадают: стрелки сливаются или проходят

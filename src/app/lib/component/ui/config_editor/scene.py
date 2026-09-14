@@ -3,21 +3,18 @@
 from typing import Callable
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtWidgets import QGraphicsScene
-
-from app.lib.component.ui.config_editor.model import EditorModel
-
-from .edge import ConnectionEdge
-from .node import HEIGHT, WIDTH, ComponentNode
-
-# pylint: disable-next=no-name-in-module
 from PySide6.QtCore import Qt
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtGui import QColor, QPen
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtWidgets import QGraphicsLineItem
+from PySide6.QtWidgets import QGraphicsLineItem, QGraphicsScene
+
+from app.lib.component.ui.config_editor.model import EditorModel
+
+from .edge import ConnectionEdge
+from .node import HEIGHT, WIDTH, ComponentNode
 
 
 class EditorScene(QGraphicsScene):

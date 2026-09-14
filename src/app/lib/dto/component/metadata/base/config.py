@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+
 from app.lib.dto.component.base import BaseComponentConfig
 
 

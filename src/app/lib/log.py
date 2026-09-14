@@ -5,7 +5,6 @@ import sys
 from contextlib import contextmanager
 from enum import StrEnum
 from functools import partial
-
 from typing import Callable, Generic, TypeVar
 
 T = TypeVar("T")

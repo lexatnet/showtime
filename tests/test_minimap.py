@@ -2,6 +2,8 @@
 
 import gc
 
+import pytest
+
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import QPointF, Qt
 
@@ -10,8 +12,6 @@ from PySide6.QtGui import QMouseEvent
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import QGraphicsScene
-
-import pytest
 
 from app.lib.component.ui.config_editor.zoomable_view import ZoomableView
 

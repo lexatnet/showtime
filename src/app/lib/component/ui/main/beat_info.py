@@ -7,12 +7,14 @@ from PySide6.QtCore import Slot
 # pylint: disable-next=no-name-in-module
 from PySide6.QtGui import QColor, QPalette
 
-from PySide6.QtWidgets import (  # pylint: disable=no-name-in-module
+# pylint: disable-next=no-name-in-module
+from PySide6.QtWidgets import (
     QGraphicsOpacityEffect,
     QProgressBar,
     QSizePolicy,
     QVBoxLayout,
 )
+
 from app.lib.component.ui.main.base_layout_widget import BaseLayoutWidget
 from app.lib.dto.component.beats_stream.beat import Beat
 

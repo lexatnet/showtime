@@ -120,17 +120,29 @@ class MainUIAlignment(StrEnum):
 
 
 class MainUISizingPolicyType(StrEnum):
-    # The sizeHint() is the only acceptable alternative, so the widget can never grow or shrink (e.g. the vertical direction of a push button).
+    # The sizeHint() is the only acceptable alternative, so the widget can
+    # never grow or shrink (e.g. the vertical direction of a push button).
     FIXED = auto()
-    # The sizeHint() is minimal, and sufficient. The widget can be expanded, but there is no advantage to it being larger (e.g. the horizontal direction of a push button). It cannot be smaller than the size provided by sizeHint().
+    # The sizeHint() is minimal, and sufficient. The widget can be expanded,
+    # but there is no advantage to it being larger (e.g. the horizontal
+    # direction of a push button). It cannot be smaller than sizeHint().
     MINIMUM = auto()
-    # The sizeHint() is a maximum. The widget can be shrunk any amount without detriment if other widgets need the space (e.g. a separator line). It cannot be larger than the size provided by sizeHint().
+    # The sizeHint() is a maximum. The widget can be shrunk any amount
+    # without detriment if other widgets need the space (e.g. a separator
+    # line). It cannot be larger than the size provided by sizeHint().
     MAXIMUM = auto()
-    # The sizeHint() is best, but the widget can be shrunk and still be useful. The widget can be expanded, but there is no advantage to it being larger than sizeHint() (the default QWidget policy).
+    # The sizeHint() is best, but the widget can be shrunk and still be
+    # useful. The widget can be expanded, but there is no advantage to it
+    # being larger than sizeHint() (the default QWidget policy).
     PREFERRED = auto()
-    # The sizeHint() is a sensible size, but the widget can be shrunk and still be useful. The widget can make use of extra space, so it should get as much space as possible (e.g. the horizontal direction of a horizontal slider).
+    # The sizeHint() is a sensible size, but the widget can be shrunk and
+    # still be useful. The widget can make use of extra space, so it should
+    # get as much space as possible (e.g. the horizontal direction of a
+    # horizontal slider).
     EXPANDING = auto()
-    # The sizeHint() is minimal, and sufficient. The widget can make use of extra space, so it should get as much space as possible (e.g. the horizontal direction of a horizontal slider).
+    # The sizeHint() is minimal, and sufficient. The widget can make use of
+    # extra space, so it should get as much space as possible (e.g. the
+    # horizontal direction of a horizontal slider).
     MINIMUM_EXPANDING = auto()
     # The sizeHint() is ignored. The widget will get as much space as possible.
     IGNORED = auto()

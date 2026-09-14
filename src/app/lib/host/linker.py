@@ -7,12 +7,12 @@ from typing import TYPE_CHECKING, Dict, Type, cast
 from PySide6.QtCore import QObject
 
 from app.lib.channel.base import BaseChannel
-from app.lib.channel.connectable import Connectable
 from app.lib.channel.beats_stream import BeatsStreamChannel
 from app.lib.channel.beats_stream_control import BeatsStreamControlChannel
 from app.lib.channel.beats_stream_timeline_control import (
     BeatsStreamTimelineControlChannel,
 )
+from app.lib.channel.connectable import Connectable
 from app.lib.channel.host import HostChannel
 from app.lib.channel.metadata_control import MetadataControlChannel
 from app.lib.channel.slides_source import SlidesSourceChannel

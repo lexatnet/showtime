@@ -1,10 +1,12 @@
 import json
 import os
+
 from app.lib.component.metadata.base import BaseMetadataComponent
-from app.lib.dto.component.metadata.metadata import Metadata
 from app.lib.dto.component.metadata.json.config import (
     JsonMetadataComponentConfig,
 )
+from app.lib.dto.component.metadata.metadata import Metadata
+
 from .metadata_provider import MetadataProvider
 
 

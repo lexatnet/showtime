@@ -1,5 +1,5 @@
-from fractions import Fraction
 from dataclasses import dataclass
+from fractions import Fraction
 
 
 @dataclass(slots=True)

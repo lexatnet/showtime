@@ -7,16 +7,22 @@ target-version = "py312"
 select = ["E", "W", "F", "Q", "I", "D"]
 ignore = [
     "F401", # imported but unused
+    # Докстринги чинятся постепенно: пока не покрыты — не блокируют.
+    # По мере закрытия категории убирать отсюда.
+    "D100", # missing docstring in public module
+    "D101", # missing docstring in public class
+    "D102", # missing docstring in public method
+    "D103", # missing docstring in public function
+    "D104", # missing docstring in public package
+    "D105", # missing docstring in magic method
+    "D107", # missing docstring in __init__
 ]
 
-# Allow fix for all enabled rules (when `--fix`) is provided.
-fixable = ["ALL"]
-unfixable = []
-
-[format]
-quote-style = "double"
-indent-style = "space"
-skip-magic-trailing-comma = false
+# Хук-скрипты конфигурации: имена приходят из контекста исполнения
+# (load_from_context, set_next_slide...) — F821 здесь ложное срабатывание.
+[lint.per-file-ignores]
+"tests/**" = ["D", "E501"]
+"*.script.py" = ["F821"]
 
 [lint.pydocstyle]
 convention = "google"
@@ -26,19 +32,15 @@ inline-quotes = "double"
 multiline-quotes = "double"
 docstring-quotes = "double"
 
-
-[lint.isort.sections]
-#frameworks = ["flask"]
-#bimsoft = ["cde", "toolkit"]
 [lint.isort]
 section-order = [
     "standard-library",
-#    "frameworks",
     "third-party",
-#    "bimsoft",
     "first-party",
     "local-folder",
 ]
 
-[lint.per-file-ignores]
-"tests/**" = ["D", "E501"]
+[format]
+quote-style = "double"
+indent-style = "space"
+skip-magic-trailing-comma = false

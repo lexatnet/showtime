@@ -15,7 +15,6 @@ from app.lib.expressions import (
     validate_script_ast,
 )
 
-
 # --- конструкции ---------------------------------------------------------
 
 def test_attribute_access_blocked():

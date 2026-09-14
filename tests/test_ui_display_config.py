@@ -4,8 +4,8 @@ import pytest
 from marshmallow import ValidationError
 
 from app.lib.config.component.ui.main.schema import (
-    MainUIMainWindowConfigSchema,
     MainUIDisplayConfigSchema,
+    MainUIMainWindowConfigSchema,
 )
 from app.lib.dto.component.ui.main.config import (
     MainUIDisplayConfig,

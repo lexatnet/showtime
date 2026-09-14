@@ -14,7 +14,6 @@ from marshmallow import ValidationError
 
 from app.lib.config.data import ConfigDataSchema
 
-
 CONFIG_PATH = "showtime-config.json"
 
 # (название, мутация, ожидаемый фрагмент пути ошибки, реализовано ли сейчас)

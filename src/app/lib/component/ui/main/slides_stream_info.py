@@ -1,16 +1,19 @@
 import logging
 
-from PySide6.QtCore import Slot  # pylint: disable=no-name-in-module
+# pylint: disable-next=no-name-in-module
+from PySide6.QtCore import Slot
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtGui import QColor, QPalette
 
-from PySide6.QtWidgets import (  # pylint: disable=no-name-in-module
+# pylint: disable-next=no-name-in-module
+from PySide6.QtWidgets import (
     QGraphicsOpacityEffect,
     QLayout,
     QSizePolicy,
     QVBoxLayout,
 )
+
 from app.lib.channel.slides_stream_control import (
     SlidesStreamControlStateData,
 )

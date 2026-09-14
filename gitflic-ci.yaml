@@ -1,0 +1,16 @@
+stages:
+  - check
+
+# Проверка качества: pylint (E/W) + тесты.
+# Выполняется в контейнере CI-образа (агент GitFlic типа Docker).
+# Образ: ci/Dockerfile → registry.gitflic.ru/project/<владелец>/<проект>/showtime-ci
+quality:
+  stage: check
+  tags:
+    - docker
+  script:
+    # venv из образа лежит на фиксированном пути; .venv в рабочем каталоге
+    # может быть каталогом из репозитория — переопределяем через VENV_PATH
+    - export VENV_PATH=/opt/ci-venv
+    - scripts/check-quality.sh
+    - xvfb-run -a "$VENV_PATH/bin/pytest" -q

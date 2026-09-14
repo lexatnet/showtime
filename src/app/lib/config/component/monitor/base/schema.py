@@ -1,6 +1,7 @@
 from marshmallow import Schema
-from app.lib.dto.component.monitor.base.config import BaseMonitorComponentConfig
+
 from app.lib.config.component.base.schema import BaseComponentConfigSchema
+from app.lib.dto.component.monitor.base.config import BaseMonitorComponentConfig
 
 
 class BaseMonitorComponentConfigSchema(BaseComponentConfigSchema):

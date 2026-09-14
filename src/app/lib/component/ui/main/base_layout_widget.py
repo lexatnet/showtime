@@ -1,6 +1,7 @@
 import logging
 
-from PySide6.QtCore import Qt  # pylint: disable=no-name-in-module
+# pylint: disable-next=no-name-in-module
+from PySide6.QtCore import Qt
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtGui import (
@@ -9,7 +10,9 @@ from PySide6.QtGui import (
     QPainter,
     QPen,
 )
-from PySide6.QtWidgets import QWidget  # pylint: disable=no-name-in-module
+
+# pylint: disable-next=no-name-in-module
+from PySide6.QtWidgets import QWidget
 
 logger = logging.getLogger(__name__)
 

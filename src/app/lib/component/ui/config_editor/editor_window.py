@@ -152,10 +152,11 @@ class ConfigEditorWindow(QMainWindow):
             self.scene.rebuild()
 
     def edit_component(self, name: str) -> None:
-        from .component_form import ComponentEditDialog
         from app.lib.component.ui.common.geometry_memo import (
             run_dialog_with_geometry,
         )
+
+        from .component_form import ComponentEditDialog
 
         component = self.model.find_component(name)
         dialog = ComponentEditDialog(component, self)

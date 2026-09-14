@@ -9,7 +9,7 @@ from PySide6.QtGui import QBrush, QColor, QPainterPath, QPen, QPolygonF
 # pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import QGraphicsPathItem, QMenu, QStyleOptionGraphicsItem
 
-from .node import ComponentNode, HEIGHT, WIDTH
+from .node import HEIGHT, WIDTH, ComponentNode
 
 
 def _anchor(node: ComponentNode, towards: QPointF) -> QPointF:

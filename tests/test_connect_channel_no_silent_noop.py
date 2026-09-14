@@ -68,7 +68,7 @@ def test_unknown_channel_raises_on_ui_component(qapp):
             name="ui", type="ui_main", main_window=None  # type: ignore[arg-type]
         ),
     )
-    alien = BeatsStreamTimelineControlChannel(parent=qapp, objectName="alien")
+    alien = BeatsStreamTimelineControlChannel(parent=qapp, objectName="alien")  # noqa: F841
     # ui не поддерживает timeline-канал? — поддерживает. Берём канал,
     # которого нет ни в одном наборе: используем слайдстрим-канал для
     # slides_source-компонента вместо этого.
@@ -81,10 +81,10 @@ def test_unknown_channel_raises_on_slides_source(qapp):
     from app.lib.component.slides_source.folder.component import (
         FolderSlidesSourceComponent,
     )
+    from app.lib.dto.component.component_type import ComponentType
     from app.lib.dto.component.slides_source.folder.config import (
         FolderSlidesSourceComponentConfig,
     )
-    from app.lib.dto.component.component_type import ComponentType
 
     comp = FolderSlidesSourceComponent(
         parent=qapp,
@@ -106,10 +106,10 @@ def test_host_channel_still_accepted_via_super(qapp):
     from app.lib.component.slides_source.folder.component import (
         FolderSlidesSourceComponent,
     )
+    from app.lib.dto.component.component_type import ComponentType
     from app.lib.dto.component.slides_source.folder.config import (
         FolderSlidesSourceComponentConfig,
     )
-    from app.lib.dto.component.component_type import ComponentType
 
     comp = FolderSlidesSourceComponent(
         parent=qapp,

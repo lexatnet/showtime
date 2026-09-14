@@ -3,7 +3,7 @@
 import logging
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtCore import QEasingCurve, QPointF, QTimeLine, QRectF, Qt
+from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QTimeLine
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtGui import (

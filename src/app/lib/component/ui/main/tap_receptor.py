@@ -1,6 +1,7 @@
 import logging
-from statistics import median
 from datetime import timedelta
+from statistics import median
+
 from .tap import Tap
 
 logger = logging.getLogger(__name__)
