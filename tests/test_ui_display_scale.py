@@ -2,7 +2,12 @@
 
 # pylint: disable=protected-access
 
+import time
+
 import pytest
+
+# pylint: disable-next=no-name-in-module
+from PySide6.QtCore import QCoreApplication
 
 from app.lib.component.ui.main.display import Display
 from app.lib.dto.component.slides_source.slide import Slide
@@ -12,6 +17,20 @@ from app.lib.dto.component.ui.main.config import (
 )
 
 IMAGE_SIZE = (64, 48)  # пропорции 4:3
+
+
+def _display_slide_sync(display: Display, slide: Slide) -> None:
+    """Показ слайда с ожиданием асинхронного декода (промах кеша).
+
+    Первый показ — декод в worker; крутит event loop до готовности.
+    """
+    display.display_slide(slide)
+    if display._pixmap_item is not None:
+        return
+    deadline = time.monotonic() + 3.0
+    while display._pixmap_item is None and time.monotonic() < deadline:
+        QCoreApplication.processEvents()
+        time.sleep(0.005)
 
 
 @pytest.fixture(name="slide")
@@ -36,7 +55,7 @@ class TestDisplayScaleModes:
 
     def test_fit_creates_single_item(self, qapp, slide):
         display = _display(MainUIDisplayScaleMode.FIT)
-        display.display_slide(slide)
+        _display_slide_sync(display, slide)
         assert display._pixmap_item is not None
         assert display._background_pixmap_item is None
 
@@ -50,13 +69,13 @@ class TestDisplayScaleModes:
     )
     def test_blur_modes_have_background_item(self, qapp, slide, mode):
         display = _display(mode)
-        display.display_slide(slide)
+        _display_slide_sync(display, slide)
         assert display._background_pixmap_item is not None
         assert display._background_pixmap_item.graphicsEffect() is not None
 
     def test_original_size_no_scene_scaling(self, qapp, slide):
         display = _display(MainUIDisplayScaleMode.ORIGINAL_SIZE)
-        display.display_slide(slide)
+        _display_slide_sync(display, slide)
         rect = display.scene.sceneRect()
         pixmap = display._pixmap_item.pixmap()
         assert rect.width() == pixmap.width()
@@ -64,7 +83,7 @@ class TestDisplayScaleModes:
 
     def test_stretch_fills_scene(self, qapp, slide):
         display = _display(MainUIDisplayScaleMode.STRETCH)
-        display.display_slide(slide)
+        _display_slide_sync(display, slide)
         display.resize(320, 240)
         pixmap = display._pixmap_item.pixmap()
         transform = display._pixmap_item.transform()
@@ -76,7 +95,7 @@ class TestDisplayScaleModes:
 
     def test_fill_covers_scene(self, qapp, slide):
         display = _display(MainUIDisplayScaleMode.FILL)
-        display.display_slide(slide)
+        _display_slide_sync(display, slide)
         display.resize(320, 240)
         rect = display.scene.sceneRect()
         item_rect = display._pixmap_item.mapRectToScene(
@@ -87,7 +106,7 @@ class TestDisplayScaleModes:
 
     def test_ken_burns_starts_timeline(self, qapp, slide):
         display = _display(MainUIDisplayScaleMode.KEN_BURNS)
-        display.display_slide(slide)
+        _display_slide_sync(display, slide)
         try:
             assert display._ken_burns_timeline is not None
             assert display._ken_burns_timeline.state().name == "Running"
@@ -96,7 +115,7 @@ class TestDisplayScaleModes:
 
     def test_set_display_config_relayouts(self, qapp, slide):
         display = _display(MainUIDisplayScaleMode.FIT)
-        display.display_slide(slide)
+        _display_slide_sync(display, slide)
         assert display._background_pixmap_item is None
         display.set_display_config(
             MainUIDisplayConfig(scale_mode=MainUIDisplayScaleMode.FILL)

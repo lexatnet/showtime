@@ -9,7 +9,6 @@ from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QTimeLine
 from PySide6.QtGui import (
     QBrush,
     QColor,
-    QImage,
     QLinearGradient,
     QPainter,
     QPixmap,
@@ -32,6 +31,7 @@ from app.lib.dto.component.ui.main.config import (
     MainUIDisplayConfig,
     MainUIDisplayScaleMode,
 )
+from app.lib.util.slide_pixmap_cache import SlidePixmapCache
 
 logger = logging.getLogger(__name__)
 
@@ -50,9 +50,9 @@ class Display(QWidget):
         self._view = None
         self._pixmap_item: QGraphicsPixmapItem | None = None
         self._background_pixmap_item: QGraphicsPixmapItem | None = None
-        self._background_image: QImage | None = None
         self._ken_burns_timeline: QTimeLine | None = None
         self._gradient_mask_item: QGraphicsPixmapItem | None = None
+        self._pixmap_cache = SlidePixmapCache()
 
     @property
     def scale_mode(self) -> MainUIDisplayScaleMode:
@@ -86,14 +86,23 @@ class Display(QWidget):
         super().resizeEvent(event)
 
     def display_slide(self, slide: Slide):
-        """Показать слайд согласно выбранной стратегии масштабирования."""
-        logger.info("Display slide %s", slide)
-        image = QImage(slide.path)
-        if image.isNull():
-            logger.info("Cannot load %s", slide)
-            return
+        """Показать слайд согласно выбранной стратегии масштабирования.
 
-        pixmap = QPixmap(image)
+        Декодирование асинхронное: при попадании в кеш слайд показывается
+        немедленно, при промахе — из колбэка загрузки. Пока грузится один
+        слайд, запрос следующего отменяет показ первого (generation
+        counter внутри кеша).
+        """
+        logger.info("Display slide %s", slide)
+        pixmap = self._pixmap_cache.get(slide.path, on_ready=self._display_pixmap)
+        if pixmap is not None:
+            self._display_pixmap(pixmap)
+
+    def _display_pixmap(self, pixmap: QPixmap | None) -> None:
+        """Показать готовую пиксельную карту (GUI-поток)."""
+        if pixmap is None:
+            logger.info("Slide image unavailable")
+            return
         logger.info("image width=%s  height=%s", pixmap.width(), pixmap.height())
 
         self._stop_ken_burns()
@@ -101,7 +110,6 @@ class Display(QWidget):
         self.scene.clear()
         self._pixmap_item = None
         self._background_pixmap_item = None
-        self._background_image = image
         self._gradient_mask_item = None
 
         if self.scale_mode in (
