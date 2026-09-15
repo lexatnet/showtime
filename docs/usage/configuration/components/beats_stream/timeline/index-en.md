@@ -25,7 +25,10 @@ The configuration describes the beat stream as a sequence of patterns, which in 
     "on_next_beat": "",
     "on_next_pattern": "",
     "on_end": ""
-  }
+  },
+  "follow_bpm": false,
+  "bpm_min": 60.0,
+  "bpm_max": 200.0
 }
 ```
 
@@ -40,6 +43,23 @@ Unique name of the configured component. Used in the connections configuration s
 ## `bpm`
 
 A floating-point number specifying the beats per minute.
+
+## `follow_bpm`
+
+A boolean flag. When enabled (`true`), the component listens to the BPM
+measured by the `audio_stream` component (via the `beats_stream_control`
+channel, `set_bpm` signal) and adjusts its tempo accordingly. Values outside
+`bpm_min..bpm_max` are clamped to the range (protection against noisy
+measurements). Default: `false` — external `set_bpm` behaves as before,
+without clamping.
+
+## `bpm_min`
+
+Lower bound of the allowed BPM when `follow_bpm: true`. Default: `60.0`.
+
+## `bpm_max`
+
+Upper bound of the allowed BPM when `follow_bpm: true`. Default: `200.0`.
 
 ## `ticks_in_beat`
 
@@ -186,6 +206,9 @@ flowchart LR
     "on_next_beat": "",
     "on_next_pattern": "",
     "on_end": ""
-  }
+  },
+  "follow_bpm": false,
+  "bpm_min": 60.0,
+  "bpm_max": 200.0
 }
 ```

@@ -277,7 +277,12 @@ flowchart LR
   доставляются только готовые решения «бит» (queued-сигнал).
 - **Каналы** — `BEATS_STREAM` (биты, общий) + `AUDIO_CONTROL`
   (start/stop, выбор источника, чувствительность; наружу — измеренный BPM
-  для follow_bpm).
+  для follow_bpm). Измеренный BPM также уходит в общий
+  `beats_stream_control` (`signal_set_bpm`): timeline с `follow_bpm=true`
+  подстраивает темп, ограничивая его `bpm_min..bpm_max` (см.
+  `on_signal_beats_stream_control_set_bpm`); без флага `set_bpm` работает
+  как раньше.
 - **Конфиг** — `audio_stream`-схема: `source` (synth|pulse), `device`,
   `sample_rate`, `sensitivity`, `synth_bpm`, `follow_bpm`
-  (timeline слушает измеренный BPM — отдельная работа).
+  (timeline подстраивает темп по измеренному BPM — реализовано, см.
+  `follow_bpm` в конфиге `beats_stream_timeline`).
