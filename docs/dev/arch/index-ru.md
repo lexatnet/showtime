@@ -245,3 +245,39 @@ flowchart LR
   от расползания).
 - `hooks_editor.py` — таблица «событие → скрипт»; `has_script_error()`
   блокирует accept диалога компонента при невалидном inline-скрипте.
+
+## audio_stream: второй источник битов
+
+Компонент `audio_stream` (`app/lib/component/audio_stream/`) — второй источник
+для протокола `BEATS_STREAM`: доли берутся из аудио (захват + aubio-анализ),
+потребители (слайдстрим, UI) не меняются.
+
+```mermaid
+flowchart LR
+    subgraph WORKER["QThread (worker)"]
+        SRC["AudioSource<br/>(synth | PulseAudio monitor)"] -->|float32 чанки| BA["BeatAnalyzer<br/>(aubio tempo + онсеты,<br/>медиана BPM, акценты)"]
+    end
+    subgraph GUI["GUI-поток"]
+        CMP["AudioStreamComponent"] -->|signal_beat| BSC["BeatsStreamChannel"]
+        CMP -->|signal_bpm_detected,<br/>signal_status_updated| ACC["AudioControlChannel"]
+        UI["ui_main (control)"] -->|action, set_source,<br/>set_sensitivity| ACC
+    end
+    BSC --> SLS["slides_stream<br/>(без изменений)"]
+    BSC --> MON["monitor_logger"]
+    BA -->|queued: beat_detected| CMP
+```
+
+- **Захват** — `AudioSource` (интерфейс per-platform): `SynthAudioSource`
+  (синтетический клик-трек, тесты/CI), `PulseAudioMonitorSource`
+  (Linux, `parec`); WASAPI loopback (Windows) — следующий шаг.
+- **Анализ** — `BeatAnalyzer`: aubio.tempo (биты) + aubio.onset (онset-энергия);
+  постобработка — медиана BPM по окну оценок, акцент относительно
+  скользящего максимума (сильная доля ≈ 1.0).
+- **Поток** — захват и анализ в QThread (`AnalysisWorker`), в GUI-поток
+  доставляются только готовые решения «бит» (queued-сигнал).
+- **Каналы** — `BEATS_STREAM` (биты, общий) + `AUDIO_CONTROL`
+  (start/stop, выбор источника, чувствительность; наружу — измеренный BPM
+  для follow_bpm).
+- **Конфиг** — `audio_stream`-схема: `source` (synth|pulse), `device`,
+  `sample_rate`, `sensitivity`, `synth_bpm`, `follow_bpm`
+  (timeline слушает измеренный BPM — отдельная работа).

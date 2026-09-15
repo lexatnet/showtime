@@ -9,3 +9,4 @@ class ComponentType(StrEnum):
     SLIDES_STREAM = auto()
     UI_MAIN = auto()
     MONITOR_LOGGER = auto()
+    AUDIO_STREAM = auto()

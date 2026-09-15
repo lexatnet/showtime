@@ -7,6 +7,7 @@ from app.lib.config.component.base.schema import BaseComponentConfigSchema
 from app.lib.dto.component import ComponentConfig
 from app.lib.dto.component.component_type import ComponentType
 
+from .audio_stream.base.schema import AudioStreamComponentConfigSchema
 from .beats_stream.timeline.schema import TimelineComponentConfigSchema
 from .metadata.json.schema import JsonMetadataComponentConfigSchema
 from .monitor.logger.schema import LoggerMonitorComponentConfigSchema
@@ -23,6 +24,7 @@ class ComponentConfigSchema(Schema):
     _config_schema_map: dict[ComponentType, Type[BaseComponentConfigSchema]] = {
         ComponentType.SLIDES_SOURCE_FOLDER: FolderSlidesSourceComponentConfigSchema,
         ComponentType.BEATS_STREAM_TIMELINE: TimelineComponentConfigSchema,
+        ComponentType.AUDIO_STREAM: AudioStreamComponentConfigSchema,
         ComponentType.SLIDES_STREAM: BaseSlidesStreamComponentConfigSchema,
         ComponentType.UI_MAIN: MainUIComponentConfigSchema,
         ComponentType.MONITOR_LOGGER: LoggerMonitorComponentConfigSchema,

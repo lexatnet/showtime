@@ -1,6 +1,7 @@
 import logging
 from typing import TYPE_CHECKING, Any, Iterator, Type
 
+from app.lib.component.audio_stream import AudioStreamComponent
 from app.lib.component.base.component import BaseComponent
 from app.lib.component.beats_stream import TimelineBeatsStreamComponent
 from app.lib.component.metadata import JsonMetadataComponent
@@ -18,6 +19,7 @@ logger = logging.getLogger(__name__)
 
 _map: dict[ComponentType, Type[BaseComponent[Any]]] = {
     ComponentType.BEATS_STREAM_TIMELINE: TimelineBeatsStreamComponent,
+    ComponentType.AUDIO_STREAM: AudioStreamComponent,
     ComponentType.SLIDES_SOURCE_FOLDER: FolderSlidesSourceComponent,
     ComponentType.METADATA_JSON: JsonMetadataComponent,
     ComponentType.SLIDES_STREAM: BaseSlidesStreamComponent,

@@ -25,6 +25,7 @@ _TYPE_LABELS: dict[str, str] = {
     ComponentType.SLIDES_SOURCE_FOLDER.value: "slides_source_folder — источник слайдов из папки",
     ComponentType.SLIDES_STREAM.value: "slides_stream — поток слайдов",
     ComponentType.BEATS_STREAM_TIMELINE.value: "beats_stream_timeline — битстрим с таймлайном",
+    ComponentType.AUDIO_STREAM.value: "audio_stream — битстрим из аудио (aubio)",
     ComponentType.UI_MAIN.value: "ui_main — главное окно",
     ComponentType.MONITOR_LOGGER.value: "monitor_logger — монитор-логгер",
     ComponentType.METADATA_JSON.value: "metadata_json — метаданные из JSON",
@@ -47,6 +48,14 @@ _DEFAULT_FIELDS: dict[str, dict[str, Any]] = {
     ComponentType.UI_MAIN.value: {},
     ComponentType.MONITOR_LOGGER.value: {},
     ComponentType.METADATA_JSON.value: {"path": "metadata.json"},
+    ComponentType.AUDIO_STREAM.value: {
+        "sensitivity": 1.0,
+        "beats_per_pattern": 4,
+        "sample_rate": 44100,
+        "source": "synth",
+        "synth_bpm": 120.0,
+        "follow_bpm": False,
+    },
 }
 
 

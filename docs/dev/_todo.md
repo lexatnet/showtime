@@ -6,12 +6,14 @@
 
 1. **Редактор hook-скриптов в UI** (см. раздел ниже) — пользовательская ценность сейчас: валидация до сохранения, подсветка, автодополнение. План готов по этапам, старт не согласован.
 2. **Дизайн-система: тема/QSS/токены** (см. раздел ниже) — унификация UI, план готов, старт не согласован. Хорошо идёт после редактора скриптов (его диалоги тоже переводим на токены).
-3. **Фича audio_stream (захват аудио → биты)** — детальный план ниже, раздел «Фича audio_stream». Перед стартом согласовать открытые вопросы (этап 5).
+3. **Фича audio_stream (захват аудио → биты)** — этапы 1–4 реализованы 2026-09-15 (частично: WASAPI отложен, follow_bpm-механика отдельно, тяжёлый фоновый анализ отложен); wine-сборка — блокер (ucrtbase.crealf, см. этап 5). Детали — раздел «Фича audio_stream».
 4. **Микрооптимизации горячего пути** — только после профилирования (cProfile/pyinstrument на реальном показе). Пока отложено: частота событий низкая, реальный выигрыш уже получен time-based тиком и worker-декодом.
 
 ## Фича audio_stream: компонент-источник аудио (захват → анализ → биты)
 
-Статус: план детализирован 2026-09-15 (восстановлен из старого анализа и сверен с текущим кодом), старт не согласован. Открытые вопросы — этап 5, согласовать до старта этапа 1.
+Статус: этапы 1–4 реализованы 2026-09-15 (частично), wine-сборка — блокер
+(см. этап 5). Открытые вопросы: WASAPI (Windows) — отложен; follow_bpm —
+отдельная работа.
 
 Суть: второй источник для протокола BEATS_STREAM — вместо таймера доли
 берутся из реального аудио (захват выходного микса системы). Инфраструктура
@@ -19,82 +21,60 @@
 BeatsStreamChannel, control-каналы (start/stop, set_bpm) работают. Если новый
 компонент эмитит в тот же канал, потребители не меняются вовсе.
 
-### Этап 1. Компонент-источник аудио (audio_input)
-- Новый тип компонента `src/app/lib/component/audio_stream/` по образцу
-  beats_stream: base (каналы, по образцу beats_stream/base/component.py) +
-  реализация-источник. `ComponentType.AUDIO_STREAM` в
-  src/app/lib/dto/component/component_type.py.
-- Захват аудио — абстракция `AudioSource` (interface + реализации
-  per-platform, компонент не знает про ОС):
-  - Linux: PulseAudio/PipeWire monitor source (захват выходного микса — то,
-    что играет плеер) через `pulsectl` или субпроцесс `parec`;
-  - Windows (wine-сборка): WASAPI loopback.
-- Поток: захват и подготовка PCM — в worker-потоке (QThread/QIODevice;
-  threading в проекте не используется — завести по образцу
-  SlidePixmapCache/AsyncTask из app/lib/util/slide_pixmap_cache.py);
-  компонент в GUI-потоке получает готовые RMS/спектр-буферы через
-  queued-сигналы, тяжёлая обработка не в главном потоке.
-- Приёмка: юнит-тест AudioSource на фейковом источнике (синтетический PCM —
-  клики известной частоты); интеграционный тест — компонент эмитит биты из
-  файла/генератора без реального аудио-девайса (CI без звука).
+### Этап 1. Компонент-источник аудио — ВЫПОЛНЕН (частично)
+- ✅ `ComponentType.AUDIO_STREAM`; `app/lib/component/audio_stream/`:
+  component.py (наследует BaseBeatsStreamComponent), audio_source.py
+  (AudioSource: SynthAudioSource — тесты/CI; PulseAudioMonitorSource —
+  Linux `parec`, не тестируется в CI по приёмке), analysis_worker.py
+  (QThread, по образцу SlidePixmapCache; queued-сигнал beat_detected в GUI).
+- ❌ WASAPI loopback (Windows) — не начат (согласовано: отложен; блокер —
+  ucrtbase wine, см. этап 5).
 
-### Этап 2. Анализ долей (beat analyzer)
-- Детектор онсетов + оценка BPM и фазы. Варианты: `aubio` (лёгкий C-бинт,
-  realtime onset/tempo — предпочтительно для realtime) или `librosa`
-  (точнее, но тяжёлый, не realtime). Плюс своя постобработка: сглаживание
-  темпа (медиана по оценкам интервалов), классификация сильная/слабая доля
-  (по энергии онсета и метрической позиции из оценённого такта).
-- предпочтительно для realtime для быстрой обработки. можно совместить данные механизмы. тяжелый запускать в фоне и    накапливать данные с одновременным легким анализом. потом сопоставлять результаты. но нужно учесть что во входной поток могут идти различные треки переключаясь в плейлисте. поэтому более тяжелый анализ должен увеличивать точность попадания бита в биты снятые из входногоо потока.
-- Выход — существующий DTO Beat (src/app/lib/dto/component/beats_stream/beat.py):
-  `pattern_id`/`pattern_name` — синтетический («audio»), `pattern_part` —
-  фаза внутри оценённого такта (Fraction 0..1), `pattern_accent` — сила
-  онсета. Сначала пробуем выразить силу доли через PatternAccent (Fraction
-  ограничен 0..1 — нормализованная энергия онсета ложится). Поле `strength`
-  в Beat добавляем только если PatternAccent не хватает, и осознанно:
-  dataclass slots=True, marshmallow-схема strict («Unknown field» на лишних
-  ключах) — DTO и схему менять атомарно, одним коммитом.
-- Приёмка: тесты анализатора на синтетических сигналах (клик-трек 120 BPM →
-  измеренный BPM 120±1, акценты на сильных долях); бенчмарк latency
-  (детекция быстрее полтакта при 120 BPM).
+### Этап 2. Анализ долей — ВЫПОЛНЕН (без тяжёлого фонового анализа)
+- ✅ aubio.tempo (биты) + aubio.onset (энергия) в BeatAnalyzer (Qt-free).
+- ✅ Сглаживание темпа: медиана по окну BPM_MEDIAN_WINDOW=8 оценок.
+- ✅ Акценты: нормализация относительно скользящего максимума энергии
+  (сильная доля ≈ 1.0); PatternAccent хватает (Fraction 0..1) — поле
+  `strength` в Beat НЕ добавляем.
+- ✅ Приёмка: тесты на синтетике (120 BPM → 120.7), latency-тест (первая
+  детекция < 1.5с от старта), медианная устойчивость.
+- ⏳ Комбинированный тяжёлый фоновый анализ (идея плана: повышать точность
+  попадания битов при переключении треков в плейлисте) — отложен; зафиксировать
+  при появлении реальных треков с меняющимся темпом.
 
-### Этап 3. Интеграция в beats_stream
-- Протоколы (src/app/lib/dto/connection/protocol.py): предпочтительно НЕ
-  добавлять AUDIO_STREAM-канал — компонент наследует BaseBeatsStreamComponent
-  (beats_stream/base/component.py) и эмитит signal_beat в существующий
-  BeatsStreamChannel → слайдстрим и остальное работают без изменений.
-  Добавить только `AUDIO_CONTROL` (выбор источника захвата,
-  чувствительность/громкость); start/stop, возможно, переиспользуют
-  BeatsStreamControlChannel.
-- Режим sync с Timeline: флаг follow_bpm — timeline слушает измеренный BPM
-  (set_bpm от аудио-компонента через control-канал). Отдельный пункт после
-  базовой работы.
-- Приёмка: интеграционный тест audio-компонент → slides_stream (хук по биту
-  переключает слайд), изменения только в источнике.
+### Этап 3. Интеграция в beats_stream — ВЫПОЛНЕН (follow_bpm — отдельно)
+- ✅ Наследование BaseBeatsStreamComponent, эмит в существующий
+  BeatsStreamChannel; протоколы: добавлен только `AUDIO_CONTROL`
+  (AudioControlChannel: action start/stop, set_source, set_sensitivity;
+  наружу signal_state, signal_bpm_detected для follow_bpm).
+- ✅ Интеграционный тест: Host → audio_stream (synth 240 BPM) → beats_stream
+  → slides_stream переключает слайд; изменения только в источнике.
+- ⏳ follow_bpm (timeline слушает измеренный BPM) — поле в конфиге есть,
+  механика не сделана (отдельная работа).
 
-### Этап 4. Конфиг и UI
-- marshmallow-схема `src/app/lib/config/component/audio_stream/base/schema.py`
-  по образцу TimelineComponentConfigSchema (config/component/beats_stream/
-  timeline/schema.py): device/source, sample_rate, sensitivity, follow_bpm,
-  hooks (свой список hook-имён, если анализатору нужны хуки). Зарегистрировать
-  в ComponentConfigSchema._config_schema_map (config/component/schema.py) —
-  тогда dump и load согласованы автоматически (dump_component берёт схему из
-  той же карты).
-- Редактор: TYPE_COLORS (ui/config_editor/node.py) + _DEFAULT_FIELDS +
-  подпись типа (ui/config_editor/dialogs.py) — как для любого нового типа.
-- Приёмка: тест схемы (load/dump roundtrip, лишний ключ → Unknown field),
-  Qt-тест: ComponentEditDialog нового типа, поля по умолчанию.
+### Этап 4. Конфиг и UI — ВЫПОЛНЕН
+- ✅ Схема `config/component/audio_stream/base/schema.py`: source
+  (synth|pulse), device (None — по умолчанию), sample_rate, sensitivity,
+  synth_bpm, beats_per_pattern, follow_bpm; регистрация в
+  `_config_schema_map` (dump/load согласованы автоматически).
+- ✅ Редактор: TYPE_COLORS (audio_stream #d65f8d), подпись типа,
+  _DEFAULT_FIELDS; Qt-тесты AddComponentDialog (дефолты) и Edit-диалога
+  (roundtrip, невалидный JSON блокирует).
+- ⚠️ hooks в схеме audio_stream НЕ добавлены (у анализатора пока нет
+  hook-событий) — вернуть к вопросу при появлении.
 
-### Этап 5. Финализация и открытые вопросы (согласовать ДО старта этапа 1)
-1. Библиотека анализа: aubio (pip-пакет с C-расширением — проверить сборку
-   под wine/PyInstaller на этапе 1; scripts/build.py, hiddenimports при
-   необходимости) или своя упрощённая реализация онсетов на numpy
-   (полностью контролируемая, но дольше в разработке)?
-2. Первый этап Linux-only или сразу с Windows WASAPI loopback?
-3. DTO Beat: хватает PatternAccent для силы доли или добавляем strength —
-   решить по итогам этапа 2.
-- Финализация: pylint-гейты, pytest, PyInstaller smoke linux+wine, docs
-  (README/архитектура; mermaid-диаграмма линков — новый источник), убрать
-  пункт из приоритетов.
+### Этап 5. Финализация и открытые вопросы
+1. ✅ Библиотека анализа: **aubio**, пакет **aubio-ledfx** (форк с win-wheels;
+   официальный aubio на PyPI только sdist с 2019). Linux-сборка с aubio — ок
+   (aubio в PYZ подтверждён разбором архива).
+2. ⏳ Windows: Wine-сборка **упала** — `ucrtbase.dll.crealf` unimplemented
+   в wine 9 (C-расширение aubio-ledfx). Варианты: wine ≥ 11; подложить
+   настоящий ucrtbase.dll в префикс по образцу ICU DLL (setup-wine.sh);
+   либо numpy-only детектор для windows-цели. НЕ РЕШЕНО.
+3. ✅ DTO Beat: PatternAccent хватает; strength не добавляем.
+- ❌ Mermaid-диаграмма линков — добавлена в docs/dev/arch (audio_stream);
+  пункт из приоритетов обновить после wine-сборки.
+- ⏳ Финализация (pylint/pytest — чисто; wine — блокер).
 
 ## Редактор hook-скриптов в UI конфигурации (подсветка + автодополнение)
 

@@ -161,12 +161,17 @@ def _build_windows_via_wine(env: dict[str, str]) -> None:
     build_script = work_dir / "build-win.py"
 
     project_w = "Z:" + str(PROJECT_DIR).replace("/", "\\")
+    # QSS-темы (dark/light) и новые зависимости (numpy, aubio) кладутся
+    # pyinstaller'ом автоматически: импорты в src/main.py и config_editor
+    # дают hiddenimports; данные — через dist-путь (add-data шаблон windows).
     build_script.write_text(
         "import subprocess\n"
         "log = open(r'Z:" + str(log_path).replace("/", "\\") + "', 'w')\n"
         "p = subprocess.run(\n"
         f"    [r'C:\\Python313\\Scripts\\pyinstaller.exe',\n"
         f"     '--onefile', '--name', 'showtime.exe',\n"
+        f"     '--add-data', r'{project_w}\\src\\app\\ui\\showtime.qss;app/ui',\n"
+        f"     '--add-data', r'{project_w}\\src\\app\\ui\\showtime-light.qss;app/ui',\n"
         f"     '--distpath', r'{project_w}\\dist',\n"
         f"     '--workpath', r'C:pyi-work',\n"
         f"     '--specpath', r'C:pyi-work',\n"

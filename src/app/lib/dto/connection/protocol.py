@@ -16,6 +16,7 @@ class Protocol(StrEnum):
     METADATA_CONTROL = auto()
     SLIDES_STREAM = auto()
     SLIDES_STREAM_CONTROL = auto()
+    AUDIO_CONTROL = auto()
 
 
 __all__ = [

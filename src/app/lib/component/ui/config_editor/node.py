@@ -27,6 +27,7 @@ TYPE_COLORS: dict[str, str] = {
     "slides_source_folder": "#4d7fd6",
     "slides_stream": "#4da66d",
     "beats_stream_timeline": "#d69b4d",
+    "audio_stream": "#d65f8d",
     "ui_main": "#b05fd0",
     "monitor_logger": "#8a8a8a",
     "metadata_json": "#d0d05f",

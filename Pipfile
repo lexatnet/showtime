@@ -8,6 +8,8 @@ pillow = "*"
 pyside6 = "*"
 wakepy = "*"
 marshmallow = "*"
+numpy = "*"
+aubio-ledfx = "*"
 
 [dev-packages]
 pytest = "*"

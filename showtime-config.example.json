@@ -93,10 +93,7 @@
           "widgets": [
             {
               "type": "beat_info",
-              "area": "top-left",
-              "styles": {
-                "background": "white"
-              }
+              "area": "top-left"
             },
             {
               "type": "spacer",
