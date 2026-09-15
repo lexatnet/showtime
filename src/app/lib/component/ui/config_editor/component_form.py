@@ -141,7 +141,10 @@ class ComponentEditDialog(QDialog):
         hook_names = HOOK_NAMES_BY_TYPE.get(self._ctype)
         if hook_names is not None and "hooks" in json_sections:
             self._hooks_editor = HooksEditor(
-                hook_names, component.get("hooks") or {}, self
+                hook_names,
+                component.get("hooks") or {},
+                component_type=self._ctype,
+                parent=self,
             )
             form.addRow(self._hooks_editor)
             del json_sections["hooks"]
@@ -265,6 +268,9 @@ class ComponentEditDialog(QDialog):
                 hooks=collected["hooks"],
             )
         if self._hooks_editor is not None:
+            if self._hooks_editor.has_script_error():
+                self._hooks_editor.setFocus()
+                return  # невалидный inline-скрипт — accept заблокирован
             json_sections["hooks"] = self._hooks_editor.collect()
         if self._display_editor is not None or self._shortcuts_editor is not None:
             main_window = dict(

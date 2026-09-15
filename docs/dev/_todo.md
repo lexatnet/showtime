@@ -1,80 +1,99 @@
-# TODO — план улучшения качества проекта (согласован 2026-09-14)
+# TODO — план улучшения качества проекта
 
-Приоритеты 1–3 (автоматизация, документация, архитектура) выполнены 2026-09-14 — см. git-историю.
+Выполнено 2026-09-14 (см. git-историю): приоритеты 1–3 (автоматизация, документация, архитектура) и весь блок «Производительность горячего пути» — гвард logger.debug в tick(), time-based тик Timeline (TickScheduler, QElapsedTimer + PreciseTimer), декодирование слайдов в worker + LRU-кеш QPixmap (SlidePixmapCache), предсказание следующего слайда (signal_prediction + пре-декод в UI). Полные описания — в git-истории и docs.
 
-## Производительность горячего пути
-- [x] Мелкие оптимизации горячего пути (2026-09-14): гвард `logger.debug` в `Timeline.tick()` (isEnabledFor, чтобы не форматировать msg+extra на каждый тик); `_signal_name` — кеш {сигнал: имя} на экземпляре канала вместо линейного прохода по signal_decl на каждый send (SignalInstance хешируем, между экземплярами одного класса сигналы не равны — кеш именно per-instance, проверено в рантайме; фолбэк на старый проход для моков); `BaseSlidesStreamAPI` — статическая часть контекста (9 замыканий) строится один раз в `__init__`, per-call только `load_from_context` (замер: 0.7 мкс на бит). Тест: test_static_context_reused_between_calls.
-- [x] Time-based тик Timeline (2026-09-14): биты считаются от монотонного времени, а не от числа срабатываний таймера. `TickScheduler` (`beats_stream/timeline/tick_scheduler.py`, без Qt): на каждый callback таймера advance(elapsed_ms) отвечает, сколько тиков «пора» — отставание (latency обработки) догоняется, зазор > 4 интервалов — ресинхронизация без лавины. QTimer переведён на PreciseTimer (меньше джиттера); start()/set_bpm()/RESET_BEAT перезапускают якорь QElapsedTimer. Интеграционные тесты: test_timeline_time_based.py — систематическое опоздание обработки на ~30% интервала не даёт дрейфа (25 битов за 2.5с вместо 19), повторный start без лавины, смена BPM меняет частоту. 397 passed, гейты чисто.
-- [x] Декодирование слайдов в worker + LRU-кеш QPixmap (2026-09-14): `app/lib/util/slide_pixmap_cache.py` — SlidePixmapCache (QObject): LRU по пути слайда с лимитом по памяти (200 МБ по умолчанию, вытеснение самых старых), промах — декод QImage в worker'е пула (AsyncTask), QPixmap создаётся только в GUI-потоке при доставке queued-сигналом; устаревшие ответы дропаются (generation counter); `prepare(paths)` — пре-декод без колбэков; `clear()` — смена плейлиста. Display.display_slide асинхронный: hit — мгновенный показ, miss — из колбэка (`_display_pixmap`); `_background_image` удалён (не использовался). Подключение пре-декода к плейлисту — отдельный пункт (см. следующий).
-- [x] Стратегия предсказания следующего слайда (2026-09-14, идея пользователя — предсказывать для нескольких вариантов входного бита): канал slides_stream — новый сигнал `signal_prediction` (SOURCE_TO_TARGET) + DTO `SlidesStreamPredictionData` (кандидаты по вероятности, первый — самый вероятный). BaseSlidesStreamAPI: опциональный хук `on_prediction` — скрипт по данным бита передаёт кандидатов хелпером `predict(slides)` (дедуп по пути, порядок = вероятность); без хука или если хук ничего не передал — дефолт «следующий слайд плейлиста» (циклический); до первого бита хук исполняется с пустым hook-контекстом. Компонент: `emit_current_slide` шлёт signal_prediction после signal_slide (бит запомнен в `_last_beat`). UI: MainUIComponent подписан на prediction → `Display.prepare_slides()` → `SlidePixmapCache.prepare()` — пре-декод в фоне, показ при бите мгновенный при верном предсказании. Тесты: test_slides_stream_prediction.py (5). 412 passed, гейты чисто.
+## План продолжения (приоритеты)
 
+1. **Редактор hook-скриптов в UI** (см. раздел ниже) — пользовательская ценность сейчас: валидация до сохранения, подсветка, автодополнение. План готов по этапам, старт не согласован.
+2. **Дизайн-система: тема/QSS/токены** (см. раздел ниже) — унификация UI, план готов, старт не согласован. Хорошо идёт после редактора скриптов (его диалоги тоже переводим на токены).
+3. **Фича audio_stream (захват аудио → биты)** — детальный план ниже, раздел «Фича audio_stream». Перед стартом согласовать открытые вопросы (этап 5).
+4. **Микрооптимизации горячего пути** — только после профилирования (cProfile/pyinstrument на реальном показе). Пока отложено: частота событий низкая, реальный выигрыш уже получен time-based тиком и worker-декодом.
 
-Посмотрел горячий путь (timeline → beats → slides). Оценка по быстродействию, от самого важного к деталям:
-> Примечание (2026-09-14): заметки ниже — сырой анализ, не план. Перед работой каждую превращаем в пункт с шагами по образцу выше. Краткая выжимка приоритетов: (1) time-based тик Timeline (QElapsedTimer/monotonic, PreciseTimer) — архитектурно главное; (2) убрать logger.debug из tick() (isEnabledFor-гвард); (3) вынос декодирования Pillow в worker-поток + LRU-кеш QPixmap/пре-декод следующего слайда; (4) кеш _get_script_context (~10 замыканий на бит) и {signal_instance: name}; мелкие микрооптимизации — только после профилирования (cProfile/pyinstrument на реальном показе). Фича audio_stream (захват аудио → биты, этапы 1–4 ниже) — отдельная стадия, согласовать этап 1 (aubio vs numpy, Linux-only vs +WASAPI loopback) перед стартом.
+## Фича audio_stream: компонент-источник аудио (захват → анализ → биты)
 
-     1. Таймер тика — главная точка. Сейчас QTimer с интервалом tick_delta (src/app/lib/component/beats_stream/timeline/component.py:167). QTimer не компенсирует дрейф: реальный период = interval + latency обработки, на больших BPM и мелких ticks_in_beat бит плывёт заметно. Правильнее для точности: один таймер    
-     с фиксированным коротким тиком (или Qt 6.8+ QTimer с timerType(Qt.PreciseTimer)) плюс расчёт времени бита от time.monotonic()/QElapsedTimer, а не от счётчика тиков. Это архитектурно важнее любых микрооптимизаций.                                                                                                  
+Статус: план детализирован 2026-09-15 (восстановлен из старого анализа и сверен с текущим кодом), старт не согласован. Открытые вопросы — этап 5, согласовать до старта этапа 1.
 
-     2. Логирование в горячем цикле. tick() пишет logger.debug("tick") на каждый тик (и ещё debug("beat")). При высоких тиках в секунду это форматирование и I/O даже при выключенном debug (Python вычисляет аргументы вызова). Локализовать: if self.logger.isEnabledFor(logging.DEBUG): ... или убрать из tick.          
+Суть: второй источник для протокола BEATS_STREAM — вместо таймера доли
+берутся из реального аудио (захват выходного микса системы). Инфраструктура
+«доли → потребители» уже есть: слайдстрим и UI подписаны на
+BeatsStreamChannel, control-каналы (start/stop, set_bpm) работают. Если новый
+компонент эмитит в тот же канал, потребители не меняются вовсе.
 
-     3. Всё живёт в одном Qt-потоке (threading/QThread в проекте не используется вообще). Декодирование слайдов через Pillow в главном потоке даст фризы на тяжёлых картинках. Естественная точка распараллеливания — slides_stream: prepare/decode слайда в worker (QThread + signals, чтобы не ломать                    
-     канал-архитектуру), главный поток только показывает готовый QPixmap.                                                                                                                                                                                                                                                  
+### Этап 1. Компонент-источник аудио (audio_input)
+- Новый тип компонента `src/app/lib/component/audio_stream/` по образцу
+  beats_stream: base (каналы, по образцу beats_stream/base/component.py) +
+  реализация-источник. `ComponentType.AUDIO_STREAM` в
+  src/app/lib/dto/component/component_type.py.
+- Захват аудио — абстракция `AudioSource` (interface + реализации
+  per-platform, компонент не знает про ОС):
+  - Linux: PulseAudio/PipeWire monitor source (захват выходного микса — то,
+    что играет плеер) через `pulsectl` или субпроцесс `parec`;
+  - Windows (wine-сборка): WASAPI loopback.
+- Поток: захват и подготовка PCM — в worker-потоке (QThread/QIODevice;
+  threading в проекте не используется — завести по образцу
+  SlidePixmapCache/AsyncTask из app/lib/util/slide_pixmap_cache.py);
+  компонент в GUI-потоке получает готовые RMS/спектр-буферы через
+  queued-сигналы, тяжёлая обработка не в главном потоке.
+- Приёмка: юнит-тест AudioSource на фейковом источнике (синтетический PCM —
+  клики известной частоты); интеграционный тест — компонент эмитит биты из
+  файла/генератора без реального аудио-девайса (CI без звука).
 
-     4. Микроуровень — там копейки, но по пути: timeline.tick() дергает property-цепочки (self.bpm.next_beat, current_pattern как property каждый вызов). При желании можно кешировать локально внутри tick — но это шум по сравнению с п.1–3.                                                                              
+### Этап 2. Анализ долей (beat analyzer)
+- Детектор онсетов + оценка BPM и фазы. Варианты: `aubio` (лёгкий C-бинт,
+  realtime onset/tempo — предпочтительно для realtime) или `librosa`
+  (точнее, но тяжёлый, не realtime). Плюс своя постобработка: сглаживание
+  темпа (медиана по оценкам интервалов), классификация сильная/слабая доля
+  (по энергии онсета и метрической позиции из оценённого такта).
+- Выход — существующий DTO Beat (src/app/lib/dto/component/beats_stream/beat.py):
+  `pattern_id`/`pattern_name` — синтетический («audio»), `pattern_part` —
+  фаза внутри оценённого такта (Fraction 0..1), `pattern_accent` — сила
+  онсета. Сначала пробуем выразить силу доли через PatternAccent (Fraction
+  ограничен 0..1 — нормализованная энергия онсета ложится). Поле `strength`
+  в Beat добавляем только если PatternAccent не хватает, и осознанно:
+  dataclass slots=True, marshmallow-схема strict («Unknown field» на лишних
+  ключах) — DTO и схему менять атомарно, одним коммитом.
+- Приёмка: тесты анализатора на синтетических сигналах (клик-трек 120 BPM →
+  измеренный BPM 120±1, акценты на сильных долях); бенчмарк latency
+  (детекция быстрее полтакта при 120 BPM).
 
-     По стеку: PySide6 + Pillow — адекватный выбор, менять не нужно. Python 3.14.5 уже даёт прирост интерпретатора. Marshmallow в конфиге — одноразовая загрузка, на runtime не влияет. PyInstaller onefile даёт долгий старт (распаковка в tmp) — если важен старт, onedir быстрее, но это не runtime-быстродействие.      
+### Этап 3. Интеграция в beats_stream
+- Протоколы (src/app/lib/dto/connection/protocol.py): предпочтительно НЕ
+  добавлять AUDIO_STREAM-канал — компонент наследует BaseBeatsStreamComponent
+  (beats_stream/base/component.py) и эмитит signal_beat в существующий
+  BeatsStreamChannel → слайдстрим и остальное работают без изменений.
+  Добавить только `AUDIO_CONTROL` (выбор источника захвата,
+  чувствительность/громкость); start/stop, возможно, переиспользуют
+  BeatsStreamControlChannel.
+- Режим sync с Timeline: флаг follow_bpm — timeline слушает измеренный BPM
+  (set_bpm от аудио-компонента через control-канал). Отдельный пункт после
+  базовой работы.
+- Приёмка: интеграционный тест audio-компонент → slides_stream (хук по биту
+  переключает слайд), изменения только в источнике.
 
-     Итог: реальный выигрыш даёт (1) переход на time-based тик с компенсацией дрейфа и (3) вынос декодирования слайдов из UI-потока. (2) — тривиально. Микрооптимизации в Timeline — только после профилирования, они не видны.  
+### Этап 4. Конфиг и UI
+- marshmallow-схема `src/app/lib/config/component/audio_stream/base/schema.py`
+  по образцу TimelineComponentConfigSchema (config/component/beats_stream/
+  timeline/schema.py): device/source, sample_rate, sensitivity, follow_bpm,
+  hooks (свой список hook-имён, если анализатору нужны хуки). Зарегистрировать
+  в ComponentConfigSchema._config_schema_map (config/component/schema.py) —
+  тогда dump и load согласованы автоматически (dump_component берёт схему из
+  той же карты).
+- Редактор: TYPE_COLORS (ui/config_editor/node.py) + _DEFAULT_FIELDS +
+  подпись типа (ui/config_editor/dialogs.py) — как для любого нового типа.
+- Приёмка: тест схемы (load/dump roundtrip, лишний ключ → Unknown field),
+  Qt-тест: ComponentEditDialog нового типа, поля по умолчанию.
 
-
-Где реальное «горячее» место                                                                                                                                                                                                                                                                                           
-
-     Частота событий в системе низкая (биты — единицы-десятки Гц, слайды — реже). Значит, главный бюджет — не delivery сигналов, а:                                                                                                                                                                                        
-
-     1. Готовка контекста скрипта на каждый бит — BaseSlidesStreamAPI._get_script_context (api.py) создаёт ~10 замыканий заново на каждый on_recept_beat. Это самый частый путь. Замыкания зависят только от component, почти всё можно построить один раз и обновлять при смене слайдов/загрузке метаданных.               
-     2. send() → _signal_name() — линейный проход по signal_decl со сравнением is на каждый emit (component/base.py:31). Дёшево, но на горячем пути — можно кешировать {signal_instance: name} на класс канала.                                                                                                             
-     3. Script.exec — каждый вызов итерирует co_names. Скомпиляция у вас уже один раз в init (правильно), но белый список имён можно предвычислить в множество при компиляции и проверять одним пересечением.                                                                                                              
-     4. Реальный тяжеловес — картинки: декодирование Pillow на показ слайда. Вот там выигрыш на порядки: кеш декодированных изображений / миниатюр (LRU), пре-декод следующего слайда в фоне (QThreadPool), держать QPixmap в Qt-стороне, а не PIL Image.                                                                   
-     По архитектуре — что уже хорошо и чего не трогать                                                                                                                                                                                                                                                                     
-
-     - Qt-сигналы как транспорт — правильный выбор: direct-connection вызов стоит ~микросекунды, гибкость топологии бесплатно. Не менять на колбэки/шину.                                                                                                                                                                   
-     - Playlist как чистый класс без Qt — тоже правильно, оставлять.                                                                                                                                                                                                                                                       
-     - AST-песочница — разумный компромисс «гибкость/безопасность», и она не на критическом пути по частоте.                                                                                                                                                                                                                
-     Что дало бы порядок, а не проценты                                                                                                                                                                                                                                                                                     
-
-     - Если когда-нибудь захочется «максимально»: профильный проход (cProfile + pyinstrument на реальном показе) до любых оптимизаций — чтобы не ускорять холодный код.                                                                                                                                                     
-     - Тяжёлую обработку (анализ битов, если она появится нетривиальной, загрузку метаданных) — выносить в рабочие потоки, оставляя GUI-потоку только emit.                                                                                                                                                                 
-     - dataclass(slots=True) у DTO уже есть — хорошо; проконтролировать, что новых DTO тоже со slots. 
-
- Посмотрел архитектуру — идея хорошо ложится на существующую систему. Сейчас есть TimelineBeatsStreamComponent (beats_stream/timeline), который генерирует доли по таймеру от заданного BPM, и канал Protocol.BEATS_STREAM, в который потребители (слайдстрим, UI) уже подписаны. То есть вся инфраструктура «доли      
-     → потребители» и control-каналы (start/stop, set_bpm) уже есть. Твоя фича — по сути второй источник для того же протокола: вместо таймера доли берутся из реального аудио.                                                                                                                                            
-
-     Предлагаю такой план (этапно):                                                                                                                                                                                                                                                                                         
-
-     Этап 1. Компонент-источник аудио (audio_input)                                                                                                                                                                                                                                                                         
-     - Новый тип компонента src/app/lib/component/audio_stream/ по образцу beats_stream: base + реализации.                                                                                                                                                                                                                 
-     - Захват аудио:                                                                                                                                                                                                                                                                                                       
-       - Linux: PulseAudio/PipeWire monitor source (захват выходного микса системы — то, что играет плеер) через pulsectl или субпроцесс parec;                                                                                                                                                                            
-       - Windows (wine-сборка): WASAPI loopback.                                                                                                                                                                                                                                                                           
-       - Абстракция AudioSource с реализациями per-platform, чтобы компонент не знал про ОС.                                                                                                                                                                                                                              
-     - Поток: PCM-буферы в Qt-поток (QThread/QIODevice), компонент в главном потоке получает RMS/спектр через queued-сигналы.                                                                                                                                                                                               
-
-     Этап 2. Анализ долей (beat/analyzer)                                                                                                                                                                                                                                                                                   
-     - Детектор онсетов + оценка BPM и фаз (варианты: aubio — лёгкий C-бинарь, или librosa — тяжёлый, но точный; для realtime больше подходит aubio onset/tempo). Плюс своя постобработка: сглаживание темпа, классификация сильная/слабая доля (по энергии онсета и метрической позиции из оценённого такта).              
-     - Выход — тот же DTO Beat, но с расширением: сила доли (accent) и измеренный BPM. Проверю совместимость DTO Beat — возможно, добавить поле strength (marshmallow-схема строгая, «Unknown field» на лишних ключах, так что поле добавляем осознанно).                                                                   
-
-     Этап 3. Интеграция                                                                                                                                                                                                                                                                                                    
-     - Новые протоколы в Protocol + каналы: AUDIO_STREAM (или сразу emitting BEATS_STREAM наружу — тогда потребители не меняются вовсе, что предпочтегельно), плюс AUDIO_CONTROL (выбор источника захвата, громкость/чувствительность).                                                                                     
-     - Компонент эмитит signal_beat в существующий beats_stream канал → слайдстрим и остальное работают без изменений.                                                                                                                                                                                                      
-     - Режим sync с Timeline: timeline может слушать внешний BPM (set_bpm по измеренному) — отдельный флаг follow_bpm.                                                                                                                                                                                                      
-
-     Этап 4. Конфиг и UI                                                                                                                                                                                                                                                                                                   
-     - marshmallow-схема config/component/audio_stream/schema.py (device/source, sample_rate, sensitivity, follow_bpm).                                                                                                                                                                                                     
-     - В редакторе: TYPE_COLORS (node.py) + _DEFAULT_FIELDS (dialogs.py), как обычно для нового типа.                                                                                                                                                                                                                       
-
-     Открытые вопросы перед стартом:                                                                                                                                                                                                                                                                                       
-     1. Библиотека анализа — aubio (pip-пакет с C-расширением, надо проверить сборку под wine/PyInstaller) или своя упрощённая реализация онсетов на numpy (полностью контролируемая, но дольше)?                                                                                                                          
-     2. Первый этап нужен только Linux или сразу с Windows-loopback?
+### Этап 5. Финализация и открытые вопросы (согласовать ДО старта этапа 1)
+1. Библиотека анализа: aubio (pip-пакет с C-расширением — проверить сборку
+   под wine/PyInstaller на этапе 1; scripts/build.py, hiddenimports при
+   необходимости) или своя упрощённая реализация онсетов на numpy
+   (полностью контролируемая, но дольше в разработке)?
+2. Первый этап Linux-only или сразу с Windows WASAPI loopback?
+3. DTO Beat: хватает PatternAccent для силы доли или добавляем strength —
+   решить по итогам этапа 2.
+- Финализация: pylint-гейты, pytest, PyInstaller smoke linux+wine, docs
+  (README/архитектура; mermaid-диаграмма линков — новый источник), убрать
+  пункт из приоритетов.
 
 ## Редактор hook-скриптов в UI конфигурации (подсветка + автодополнение)
 
@@ -90,65 +109,99 @@
 автодополнением по белым спискам песочницы (имена контекста + `var_*` + ключевые
 слова), с live-валидацией AST-гардом до закрытия диалога.
 
-### Этап 1. Каркас: ScriptEditorWidget (QPlainTextEdit + подсветка)
-- Новый `script_editor.py` в config_editor: QPlainTextEdit с числом строк
-  (LineNumberArea — стандартный паттерн примера Qt Code Editor).
-- Подсветка: QSyntaxHighlighter на Python-грамматику. Зависимость — pygments
-  (уже в Pipfile.lock, транзитивно): один проход `lex()` → токены → форматы
-  (QTextCharFormat per token type). Без jedi-зависимости на этом этапе.
-  Альтернатива «свои regex-правила» — хуже (вложенность строк/комментариев),
-  брать только если pygments в PyInstaller-сборке создаст проблемы (проверить
-  на этапе 1, scripts/build.py: hiddenimports при необходимости).
-- Тема: тёмная/светлая палитра по текущей теме окна проекта (как принято
-  в других диалогах); шрифт monospace.
-- Приёмка: offscreen-тест — вставить фрагмент кода, проверить применение
-  форматов (или хотя бы отсутствие ошибок + количество подсвеченных блоков),
-  скриншот → vision smoke.
+### Этап 1. Каркас: ScriptEditorWidget (QPlainTextEdit + подсветка) — ВЫПОЛНЕН 2026-09-15
+- `src/app/lib/component/ui/config_editor/script_editor.py`: ScriptEditorWidget
+  (QPlainTextEdit + LineNumberArea) + Qt-free tokenize_python() для юнит-тестов.
+- Подсветка: pygments (PythonLexer) через QSyntaxHighlighter, один проход lex()
+  на блок; палитра токенов — константы (_TOKEN_COLORS), на этап 3 плана темы
+  перевести на токены. ruff сортирует pygments-импорты до PySide6 — пустая
+  строка-разделитель обязательна (иначе I001).
+- Приёмка выполнена: тесты test_config_editor_script_editor.py (5, включая
+  проверку применения форматов через block.layout().formats()); offscreen
+  smoke-скриншот → vision (номера строк + цвета токенов видны). Гейты чисто,
+  417 passed.
 
-### Этап 2. Автодополнение по белым спискам
-- Списки кандидатов: (а) имена контекста hook-скрипта — API-функции
-  BaseSlidesStreamAPI/_get_script_context (api.py) — передаются в виджет
-  извне ( HooksEditor знает hook_names уже сейчас; контекст зависим от типа
-  компонента, передавать словарь name → сигнатура/docstring); (б) `var_*`
-  локальные; (в) ключевые слова и встроенные константы песочницы
-  (if/for/while/return/in/not/and/or/True/False/None); (г) НЕ предлагать
-  атрибуты (x.y запрещён ast_guard-ом) — дополнение только на уровне имён.
-- Триггер: QCompleter в popup-режиме (UnfilteredPopupCompletion), активация
-  по Ctrl+Space + автопоказ после 2+ символов префикса слова под курсором
-  (extract via QTextCursor.wordUnderCursor). Без jedi: jedi не знает про
-  песочницу и предложит запрещённые имена/атрибуты — фильтрация дороже,
-  чем свой список.
-- Приёмка: юнит-тесты на вычисление префикса и фильтрацию кандидатов
-  (Qt-free часть — модель дополнений вынести в отдельный класс).
+### Этап 2. Автодополнение по белым спискам — ВЫПОЛНЕН 2026-09-15
+- Списки кандидатов (реализовано): (а) имена контекста передаются в виджет
+  извне (set_context_names); (б) `var_*` из текста документа; (в) ключевые
+  слова и константы песочницы (SANDBOX_KEYWORDS: and/or/not/in/is + True/
+  False/None); (г) атрибуты НЕ предлагаются (x.y запрещён ast_guard-ом).
+- `src/app/lib/component/ui/config_editor/script_completion.py` (Qt-free):
+  word_prefix_at (префикс слова под курсором), extract_var_names (var_* из
+  текста), candidates_for_prefix (фильтрация без регистра: имена контекста →
+  var_* → ключевые слова/константы песочницы, дедуп). Атрибуты не предлагаются.
+- Интеграция в ScriptEditorWidget: QCompleter (PopupCompletion) +
+  QStringListModel; set_context_names() — белые имена извне; Ctrl+Space +
+  автопоказ после 2+ символов; навигационные клавиши popup отдаются комплишену;
+  _insert_completion дописывает только хвост после префикса.
+- Питфоллы: QCompleter и QStringListModel — PySide6.QtWidgets/QtCore
+  соответственно (проверить hasattr при смене версии); popup — отдельное
+  топ-левел окно, editor.grab() его не захватывает — для visual smoke
+  composing popup.render(painter, QPoint(rel)) поверх grab().
+- Приёмка выполнена: 10 юнит-тестов Qt-free ядра + тест popup
+  (completionCount/currentCompletion/visible); visual smoke — составной
+  скриншот с popup «slides» у курсора. Гейты чисто, 427 passed.
 
-### Этап 3. Live-валидация
-- По textChanged (debounce ~300мс, QTimer singleShot): `validate_script_ast`
-  (ast_guard, context=None) + ast.parse для синтаксиса. Ошибки — красная
-  волнистая (QTextLayout.SetUnderlineStyle) на строке + панель/лейбл с текстом
-  исключения (ScriptForbiddenNodeException / SyntaxError).
-- Кнопка/сигнал «валидно»: HooksEditor/dialog блокирует accept при невалидном
-  скрипте (как уже сделано для JSON-секции и patterns_error).
-- Приёмка: тесты: пустой скрипт валиден; `import os` → ошибка; `x.y` → ошибка;
-  `var_x = 1` → ок.
+### Этап 3. Live-валидация — ВЫПОЛНЕН 2026-09-15
+- `src/app/lib/component/ui/config_editor/script_validation.py` (Qt-free):
+  validate_script_source() → текст ошибки с номером строки или None.
+  Пустой скрипт валиден. Строка синтаксической ошибки — из SyntaxError.lineno;
+  строка ошибки гарда — эвристика _forbidden_line: для Name — по имени из
+  текста исключения, для ScriptForbiddenNodeException — по имени типа узла
+  из «Forbidden syntax construct: <Node>» (класс исключения у ast_guard один
+  на все узлы, lineno в нём не сохраняется).
+- ScriptEditorWidget: debounce 300мс (QTimer singleShot на textChanged),
+  красная волнистая (ExtraSelection WaveUnderline) на строке ошибки,
+  validation_error() (статус для блокировки accept), set_status_callback
+  (мгновенный колбэк), validate_now() (принудительная без debounce).
+- Питфолл: ExtraSelection-подчёркивание рисуется только если cursor имеет
+  ДЛИНУ (anchor в начале блока + EndOfBlock KeepAnchor); пустой курсор на
+  блоке даёт невидимую точку у глифов предыдущей строки.
+- Приёмка выполнена: 9 тестов (пустой валиден; import → ошибка; x.y →
+  ошибка; var_x = 1 → ок; debounce; сброс после правки; колбэк; extraSelection
+  появляется/сбрасывается); visual smoke — волна на строке 2 видна на
+  скриншоте (проверка пиксельная + vision). Гейты чисто, 435 passed.
 
-### Этап 4. Интеграция в HooksEditor / ComponentEditDialog
-- В HooksEditor: по кнопке «…»/двойному клику в колонке «Скрипт / путь» —
-  диалог ScriptEditDialog: ScriptEditorWidget + поле пути (если скрипт в .py)
-  или inline-текст; выбор «файл/inline» (значение в hooks — строка, путь
-  распознаётся по суффиксу .py, как в Script.__init__).
-- Передать описания API-имён контекста для дополнения (словарь собрать из
-  BaseSlidesStreamAPI + concrete API slides_stream; для beats-хуков — свой).
-- Кнопка «Проверить» (принудительная валидация) + статус-строка.
-- Приёмка: Qt-тест диалога (qapp fixture): открыть ComponentEditDialog
-  компонента slides_stream, вписать inline-скрипт, accept, проверить collect().
+### Этап 4. Интеграция в HooksEditor / ComponentEditDialog — ВЫПОЛНЕН 2026-09-15
+- `script_edit_dialog.py`: ScriptEditDialog (радио «Inline-скрипт / Файл .py»,
+  распознавание режима по суффиксу .py — суффиксное правило Script.__init__,
+  НЕ is_script_file, который требует существующий файл); inline — редактор
+  этапов 1–3 (accept блокируется при ошибке валидации, collect() невалидный
+  inline не возвращает никогда); файл — путь + «…» (QFileDialog) + «Загрузить
+  в редактор» (просмотр/валидация; запись файла — вне диалога).
+- `script_context_names.py`: CONTEXT_NAMES_BY_TYPE (slides_stream — статический
+  контекст API + load_from_context; slides_source[_folder] — load_from_context);
+  тест test_context_names_match_runtime_static_context сверяет с ключами
+  _build_static_context реального API (защита от расползания).
+- HooksEditor: кнопка «…» + двойной клик по строке открывают ScriptEditDialog;
+  статус-строка (первый невалидный inline), has_script_error() — сигнал для
+  диалога компонента; очистка строки сбрасывает статус.
+- ComponentEditDialog._accept: при has_script_error() accept заблокирован
+  (фокус на hooks-редактор) — как JSON-секция и patterns_error.
+- Замечание из smoke: `def` запрещён песочницей (FunctionDef не в
+  _ALLOWED_NODES) — live-валидация корректно помечает; скрипты хуков —
+  линейный код без определений функций.
+- Приёмка выполнена: 11 тестов (диалог inline/file, блокировка, collect,
+  HooksEditor через мок-диалог, has_script_error, блокировка accept
+  ComponentEditDialog); visual smoke диалога → vision. Гейты чисто,
+  447 passed.
 
-### Этап 5. Финализация
-- Проверить PyInstaller-сборку (linux + wine) с pygments; pylint-гейты;
-  обновить docs (README/config-editor раздел) и тодо-пункт.
-- Открытые вопросы (согласовать перед стартом): 1) pygments vs свои regex —
-  по итогам smoke-проверки PyInstaller; 2) автопоказ комплишена или только
-  Ctrl+Space (шум при наборе var_*); 3) включать ли редактор также для
-  hooks в JSON-секции (сейчас hooks в JSON для типов без HOOK_NAMES_BY_TYPE).
+### Этап 5. Финализация — ВЫПОЛНЕН 2026-09-15
+- PyInstaller-сборка с pygments проверена: linux (dist/showtime-*.linux.x64.bin,
+  smoke-тесты артефакта 8 passed — --help и валидация битого конфига) и windows
+  через wine (dist/showtime-*.windows.x64.exe). pygments в бинарях подтверждён
+  разбором CArchive/PYZ (windows: TOC PYZ marshaled содержит
+  pygments, pygments.lexers.python, pygments.token; hiddenimports не
+  понадобились — PyInstaller находит импорт в config_editor/script_editor.py).
+- pylint/ruff/annotations-гейты чисто; docs обновлены:
+  docs/usage/config-editor/index-ru.md + index-en.md — раздел
+  «Редактор hook-скриптов» (inline/файл, автодополнение, live-валидация,
+  песочница); check-docs.py OK.
+- Открытые вопросы закрыты: 1) pygments оставлен (сборка ок, свои regex не
+  нужны); 2) автопоказ комплишена включён с минимальным префиксом 2 символа
+  (шума нет); 3) редактор для hooks в JSON-секции НЕ включался — JSON-секция
+  осталась для типов без HOOK_NAMES_BY_TYPE (нет hook-событий, редактировать
+  нечего).
 
 ## Дизайн-система: минималистичный UI (тема, QSS, токены)
 
