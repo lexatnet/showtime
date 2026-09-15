@@ -56,6 +56,7 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
         self._source_name: str = self.config.source
         self._sensitivity: float = self.config.sensitivity
         self._last_bpm: float = 0.0
+        self._waveform_enabled = False
 
     # ------------------------- channels ---------------------------------
 
@@ -78,6 +79,7 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
             channel.signal_get_state.connect(self._on_audio_control_get_state)
             channel.signal_set_source.connect(self._on_set_source)
             channel.signal_set_sensitivity.connect(self._on_set_sensitivity)
+            channel.signal_set_waveform_enabled.connect(self._on_set_waveform_enabled)
             self._audio_control_channel = channel
         return self._audio_control_channel
 
@@ -116,6 +118,8 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
         self._thread = QThread(self)
         self._worker.moveToThread(self._thread)
         self._worker.beat_detected.connect(self._on_worker_beat)
+        self._worker.waveform_chunk.connect(self._on_worker_waveform)
+        self._worker.set_waveform_enabled(self._waveform_enabled)
         self._worker.finished.connect(self._thread.quit)
         self._thread.started.connect(self._worker.run)
         self._thread.start()
@@ -183,6 +187,26 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
         except ExceptionChannelNotReady:
             pass
 
+    def set_waveform_enabled(self, enabled: bool) -> None:
+        """Включить/выключить передачу огибающей (осциллограмма)."""
+        self._waveform_enabled = bool(enabled)
+        if self._worker is not None:
+            self._worker.set_waveform_enabled(self._waveform_enabled)
+
+    @Slot(object)
+    def _on_worker_waveform(self, envelope: list) -> None:
+        """Огибающая чанка от worker'а (queued): проброс в control-канал."""
+        if not self._waveform_enabled:
+            return
+        try:
+            self.send(
+                self.audio_control_channel,
+                self.audio_control_channel.signal_waveform,
+                list(envelope),
+            )
+        except ExceptionChannelNotReady:
+            pass  # UI не подключён (или канал не готов) — огибающая никому не нужна
+
     # ------------------------- audio control ------------------------------
 
     def _on_audio_control_action(self, action: AudioControlActionData) -> None:
@@ -220,6 +244,10 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
         logger.info("set sensitivity: %.2f", sensitivity)
         self._sensitivity = max(0.1, min(sensitivity, 4.0))
         # применяется при следующем старте захвата (анализатор создаётся там)
+
+    def _on_set_waveform_enabled(self, enabled: bool) -> None:
+        logger.debug("set waveform enabled: %s", enabled)
+        self.set_waveform_enabled(enabled)
 
     # ------------------------- beats control (общий) ----------------------
 

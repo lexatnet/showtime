@@ -9,6 +9,7 @@ from app.lib.component.ui.main.bpm_info import BpmInfo
 from app.lib.component.ui.main.overlay import Overlay
 from app.lib.component.ui.main.slides_stream_info import SlidesStreamInfo
 from app.lib.component.ui.main.spacer import Spacer
+from app.lib.component.ui.main.waveform_info import WaveformInfo
 from app.lib.dto.component.ui.main.config import (
     MainUIMainWindowOverlayConfig,
     MainUIWidgetType,
@@ -59,6 +60,8 @@ class OverlayFactory:
             widget = BpmInfo(self._parent)
         elif widget_type == MainUIWidgetType.SLIDES_STREAM_INFO:
             widget = SlidesStreamInfo(self._parent)
+        elif widget_type == MainUIWidgetType.WAVEFORM_INFO:
+            widget = WaveformInfo(self._parent)
 
         if widget is not None:
             self.widget_registry[key] = widget

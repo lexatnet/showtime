@@ -18,6 +18,7 @@ class MainUIWidgetType(StrEnum):
     BPM_INFO = auto()
     BEAT_INFO = auto()
     SLIDES_STREAM_INFO = auto()
+    WAVEFORM_INFO = auto()
 
 
 class MainUIDisplayScaleMode(StrEnum):

@@ -42,6 +42,7 @@ from .shortcut_engine import ShortcutEngine
 from .slides_stream_info import SlidesStreamInfo
 from .status import Status
 from .tags_controller import TagsController
+from .waveform_info import WaveformInfo
 
 
 # pylint: disable-next=too-many-instance-attributes,too-many-public-methods
@@ -87,6 +88,7 @@ class MainWindow(QMainWindow):
         self.beat_info_widget: BeatInfo | None = None
         self.bpm_info_widget: BpmInfo | None = None
         self.slides_stream_info_widget: SlidesStreamInfo | None = None
+        self.waveform_info_widget: WaveformInfo | None = None
         self._overlay_factory = OverlayFactory(self)
         self._fullscreen_controller = FullscreenController(self)
         self._shortcut_engine = ShortcutEngine(self, self, config)
@@ -126,6 +128,9 @@ class MainWindow(QMainWindow):
             self.bpm_info_widget = cast(BpmInfo | None, registry.get("bpm_info"))
             self.slides_stream_info_widget = cast(
                 SlidesStreamInfo | None, registry.get("slides_stream_info")
+            )
+            self.waveform_info_widget = cast(
+                WaveformInfo | None, registry.get("waveform_info")
             )
             self._main_layout.addWidget(self._overlay)
             self._main_layout.setCurrentIndex(1)

@@ -7,7 +7,8 @@
   (start/stop), ``signal_set_source`` (выбор источника захвата),
   ``signal_set_sensitivity``;
 - TARGET_TO_SOURCE — ответы: ``signal_state``, ``signal_status_updated``,
-  ``signal_bpm_detected`` (измеренный BPM — для follow_bpm у timeline).
+  ``signal_bpm_detected`` (измеренный BPM — для follow_bpm у timeline),
+  ``signal_waveform`` (огибающая чанка list[float] — осциллограмма UI).
 """
 
 from dataclasses import dataclass
@@ -54,7 +55,9 @@ class AudioControlChannel(BaseChannel["AudioControlChannel"]):
     signal_action = Signal(AudioControlActionData)
     signal_set_source = Signal(str)
     signal_set_sensitivity = Signal(float)
+    signal_set_waveform_enabled = Signal(bool)
     signal_bpm_detected = Signal(float)
+    signal_waveform = Signal(object)  # list[float]: пиковая огибающая чанка
 
     signal_decl = [
         SignalDecl("signal_get_state", SignalDirection.SOURCE_TO_TARGET),
@@ -63,7 +66,9 @@ class AudioControlChannel(BaseChannel["AudioControlChannel"]):
         SignalDecl("signal_action", SignalDirection.SOURCE_TO_TARGET),
         SignalDecl("signal_set_source", SignalDirection.SOURCE_TO_TARGET),
         SignalDecl("signal_set_sensitivity", SignalDirection.SOURCE_TO_TARGET),
+        SignalDecl("signal_set_waveform_enabled", SignalDirection.SOURCE_TO_TARGET),
         SignalDecl("signal_bpm_detected", SignalDirection.TARGET_TO_SOURCE),
+        SignalDecl("signal_waveform", SignalDirection.TARGET_TO_SOURCE),
     ]
 
     def __init__(

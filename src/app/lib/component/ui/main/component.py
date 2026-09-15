@@ -2,7 +2,9 @@
 
 from typing import Callable
 
+from app.lib.channel.audio_stream_control import AudioControlChannel
 from app.lib.channel.base import (
+    ExceptionChannelNotReady,
     ExceptionConnectSourceAsTarget,
     ExceptionConnectTargetAsSource,
     ExceptionUnknownChannel,
@@ -66,6 +68,7 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
             BeatsStreamTimelineControlChannel | None
         ) = None
         self._metadata_control_channel: MetadataControlChannel | None = None
+        self._audio_control_channel: AudioControlChannel | None = None
         self._ui_main_window: MainWindow | None = None
         self._tap_receptor: TapReceptor | None = None
         self.ui_main_window.show()
@@ -84,6 +87,7 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
             SlidesStreamChannel: self.connect_slides_stream_channel,
             SlidesStreamControlChannel: self.connect_slides_stream_control_channel,
             MetadataControlChannel: self.connect_metadata_control_channel,
+            AudioControlChannel: self.connect_audio_control_channel,
         }
         for channel_type, handler in handlers.items():
             if isinstance(channel, channel_type):
@@ -146,6 +150,31 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
             channel.connect_source_channel(self.metadata_control_channel)
             return
         raise ExceptionConnectSourceAsTarget(channel=channel)
+
+    @property
+    def audio_control_channel(self) -> AudioControlChannel:
+        """Канал управления audio_stream (UI — источник; создаётся лениво)."""
+        if self._audio_control_channel is None:
+            channel_name = f"{self.objectName()}/{Protocol.AUDIO_CONTROL}"
+            channel = AudioControlChannel(parent=self, objectName=channel_name)
+            channel.signal_waveform.connect(self.on_signal_audio_waveform)
+            self._audio_control_channel = channel
+        return self._audio_control_channel
+
+    def connect_audio_control_channel(
+        self, role: ConnectionRole, channel: AudioControlChannel
+    ) -> None:
+        """Подключить канал управления audio_stream (UI — источник)."""
+        if role == ConnectionRole.SOURCE:
+            channel.connect_source_channel(self.audio_control_channel)
+            return
+        raise ExceptionConnectSourceAsTarget(channel=channel)
+
+    def on_signal_audio_waveform(self, envelope: list) -> None:
+        """Огибающая аудио из канала: пробросить в виджет осциллограммы."""
+        window = self.ui_main_window
+        if window.waveform_info_widget is not None:
+            window.waveform_info_widget.on_waveform_chunk(envelope)
 
     @property
     def beats_stream_channel(self) -> BeatsStreamChannel:
@@ -374,6 +403,19 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
             self.slides_stream_control_channel.signal_get_state,
         )
         self.load_all_tags()
+        self._request_audio_waveform_if_needed()
+
+    def _request_audio_waveform_if_needed(self) -> None:
+        """Есть виджет осциллограммы — включить передачу огибающей у источника."""
+        if self.ui_main_window.waveform_info_widget is not None:
+            try:
+                self.send(
+                    self.audio_control_channel,
+                    self.audio_control_channel.signal_set_waveform_enabled,
+                    True,
+                )
+            except ExceptionChannelNotReady:
+                self.logger.debug("audio control channel not ready — waveform skipped")
 
     def load_all_tags(self) -> None:
         """Запросить все теги хранилища для подсказок автодополнения."""

@@ -194,7 +194,11 @@ Available widget types:
 - `spacer` - an empty filler widget;
 - `beat_info` - current beat information (beat progress, pattern name, part, accent, accent history);
 - `bpm_info` - current BPM value;
-- `slides_stream_info` - slide stream progress (current slide / total slides).
+- `slides_stream_info` - slide stream progress (current slide / total slides);
+- `waveform_info` - oscilloscope of the `audio_stream` component's audio
+  (live wave of the captured signal, a marker flash on each beat; the line
+  turns red on signal overload). Requires an `audio_control` link between
+  `ui_main` and `audio_stream`; the wave freezes on pause/stop.
 
 ```json
 {
