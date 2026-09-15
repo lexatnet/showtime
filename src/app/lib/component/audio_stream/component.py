@@ -172,6 +172,16 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
             )
         except ExceptionChannelNotReady:
             pass
+        # follow_bpm у timeline: измеренный BPM уходит в общий control-канал
+        # (timeline с follow_bpm=True ограничит подстройку bpm_min..bpm_max)
+        try:
+            self.send(
+                self.beats_stream_control_channel,
+                self.beats_stream_control_channel.signal_set_bpm,
+                bpm,
+            )
+        except ExceptionChannelNotReady:
+            pass
 
     # ------------------------- audio control ------------------------------
 

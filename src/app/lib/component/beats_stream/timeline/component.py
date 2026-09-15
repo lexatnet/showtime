@@ -253,7 +253,22 @@ class TimelineBeatsStreamComponent(
 
     def on_signal_beats_stream_control_set_bpm(self, bpm) -> None:
         self.logger.debug(f"on_signal_beats_stream_control_set_bpm {bpm}")
-        self.set_bpm(bpm=bpm)
+        # follow_bpm: если включён, этот вызов трактуется как внешняя
+        # подстройка темпа (например, от audio_stream с измеренным BPM)
+        # и ограничивается диапазоном bpm_min..bpm_max.
+        if self.config.follow_bpm:
+            clamped = max(self.config.bpm_min, min(bpm, self.config.bpm_max))
+            if clamped != bpm:
+                self.logger.debug(
+                    "follow_bpm: %s out of range [%s..%s] — clamped to %s",
+                    bpm,
+                    self.config.bpm_min,
+                    self.config.bpm_max,
+                    clamped,
+                )
+            self.set_bpm(bpm=clamped)
+        else:
+            self.set_bpm(bpm=bpm)
 
     def on_signal_beats_stream_control_get_state(self) -> None:
         self.send(

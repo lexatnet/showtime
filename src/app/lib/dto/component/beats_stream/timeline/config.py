@@ -18,3 +18,9 @@ class TimelineBeatsStreamComponentConfig(BaseComponentConfig):
     flow: list[PatternName]
     hooks: dict
     ticks_in_beat: int = 10
+    # follow_bpm: слушать измеренный BPM от audio_stream (control-канал
+    # beats_stream_control, set_bpm) и подстраивать темп; None — не слушать.
+    # Диапазон допустимых BPM ограничивает подстройку (защита от мусора).
+    follow_bpm: bool = False
+    bpm_min: float = 60.0
+    bpm_max: float = 200.0

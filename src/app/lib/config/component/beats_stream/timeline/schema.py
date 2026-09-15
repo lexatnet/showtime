@@ -31,6 +31,12 @@ class TimelineComponentConfigSchema(BaseComponentConfigSchema):
     patterns = fields.Method("dump_patterns", deserialize="load_patterns")
     flow = fields.List(fields.String(), validate=Length(min=1))
     hooks = hooks_field(BEATS_STREAM_HOOK_NAMES)
+    # follow_bpm: подстраивать темп по измеренному BPM audio_stream
+    follow_bpm = fields.Boolean(load_default=False, dump_default=False)
+    bpm_min = fields.Float(load_default=60.0, dump_default=60.0, validate=Range(min=1))
+    bpm_max = fields.Float(
+        load_default=200.0, dump_default=200.0, validate=Range(min=1, max=500)
+    )
 
     def dump_patterns(self, obj) -> dict[str, list[int]]:
         # PatternConfig -> {"<name>": structure}; ключ задаётся в конфиге,
