@@ -1,8 +1,11 @@
 """Доступ к дизайн-токенам из кода (этап 3 плана «Дизайн-система»).
 
 Единственный способ получить цвет темы в paintEvent/palette — функции
-этого модуля (источник: docs/dev/design/tokens.json, тема dark).
-Хардкод QColor в виджетах запрещён.
+этого модуля (источник: docs/dev/design/tokens.json). Хардкод QColor
+в виджетах запрещён.
+
+Тема задаётся один раз при старте: set_theme(load_theme вызовет её сам);
+по умолчанию 'dark'. В рантайме не переключается.
 """
 
 import json
@@ -15,11 +18,31 @@ _TOKENS_PATH = (
 _THEME = "dark"
 
 
-@lru_cache(maxsize=1)
+def set_theme(theme: str) -> None:
+    """Установить активную тему ('dark'|'light'); вызывает load_theme."""
+    global _THEME  # noqa: PLW0603 — тема меняется один раз на старте
+    _THEME = theme if theme in ("dark", "light") else "dark"
+    _tokens_for.cache_clear()  # type: ignore[attr-defined]
+
+
+def current_theme() -> str:
+    """Активная тема."""
+    return _THEME
+
+
+def _load_all() -> dict:
+    """Полный tokens.json (без кеша — кешуется выше по теме)."""
+    return json.loads(_TOKENS_PATH.read_text(encoding="utf-8"))
+
+
+@lru_cache(maxsize=2)
+def _tokens_for(theme: str) -> dict:
+    """Токены конкретной темы (кеш по имени темы)."""
+    return _load_all()["themes"][theme]
+
+
 def _tokens() -> dict:
-    """Токены темы (кеш; файл читается один раз)."""
-    data = json.loads(_TOKENS_PATH.read_text(encoding="utf-8"))
-    return data["themes"][_THEME]
+    return _tokens_for(_THEME)
 
 
 def color(path: str) -> str:
@@ -39,9 +62,8 @@ def color(path: str) -> str:
 
 def font_family(kind: str) -> str:
     """Семейство шрифтов: 'ui' | 'mono' (первое имя fallback-цепочки)."""
-    data = json.loads(_TOKENS_PATH.read_text(encoding="utf-8"))
-    chain: str = data["typography"][f"font_{kind}"]
+    chain: str = _load_all()["typography"][f"font_{kind}"]
     return chain.split(",")[0].strip().strip("'\"")
 
 
-__all__ = ["color", "font_family"]
+__all__ = ["color", "current_theme", "font_family", "set_theme"]

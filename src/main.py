@@ -76,6 +76,9 @@ def run_config_editor(args: ArgNamespace, logger) -> None:
                 "Config load for editor: %s — opening with empty schema", error
             )
     window = ConfigEditorWindow(model)
+    # build.py кладёт оба QSS (dark + light) — своп без перегенерации
+    if isinstance(app, QApplication):
+        load_theme(app, model.editor_theme)
     window.default_save_path = args.config_file_path
     window.show()
     app.exec()

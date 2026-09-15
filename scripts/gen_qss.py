@@ -77,13 +77,21 @@ def check_output(qss: str) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Генерация showtime.qss")
-    parser.add_argument("--theme", default="dark", help="имя темы из tokens.json")
+    parser.add_argument(
+        "--theme",
+        default=None,
+        help="имя темы из tokens.json (по умолчанию — все: dark и light)",
+    )
     args = parser.parse_args()
-    qss = generate_qss(args.theme)
-    check_output(qss)
-    OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    OUTPUT_PATH.write_text(qss, encoding="utf-8")
-    print(f"[gen_qss] {OUTPUT_PATH} (theme={args.theme})")
+    themes = (args.theme,) if args.theme else ("dark", "light")
+    for theme in themes:
+        qss = generate_qss(theme)
+        check_output(qss)
+        OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+        name = "showtime.qss" if theme == "dark" else f"showtime-{theme}.qss"
+        output = OUTPUT_PATH.parent / name
+        output.write_text(qss, encoding="utf-8")
+        print(f"[gen_qss] {output} (theme={theme})")
 
 
 if __name__ == "__main__":

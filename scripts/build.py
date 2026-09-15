@@ -93,6 +93,8 @@ def pyinstaller_command(target: str) -> list[str]:
             # тема: QSS генерируется scripts/gen_qss.py из tokens.json
             "--add-data",
             f"{SRC_DIR / 'app' / 'ui' / 'showtime.qss'}{os.pathsep}app/ui",
+            "--add-data",
+            f"{SRC_DIR / 'app' / 'ui' / 'showtime-light.qss'}{os.pathsep}app/ui",
             "src/main.py",
         ]
     if target == "windows" and current_os() == "linux":
@@ -110,6 +112,8 @@ def pyinstaller_command(target: str) -> list[str]:
             "showtime.exe",
             "--add-data",
             "app\\ui\\showtime.qss;app/ui",
+            "--add-data",
+            "app\\ui\\showtime-light.qss;app/ui",
             "src\\main.py",
         ]
     raise SystemExit(f"Cannot build for {target!r} on {current_os()!r}")

@@ -1,10 +1,12 @@
-"""Применение темы приложения (этап 1 плана «Дизайн-система»).
+"""Применение темы приложения (этапы 1 и 4 плана «Дизайн-система»).
 
-Один статический QSS (сгенерирован scripts/gen_qss.py из tokens.json)
-+ Fusion-база с тёмной палитрой — кроссплатформенно (Linux/Windows).
-Вызывается один раз при старте (main.py: create_app / run_config_editor).
+Статические QSS (сгенерированы scripts/gen_qss.py из tokens.json: dark и
+light) + Fusion-база с палитрой темы. Вызывается один раз при старте
+(main.py: create_app). Тема выбирается в конфиге: секция editor.theme
+('dark' — дефолт, 'light'); в рантайме не переключается.
 """
 
+import logging
 import os
 
 # pylint: disable-next=no-name-in-module
@@ -16,36 +18,46 @@ from PySide6.QtGui import QColor, QPalette
 # pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import QApplication, QStyleFactory
 
-_QSS_RESOURCE = ":/app/ui/showtime.qss"
+logger = logging.getLogger(__name__)
+
+AVAILABLE_THEMES = ("dark", "light")
+DEFAULT_THEME = "dark"
 
 
-def _qss_path() -> str:
-    """Путь к QSS: PyInstaller (MEIPASS) или рядом с модулем."""
-    import sys
-
-    meipass = getattr(sys, "_MEIPASS", None)
+def _qss_path(theme: str) -> str:
+    """Путь к QSS темы: PyInstaller (MEIPASS) или рядом с модулем."""
+    name = "showtime.qss" if theme == "dark" else f"showtime-{theme}.qss"
+    meipass = os.environ.get("_MEIPASS") or None
     if meipass:
-        candidate = os.path.join(meipass, "app", "ui", "showtime.qss")
+        candidate = os.path.join(meipass, "app", "ui", name)
         if os.path.exists(candidate):
             return candidate
-    return os.path.join(os.path.dirname(__file__), "showtime.qss")
+    return os.path.join(os.path.dirname(__file__), name)
 
 
-def load_theme(app: QApplication) -> None:
-    """Применить тему один раз: Fusion + тёмная палитра + QSS."""
+def load_theme(app: QApplication, theme: str = DEFAULT_THEME) -> None:
+    """Применить тему один раз: Fusion + палитра + статический QSS."""
+    if theme not in AVAILABLE_THEMES:
+        logger.warning("Unknown theme %r — falling back to %r", theme, DEFAULT_THEME)
+        theme = DEFAULT_THEME
+    from app.ui import tokens
+
+    tokens.set_theme(theme)
     app.setStyle(QStyleFactory.create("Fusion"))
-    palette = _dark_palette()
-    app.setPalette(palette)
-    qss_file = QFile(_qss_path())
+    app.setPalette(_palette(theme))
+    qss_file = QFile(_qss_path(theme))
     if qss_file.open(QFile.OpenModeFlag.ReadOnly | QFile.OpenModeFlag.Text):
         app.setStyleSheet(bytes(qss_file.readAll().data()).decode("utf-8"))
     else:
         # QSS нет (не собрали) — остаётся Fusion-палитра, не падаем
-        import logging
+        logger.warning("QSS not found at %s — theme QSS skipped", _qss_path(theme))
 
-        logging.getLogger(__name__).warning(
-            "showtime.qss not found at %s — theme QSS skipped", _qss_path()
-        )
+
+def _palette(theme: str) -> QPalette:
+    """Палитра темы (Fusion-dark / Fusion-light хуки)."""
+    if theme == "light":
+        return _light_palette()
+    return _dark_palette()
 
 
 def _dark_palette() -> QPalette:
@@ -74,6 +86,30 @@ def _dark_palette() -> QPalette:
     return palette
 
 
-__all__ = [
-    "load_theme",
-]
+def _light_palette() -> QPalette:
+    """Светлая QPalette (заготовка tokens.json theme.light)."""
+    palette = QPalette()
+    palette.setColor(QPalette.ColorRole.Window, QColor("#FFFFFF"))
+    palette.setColor(QPalette.ColorRole.WindowText, QColor("#1F2329"))
+    palette.setColor(QPalette.ColorRole.Base, QColor("#FFFFFF"))
+    palette.setColor(QPalette.ColorRole.AlternateBase, QColor("#F5F6F8"))
+    palette.setColor(QPalette.ColorRole.Text, QColor("#1F2329"))
+    palette.setColor(QPalette.ColorRole.Button, QColor("#F5F6F8"))
+    palette.setColor(QPalette.ColorRole.ButtonText, QColor("#1F2329"))
+    palette.setColor(QPalette.ColorRole.Highlight, QColor("#D0E2FF"))
+    palette.setColor(QPalette.ColorRole.HighlightedText, QColor("#1F2329"))
+    palette.setColor(QPalette.ColorRole.ToolTipBase, QColor("#F5F6F8"))
+    palette.setColor(QPalette.ColorRole.ToolTipText, QColor("#1F2329"))
+    palette.setColor(QPalette.ColorRole.PlaceholderText, QColor("#9AA3B2"))
+    palette.setColor(
+        QPalette.ColorGroup.Disabled, QPalette.ColorRole.Text, QColor("#9AA3B2")
+    )
+    palette.setColor(
+        QPalette.ColorGroup.Disabled,
+        QPalette.ColorRole.ButtonText,
+        QColor("#9AA3B2"),
+    )
+    return palette
+
+
+__all__ = ["AVAILABLE_THEMES", "DEFAULT_THEME", "load_theme"]

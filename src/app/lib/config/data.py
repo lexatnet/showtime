@@ -2,7 +2,7 @@ import logging
 from dataclasses import dataclass
 from typing import Any
 
-from marshmallow import Schema, ValidationError, fields
+from marshmallow import Schema, ValidationError, fields, validate
 
 from app.lib.dto.component import ComponentConfig
 from app.lib.dto.connection.config import ConnectionConfig
@@ -22,7 +22,7 @@ class ConfigData:
 
 
 class EditorSectionSchema(Schema):
-    """Служебная секция редактора схемы (позиции блоков).
+    """Служебная секция редактора схемы (позиции блоков, тема).
 
     Рантайм секцию не читает; валидируется только структура:
     имя компонента -> {x, y}. Неизвестные имена компонентов
@@ -35,6 +35,12 @@ class EditorSectionSchema(Schema):
             keys=fields.String(),
             values=fields.Float(),
         ),
+    )
+    # тема редактора: 'dark' (дефолт) | 'light'
+    theme = fields.String(
+        load_default="dark",
+        dump_default="dark",
+        validate=validate.OneOf(["dark", "light"]),
     )
 
 

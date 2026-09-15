@@ -61,6 +61,13 @@ class EditorModel:
         self._connections: list[ConnectionModel] = list(connections or [])
         # позиции блоков: {name: {x: float, y: float}}
         self._editor_nodes: dict[str, dict] = dict((editor or {}).get("nodes") or {})
+        # тема редактора ('dark'|'light'); применяется при старте (main.py)
+        self._editor_theme: str = str((editor or {}).get("theme") or "dark")
+
+    @property
+    def editor_theme(self) -> str:
+        """Тема из секции editor ('dark'|'light')."""
+        return self._editor_theme
 
     # ---------------------------- компоненты ----------------------------
 
@@ -459,8 +466,8 @@ class EditorModel:
                 for connection in self._connections
             ],
         }
-        if nodes:
-            data["editor"] = {"nodes": nodes}
+        if nodes or self._editor_theme != "dark":
+            data["editor"] = {"nodes": nodes, "theme": self._editor_theme}
         return data
 
     @classmethod
