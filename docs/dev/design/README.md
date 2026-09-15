@@ -1,8 +1,10 @@
-# Дизайн-система showtime (v0, черновик к согласованию)
+# Дизайн-система showtime (v1, внедрена 2026-09-15)
 
 Минималистичная, стильная тема для UI-компонентов showtime (config editor,
 рантайм-оверлей, инфо-виджеты) с учётом производительности и кроссплатформенности
-(Linux + wine/Windows, PyInstaller onefile).
+(Linux + wine/Windows, PyInstaller onefile). Внедрена полностью: тёмная тема —
+дефолт, светлая — по выбору (`editor.theme` в конфиге).
+
 
 ## Принципы
 
@@ -64,15 +66,48 @@
 - Кнопки: высота 28px; поля ввода: 26px; минимальная ширина кнопки 72px.
 - Фокус: 1px рамка `accent/base` (вместо нативных пунктирных).
 
-## Что НЕ входит в v0
+## Внедрение (как устроено)
 
-- Светлая тема (токены предусмотрены, `theme: "dark"`-своп — этап 4, по запросу).
+```mermaid
+flowchart LR
+    TJ["docs/dev/design/tokens.json<br/>(источник истины)"] -->|scripts/gen_qss.py<br/>(без --theme: обе темы)| Q1["src/app/ui/showtime.qss (dark)"]
+    TJ --> Q2["src/app/ui/showtime-light.qss (light)"]
+    Q1 --> TH["src/app/ui/theme.py<br/>load_theme(app, theme)"]
+    Q2 --> TH
+    TH -->|Fusion + QPalette + QSS| APP["QApplication"]
+    TH -->|tokens.set_theme| TK["src/app/ui/tokens.py<br/>color(), font_family()"]
+    TK --> PAINT["paint-код: node, edge, minimap,<br/>script_editor, инфо-оверлеи"]
+```
+
+- **Сборка**: `pipenv run python scripts/gen_qss.py` — перегенерация обеих тем;
+  тест `test_theme_qss.py::test_generated_file_matches_generator` следит, чтобы
+  файлы в репозитории соответствовали генератору (править руками — нельзя).
+- **Выбор темы**: секция `editor.theme` конфига (`"dark"` — дефолт, `"light"`);
+  валидируется `EditorSectionSchema` (OneOf), применяется в
+  `main.run_config_editor` после загрузки конфига, до показа окна.
+  Переключение в рантайме не предусмотрено.
+- **Код**: цвета из токенов — только через `app/ui/tokens.py`
+  (`color('bg_base')`, `font_family('mono')`); хардкод `QColor("#...")` в
+  виджетах запрещён. Paint-код (узлы/миникарта/редактор скриптов) читает
+  токены при отрисовке — перекрашивается сменой активной темы.
+- **PyInstaller**: оба QSS кладутся в бинарь через `--add-data`
+  (`scripts/build.py`); в рантайме путь резолвится через `sys._MEIPASS`.
+
+Питфоллы (см. тесты): с активным QSS `app.style()` возвращает
+`QStyleSheetStyle`-обёртку с пустым `objectName` — Fusion-базу в тестах
+проверяем через палитру; primary-кнопка — `property class="primary"`
+(селектор `QPushButton[class="primary"]`).
+
+## Что НЕ входит в v1
+
 - Иконки/иконочный шрифт (кнопки текстовые; SVG-иконки — отдельное решение позже).
 - Анимации (fade/hover-transition) — Qt QSS их не поддерживает, делать QVariantAnimation
   ради этого не будем.
+- Переключение темы в рантайме (без рестарта).
 
 ## Связанные документы
 
 - `tokens.json` — машиночитаемые токены (этот каталог).
-- `showtime.qss` — стартовый stylesheet, сгенерированный из токенов (этап 1).
+- `src/app/ui/showtime.qss` / `showtime-light.qss` — сгенерированные стили.
+- Раздел «Редактор hook-скриптов» — `docs/usage/config-editor/index-ru.md`.
 - План внедрения — `docs/dev/_todo.md`, раздел «Дизайн-система».

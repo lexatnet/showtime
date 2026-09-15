@@ -199,3 +199,49 @@ sequenceDiagram
 - `MainWindow` владеет состоянием окна (отображение, статус, метаданные слайда — единственный источник); `MainUIComponent` читает/пишет метаданные напрямую через окно, без дублирующего хранилища.
 - Диалоги тегов и оценки, подсказки тегов и геометрия диалогов вынесены в `TagsController` (`tags_controller.py`); чистая логика подсказок — Qt-free `TagsSuggestionsStore` (`tags/suggestions.py`).
 - Построение оверлея из конфига — `OverlayFactory`, горячие клавиши — `ShortcutEngine` с белым списком `ALLOWED_ACTIONS`: `action` из конфига резолвится через `getattr` только среди разрешённых методов окна, имя вне списка — warning и пропуск.
+
+## Дизайн-система и темы
+
+Подробно — [`docs/dev/design/README.md`](../design/README.md). Архитектурно:
+
+```mermaid
+flowchart LR
+    TJ["tokens.json<br/>(источник истины)"] -->|scripts/gen_qss.py| Q["showtime.qss (dark)<br/>showtime-light.qss (light)"]
+    Q --> TH["theme.load_theme(app, theme)"]
+    TH -->|"Fusion + QPalette + статический QSS (один раз на старте)"| APP["QApplication"]
+    TH -->|set_theme| TK["tokens.py: color(path)"]
+    TK --> P["paint-код (node, edge, minimap,<br/>script_editor, оверлеи)"]
+```
+
+- Вся стилизация — один статический QSS на приложение (никаких
+  `setStyleSheet` на виджет/кадр: перекраска = re-parse + full repaint).
+  Динамические цвета рантайм-оверлея — через QPalette.
+- Выбор темы — `editor.theme` конфига (`dark` дефолт | `light`), применяется
+  при старте редактора; переключения в рантайме нет.
+- Цвета из кода — только через `app/ui/tokens.py`; хардкод `QColor` в
+  виджетах запрещён. Paint-код читает токены при отрисовке, поэтому
+  перекрашивается сменой активной темы.
+- Оба QSS идут в PyInstaller-бинарь (`--add-data`, `scripts/build.py`).
+
+## Редактор hook-скриптов (config editor)
+
+Скрипты хуков (слайдстрим, источники слайдов) редактируются визуально —
+подробно в [`docs/usage/config-editor/index-ru.md`](../../usage/config-editor/index-ru.md).
+Архитектурно (`app/lib/component/ui/config_editor/`):
+
+- `script_editor.py` — `ScriptEditorWidget`: QPlainTextEdit с номерами строк,
+  pygments-подсветкой (`QSyntaxHighlighter`, один проход `lex()` на блок),
+  автодополнением (`QCompleter` по белым спискам песочницы) и live-валидацией
+  (debounce 300 мс → `ast.parse` + `validate_script_ast`; ошибка — красная
+  волнистая `ExtraSelection` на строке).
+- `script_completion.py` / `script_validation.py` — Qt-free ядра (тестируются
+  без Qt): префикс слова + фильтрация кандидатов; синтаксис + AST-гард.
+- `script_edit_dialog.py` — диалог одного hook-значения: inline-скрипт или
+  путь `.py` (распознавание по суффиксу — то же правило, что в
+  `Script.__init__`); невалидный inline блокирует accept и не возвращается
+  из `collect()`.
+- `script_context_names.py` — белые имена контекста по типу компонента
+  (тест сверяет их с реальными ключами `_build_static_context` API — защита
+  от расползания).
+- `hooks_editor.py` — таблица «событие → скрипт»; `has_script_error()`
+  блокирует accept диалога компонента при невалидном inline-скрипте.

@@ -25,6 +25,24 @@ For `slides_stream` and slides source components the `hooks` section is edited w
 
 Scripts run in a restricted sandbox (empty `__builtins__`, a context-name whitelist, `var_*` for locals; constructs like `import`, `def`, attribute access are forbidden). A value ending in `.py` is treated as a file path, anything else as inline text.
 
+## Theme
+
+The editor theme is set in the config file, `editor.theme` section:
+
+```json
+{
+  "components": ["…"],
+  "connections": ["…"],
+  "editor": { "theme": "light" }
+}
+```
+
+- `"dark"` — dark theme, the **default** (no `theme` key or empty section);
+- `"light"` — light theme;
+- any other value fails config validation.
+
+The theme is applied when the editor opens (no runtime switching — change the config and restart the editor). Styling is static QSS generated from design tokens (see `docs/dev/design/README.md`); both themes ship with the application.
+
 ## How the editor works with the configuration
 
 ```mermaid
