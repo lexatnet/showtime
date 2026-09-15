@@ -164,11 +164,14 @@ def _build_windows_via_wine(env: dict[str, str]) -> None:
     # QSS-темы (dark/light) и новые зависимости (numpy, aubio) кладутся
     # pyinstaller'ом автоматически: импорты в src/main.py и config_editor
     # дают hiddenimports; данные — через dist-путь (add-data шаблон windows).
+    # Запуск через python -m PyInstaller, а не Scripts\pyinstaller.exe:
+    # последний — zip-shim, ShellExecuteEx под wine не может его запустить
+    # (нет файловой ассоциации для exe-скриптов pip).
     build_script.write_text(
         "import subprocess\n"
         "log = open(r'Z:" + str(log_path).replace("/", "\\") + "', 'w')\n"
         "p = subprocess.run(\n"
-        f"    [r'C:\\Python313\\Scripts\\pyinstaller.exe',\n"
+        f"    [r'C:\\Python313\\python.exe', '-m', 'PyInstaller',\n"
         f"     '--onefile', '--name', 'showtime.exe',\n"
         f"     '--add-data', r'{project_w}\\src\\app\\ui\\showtime.qss;app/ui',\n"
         f"     '--add-data', r'{project_w}\\src\\app\\ui\\showtime-light.qss;app/ui',\n"
