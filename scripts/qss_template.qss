@@ -1,0 +1,218 @@
+/* showtime.qss — СГЕНЕРИРОВАН из docs/dev/design/tokens.json (scripts/gen_qss.py).
+   Не редактировать руками: правки будут потеряны при перегенерации.
+   Тема: %(theme)s */
+
+/* ---------- база ---------- */
+QMainWindow, QDialog {
+    background-color: %(bg_base)s;
+}
+
+QToolTip {
+    background-color: %(bg_surface_alt)s;
+    color: %(text_primary)s;
+    border: 1px solid %(border_strong)s;
+    padding: %(space_1)s %(space_2)s;
+}
+
+/* ---------- панели и группы ---------- */
+QGroupBox {
+    background-color: %(bg_surface)s;
+    border: 1px solid %(border_subtle)s;
+    border-radius: %(geometry_radius_md)s;
+    margin-top: %(space_3)s;
+    padding: %(space_2)s;
+    font-weight: 600;
+}
+QGroupBox::title {
+    subcontrol-origin: margin;
+    subcontrol-position: top left;
+    left: %(space_2)s;
+    color: %(text_secondary)s;
+}
+
+/* ---------- таблицы ---------- */
+QTableWidget {
+    background-color: %(bg_surface)s;
+    alternate-background-color: %(bg_surface_alt)s;
+    color: %(text_primary)s;
+    border: 1px solid %(border_subtle)s;
+    gridline-color: %(border_subtle)s;
+    selection-background-color: %(selection_bg)s;
+    selection-color: %(selection_text)s;
+}
+QHeaderView::section {
+    background-color: %(bg_surface_alt)s;
+    color: %(text_secondary)s;
+    border: none;
+    border-bottom: 1px solid %(border_strong)s;
+    padding: %(space_1)s %(space_2)s;
+}
+
+/* ---------- поля ввода ---------- */
+QLineEdit, QPlainTextEdit, QSpinBox, QDoubleSpinBox {
+    background-color: %(bg_input)s;
+    color: %(text_primary)s;
+    border: 1px solid %(border_subtle)s;
+    border-radius: %(geometry_radius_sm)s;
+    padding: %(space_1)s %(space_2)s;
+    min-height: %(geometry_control_input_height)s;
+}
+QLineEdit:focus, QPlainTextEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus {
+    border: 1px solid %(accent_base)s;
+}
+QLineEdit:disabled, QPlainTextEdit:disabled {
+    color: %(text_disabled)s;
+    background-color: %(bg_surface)s;
+}
+
+/* ---------- кнопки ---------- */
+QPushButton {
+    background-color: %(bg_surface_alt)s;
+    color: %(text_primary)s;
+    border: 1px solid %(border_subtle)s;
+    border-radius: %(geometry_radius_sm)s;
+    padding: %(space_1)s %(space_3)s;
+    min-height: %(geometry_control_button_height)s;
+    min-width: %(geometry_control_button_min_width)s;
+}
+QPushButton:hover {
+    border: 1px solid %(accent_base)s;
+}
+QPushButton:pressed {
+    background-color: %(border_strong)s;
+}
+QPushButton:disabled {
+    color: %(text_disabled)s;
+    background-color: %(bg_surface)s;
+    border-color: %(border_subtle)s;
+}
+QPushButton[class="primary"] {
+    background-color: %(accent_base)s;
+    border: 1px solid %(accent_base)s;
+    color: #FFFFFF;
+    font-weight: 600;
+}
+QPushButton[class="primary"]:hover {
+    background-color: %(accent_hover)s;
+}
+QPushButton[class="primary"]:pressed {
+    background-color: %(accent_pressed)s;
+}
+
+/* ---------- выпадающие списки ---------- */
+QComboBox {
+    background-color: %(bg_input)s;
+    color: %(text_primary)s;
+    border: 1px solid %(border_subtle)s;
+    border-radius: %(geometry_radius_sm)s;
+    padding: %(space_1)s %(space_2)s;
+    min-height: %(geometry_control_input_height)s;
+}
+QComboBox:focus {
+    border: 1px solid %(accent_base)s;
+}
+QComboBox QAbstractItemView {
+    background-color: %(bg_surface)s;
+    color: %(text_primary)s;
+    border: 1px solid %(border_strong)s;
+    selection-background-color: %(selection_bg)s;
+    selection-color: %(selection_text)s;
+}
+
+/* ---------- списки ---------- */
+QListWidget {
+    background-color: %(bg_surface)s;
+    color: %(text_primary)s;
+    border: 1px solid %(border_subtle)s;
+    selection-background-color: %(selection_bg)s;
+    selection-color: %(selection_text)s;
+}
+
+/* ---------- вкладки ---------- */
+QTabWidget::pane {
+    border: 1px solid %(border_subtle)s;
+    background-color: %(bg_surface)s;
+}
+QTabBar::tab {
+    background-color: %(bg_surface)s;
+    color: %(text_secondary)s;
+    padding: %(space_1)s %(space_3)s;
+    border: 1px solid %(border_subtle)s;
+    border-bottom: none;
+}
+QTabBar::tab:selected {
+    color: %(text_primary)s;
+    border-bottom: 2px solid %(accent_base)s;
+}
+
+/* ---------- скроллбары ---------- */
+QScrollBar:vertical {
+    background: %(bg_surface)s;
+    width: 10px;
+    border: none;
+}
+QScrollBar::handle:vertical {
+    background: %(border_strong)s;
+    border-radius: 4px;
+    min-height: 24px;
+}
+QScrollBar::handle:vertical:hover {
+    background: %(accent_base)s;
+}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+    height: 0;
+}
+QScrollBar:horizontal {
+    background: %(bg_surface)s;
+    height: 10px;
+    border: none;
+}
+QScrollBar::handle:horizontal {
+    background: %(border_strong)s;
+    border-radius: 4px;
+    min-width: 24px;
+}
+QScrollBar::handle:horizontal:hover {
+    background: %(accent_base)s;
+}
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
+    width: 0;
+}
+
+/* ---------- меню ---------- */
+QMenu {
+    background-color: %(bg_surface)s;
+    color: %(text_primary)s;
+    border: 1px solid %(border_strong)s;
+    padding: %(space_1)s;
+}
+QMenu::item {
+    padding: %(space_1)s %(space_4)s;
+    border-radius: %(geometry_radius_sm)s;
+}
+QMenu::item:selected {
+    background-color: %(selection_bg)s;
+    color: %(selection_text)s;
+}
+
+/* ---------- чекбоксы и радио ---------- */
+QCheckBox, QRadioButton {
+    color: %(text_primary)s;
+    spacing: %(space_2)s;
+}
+QCheckBox::indicator, QRadioButton::indicator {
+    width: 14px;
+    height: 14px;
+    border: 1px solid %(border_strong)s;
+    background-color: %(bg_input)s;
+}
+QCheckBox::indicator {
+    border-radius: %(geometry_radius_sm)s;
+}
+QRadioButton::indicator {
+    border-radius: 7px;
+}
+QCheckBox::indicator:checked, QRadioButton::indicator:checked {
+    background-color: %(accent_base)s;
+    border-color: %(accent_base)s;
+}

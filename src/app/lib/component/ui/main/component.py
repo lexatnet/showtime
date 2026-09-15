@@ -28,7 +28,10 @@ from app.lib.channel.metadata_control import (
     MetadataControlChannel,
     SetMetadataRequest,
 )
-from app.lib.channel.slides_stream import SlidesStreamChannel, SlidesStreamPredictionData
+from app.lib.channel.slides_stream import (
+    SlidesStreamChannel,
+    SlidesStreamPredictionData,
+)
 from app.lib.channel.slides_stream_control import (
     SlidesStreamControlAction,
     SlidesStreamControlActionData,

@@ -216,16 +216,27 @@ Linux/Windows; перекраска setStyleSheet-ом на лету = re-parse 
 Цель: одна статическая тёмная тема (позже светлая), QSS генерируется из токенов,
 стиль применяется один раз на старте, Fusion-база для кроссплатформенности.
 
-### Этап 1. Инфраструктура темы
-- `scripts/gen_qss.py`: читает tokens.json → генерирует src/app/ui/showtime.qss
-  (шаблон QSS с %-подстановками токенов лежит рядом, scripts/qss_template.qss).
-- `src/app/ui/theme.py`: load_theme(qss_path) — QFile.readAll → qApp.setStyleSheet;
-  QStyleFactory.create("Fusion") + тёмная QPalette (стандартные хуки Fusion-dark),
-  вызов из main.py и run_config_editor.
-- Кроссплатформенность: QSS без платформ-специфики; шрифты fallback-цепочкой;
-  проверка на high-DPI.
-- Приёмка: тест генерации (QSS содержит все токены, нет пропуск "%(");
-  smoke: offscreen QApplication + load_theme + скриншот пустого диалога → vision.
+### Этап 1. Инфраструктура темы — ВЫПОЛНЕН 2026-09-15
+- `scripts/qss_template.qss` — шаблон QSS с %(токенами)s (база, панели,
+  таблицы, поля, кнопки + primary через property class, комбобоксы, списки,
+  вкладки, скроллбары, меню, чекбоксы/радио).
+- `scripts/gen_qss.py` — tokens.json → src/app/ui/showtime.qss (--theme light
+  поддержан). Атрибутика: flatten_tokens разворачивает вложенные словари
+  (bg_base…); шаблон использует короткие имена секций (space_1, radius_sm,
+  size_sm, control_button_height) — алиасы добавляются в collect_tokens.
+  Приёмка-тест: в QSS нет "%(" (check_output + тест).
+- `src/app/ui/theme.py` — load_theme(app): QStyleFactory Fusion + тёмная
+  QPalette + QSS из файла (путь: sys._MEIPASS/app/ui/showtime.qss в сборке,
+  рядом с модулем в репозитории; QSS нет — warning, не падаем).
+  Питфолл: с активным QSS app.style() возвращает QStyleSheetStyle-обёртку
+  с пустым objectName — Fusion-базу в тестах проверяем через палитру.
+- main.py create_app(gui=True) вызывает load_theme.
+- build.py: --add-data app/ui/showtime.qss (linux: os.pathsep; wine: ';').
+- Приёмка выполнена: 7 тестов (токены, генерация dark/light, файл в репо =
+  генератор, load_theme: styleSheet начинается с заголовка + палитра Window
+  #14161A); visual smoke диалога (QLineEdit/QComboBox/QGroupBox/QTableWidget/
+  QPushButton+primary) → vision: тёмная тема целостна, accent-кнопка читается.
+  Гейты чисто, 454 passed.
 
 ### Этап 2. QSS-стили виджетов
 - В шаблоне: QMainWindow/QDialog/QGroupBox/QTableWidget/QLineEdit/QPushButton

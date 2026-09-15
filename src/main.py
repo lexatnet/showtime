@@ -16,6 +16,7 @@ from app.lib.config.config import Config
 from app.lib.host import Host
 from app.lib.log import setup_logger
 from app.lib.save_pid import save_pid
+from app.ui.theme import load_theme
 
 
 def create_app(gui: bool = True):
@@ -25,7 +26,9 @@ def create_app(gui: bool = True):
         gui: создать ``QApplication`` (True) либо ``QCoreApplication``.
     """
     if gui:
-        return QApplication()
+        app = QApplication()
+        load_theme(app)
+        return app
     return QCoreApplication()
 
 

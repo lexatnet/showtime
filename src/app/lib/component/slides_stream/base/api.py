@@ -110,9 +110,7 @@ class BaseSlidesStreamAPI[
             if beat is not None:
                 context.add("beat.pattern_id", beat.pattern_id)
                 context.add("beat.pattern_name", beat.pattern_name)
-                context.add(
-                    "beat.pattern_part", ContextValue(float, beat.pattern_part)
-                )
+                context.add("beat.pattern_part", ContextValue(float, beat.pattern_part))
                 context.add(
                     "beat.pattern_accent",
                     ContextValue(float, beat.pattern_accent),

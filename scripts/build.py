@@ -31,6 +31,7 @@ from pathlib import Path
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 DIST_DIR = PROJECT_DIR / "dist"
 BUILD_DIR = PROJECT_DIR / "build"
+SRC_DIR = PROJECT_DIR / "src"
 
 ARTIFACT_NAMES = {
     ("linux", "linux"): "showtime.linux.x64.bin",
@@ -89,6 +90,9 @@ def pyinstaller_command(target: str) -> list[str]:
             str(BUILD_DIR / "pyi-work"),
             "--specpath",
             str(BUILD_DIR / "pyi-work"),
+            # тема: QSS генерируется scripts/gen_qss.py из tokens.json
+            "--add-data",
+            f"{SRC_DIR / 'app' / 'ui' / 'showtime.qss'}{os.pathsep}app/ui",
             "src/main.py",
         ]
     if target == "windows" and current_os() == "linux":
@@ -104,6 +108,8 @@ def pyinstaller_command(target: str) -> list[str]:
             "--onefile",
             "--name",
             "showtime.exe",
+            "--add-data",
+            "app\\ui\\showtime.qss;app/ui",
             "src\\main.py",
         ]
     raise SystemExit(f"Cannot build for {target!r} on {current_os()!r}")
