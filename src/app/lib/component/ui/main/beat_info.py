@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 
 from app.lib.component.ui.main.base_layout_widget import BaseLayoutWidget
 from app.lib.dto.component.beats_stream.beat import Beat
+from app.ui import tokens as design_tokens
 
 from .fract_val_hist import FractValHist
 from .label_text import LabelText
@@ -46,7 +47,9 @@ class BeatInfo(BaseLayoutWidget):
         self.setAutoFillBackground(True)
 
         palette = self.palette()
-        palette.setColor(QPalette.ColorRole.Window, QColor("white"))
+        palette.setColor(
+            QPalette.ColorRole.Window, QColor(design_tokens.color("bg_surface"))
+        )
         self.setPalette(palette)
 
         op = QGraphicsOpacityEffect(self)

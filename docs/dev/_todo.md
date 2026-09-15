@@ -246,13 +246,28 @@ Linux/Windows; перекраска setStyleSheet-ом на лету = re-parse 
 - Приёмка: скриншоты ключевых диалогов редактора (component edit, patterns
   editor, link dialog) offscreen → vision-проверка на читаемость и контраст.
 
-### Этап 3. Перевод существующих виджетов на токены
-- Убрать разбросанные setStyleSheet; хардкод QColor("white") и подобное →
-  чтение из палитры/токенов (bpm_info, tag_capsule и др. — по grep-списку).
-- Динамические цвета рантайм-оверлея — через QPalette, не setStyleSheet
-  в горячем пути.
-- Приёмка: grep «setStyleSheet» в src/ → только theme.py; тесты проходят;
-  скриншотный smoke оверлея/миникарты.
+### Этап 3. Перевод существующих виджетов на токены — ВЫПОЛНЕН 2026-09-15
+- `src/app/ui/tokens.py` — единственная точка доступа к цветам темы из кода:
+  color('bg_base'), font_family('ui'|'mono'); источник tokens.json, кеш.
+  Хардкод QColor в виджетах запрещён.
+- Инфо-оверлеи (bpm_info, beat_info, slides_stream_info, timeline_info):
+  Window white → bg_surface. Бар-виджеты (steps_bar, int_val_hist,
+  fract_val_hist): фон black → bg_base.
+- Config editor: node.py (панель/bg_surface, текст primary/secondary, hover
+  surface_alt), edge.py (hover accent_base / обычная border_strong),
+  scene.py (rubber-line accent_base), minimap.py (bg_base darker, границы
+  border_strong, узлы surface_alt, рамка области accent_base), script_editor.py
+  (фон bg_input, номера строк surface/secondary, волна danger_base, палитра
+  подсветки: Name/Text — text_primary, Builtin — accent, Comment — secondary,
+  String — success, Number — warning, Error — danger).
+- Приёмка: grep QColor("white"/"black")/QColor(255,255,255) в src/ → 0 живых
+  (2 закомментированных); setStyleSheet в src/ → только theme.py и
+  script_editor.py (динамическая сборка из токенов — допустимо: статический
+  набор, применяется один раз при создании виджета). Пиксельная проверка
+  панели bg_surface на фоне bg_base; скриншот редактора целиком → vision:
+  единая тёмная гамма, узлы/связи/миникарта читаемы. Гейты чисто, 454 passed.
+- base_layout_widget QColor(200,200,200,100) — не тронут (водяной знак
+  поверх контента display; к теме окна не относится).
 
 ### Этап 4. (опционально, по запросу) Светлая тема
 - theme.light уже в tokens.json; своп = перегенерация QSS + другая палитра.

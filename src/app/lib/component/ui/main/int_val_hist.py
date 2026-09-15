@@ -12,6 +12,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+# pylint: disable-next=no-name-in-module
+from app.ui import tokens as design_tokens
+
 logger = logging.getLogger(__name__)
 
 
@@ -25,7 +28,7 @@ class IntValHist(QWidget):
     def paintEvent(self, e) -> None:
         painter = QPainter(self)
         brush = QBrush()
-        brush.setColor(QColor("black"))
+        brush.setColor(QColor(design_tokens.color("bg_base")))
         brush.setStyle(Qt.BrushStyle.SolidPattern)
         rect = QRect(
             0,

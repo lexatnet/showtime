@@ -51,21 +51,22 @@ from app.lib.component.ui.config_editor.script_completion import (
 from app.lib.component.ui.config_editor.script_validation import (
     validate_script_source,
 )
+from app.ui import tokens as design_tokens
 
-# Токен → QColor (тёмная тема проекта; до дизайн-системы — константы,
-# этап 3 плана темы переведёт их на токены).
+# Палитра подсветки — из дизайн-токенов (тёмная тема): производные от
+# bg/input и текстовых ролей; специфичные роли синтаксиса — акценты темы.
 _TOKEN_COLORS: dict[object, str] = {
     Keyword: "#c792ea",
     Keyword.Constant: "#c792ea",
-    Name: "#d4d4d4",
-    Name.Builtin: "#82aaff",
-    Number: "#f78c6c",
-    Operator: "#89ddff",
-    Comment: "#6a737d",
-    String: "#c3e88d",
-    Token.Text: "#d4d4d4",
-    Token.Punctuation: "#d4d4d4",
-    Token.Error: "#ff5555",
+    Name: design_tokens.color("text_primary"),
+    Name.Builtin: design_tokens.color("accent_base"),
+    Number: design_tokens.color("warning_base"),
+    Operator: design_tokens.color("accent_hover"),
+    Comment: design_tokens.color("text_secondary"),
+    String: design_tokens.color("success_base"),
+    Token.Text: design_tokens.color("text_primary"),
+    Token.Punctuation: design_tokens.color("text_primary"),
+    Token.Error: design_tokens.color("danger_base"),
 }
 
 
@@ -124,7 +125,13 @@ class ScriptEditorWidget(QPlainTextEdit):
         font.setPointSize(10)
         self.setFont(font)
         self.setStyleSheet(
-            "QPlainTextEdit { background-color: #1e1e1e; color: #d4d4d4; border: 1px solid #444; }"
+            "QPlainTextEdit { background-color: "
+            + design_tokens.color("bg_input")
+            + "; color: "
+            + design_tokens.color("text_primary")
+            + "; border: 1px solid "
+            + design_tokens.color("border_subtle")
+            + "; }"
         )
         self._line_number_area = _LineNumberArea(self)
         self.blockCountChanged.connect(self._update_line_number_area_width)
@@ -187,7 +194,9 @@ class ScriptEditorWidget(QPlainTextEdit):
             selection.format.setUnderlineStyle(
                 QTextCharFormat.UnderlineStyle.WaveUnderline
             )
-            selection.format.setUnderlineColor(QColor("#ff5555"))
+            selection.format.setUnderlineColor(
+                QColor(design_tokens.color("danger_base"))
+            )
             self.setExtraSelections([selection])
         else:
             self._underline_cursor = None
@@ -321,7 +330,7 @@ class ScriptEditorWidget(QPlainTextEdit):
 
     def paint_line_numbers(self, event) -> None:
         painter = QPainter(self._line_number_area)
-        painter.fillRect(event.rect(), QColor(30, 30, 34))
+        painter.fillRect(event.rect(), QColor(design_tokens.color("bg_surface")))
         block = self.firstVisibleBlock()
         block_number = block.blockNumber()
         top = round(
@@ -330,7 +339,7 @@ class ScriptEditorWidget(QPlainTextEdit):
         bottom = top + round(self.blockBoundingRect(block).height())
         while block.isValid() and top <= event.rect().bottom():
             if block.isVisible() and bottom >= event.rect().top():
-                painter.setPen(QColor(150, 150, 160))
+                painter.setPen(QColor(design_tokens.color("text_secondary")))
                 painter.drawText(
                     0,
                     top,

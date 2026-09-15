@@ -12,6 +12,7 @@ from PySide6.QtGui import QColor, QPen
 from PySide6.QtWidgets import QGraphicsLineItem, QGraphicsScene
 
 from app.lib.component.ui.config_editor.model import EditorModel
+from app.ui import tokens as design_tokens
 
 from .edge import ConnectionEdge
 from .node import HEIGHT, WIDTH, ComponentNode
@@ -107,7 +108,7 @@ class EditorScene(QGraphicsScene):
     def start_link(self, source: ComponentNode) -> None:
         """Войти в режим протягивания связи от узла."""
         self._link_source = source
-        pen = QPen(QColor(120, 180, 255), 2, Qt.PenStyle.DashLine)
+        pen = QPen(QColor(design_tokens.color("accent_base")), 2, Qt.PenStyle.DashLine)
         self._rubber_line = self.addLine(0, 0, 0, 0, pen)
         self._rubber_line.setZValue(10)
 

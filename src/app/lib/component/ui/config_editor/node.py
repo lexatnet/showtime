@@ -16,6 +16,8 @@ from PySide6.QtWidgets import (
     QMenu,
 )
 
+from app.ui import tokens as design_tokens
+
 WIDTH = 170
 HEIGHT = 54
 HEADER = 22
@@ -80,14 +82,14 @@ class ComponentNode(QGraphicsObject):
             painter.setPen(QPen(Qt.GlobalColor.white, 2))
         else:
             painter.setPen(QPen(color, 1))
-        painter.setBrush(QColor(35, 35, 40))
+        painter.setBrush(QColor(design_tokens.color("bg_surface")))
         painter.drawRoundedRect(rect, 6, 6)
         # полоса-акцент типа
         painter.setBrush(color)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.drawRoundedRect(QRectF(0, 0, 6, HEIGHT), 3, 3)
         # заголовок: имя
-        painter.setPen(QColor(240, 240, 240))
+        painter.setPen(QColor(design_tokens.color("text_primary")))
         f = painter.font()
         f.setBold(True)
         painter.setFont(f)
@@ -99,7 +101,7 @@ class ComponentNode(QGraphicsObject):
         # тип
         f.setBold(False)
         painter.setFont(f)
-        painter.setPen(QColor(150, 150, 160))
+        painter.setPen(QColor(design_tokens.color("text_secondary")))
         painter.drawText(
             QRectF(12, HEADER, WIDTH - 16, HEIGHT - HEADER),
             Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
@@ -108,10 +110,10 @@ class ComponentNode(QGraphicsObject):
         # кнопка "⋯" в правом верхнем углу
         self._menu_button_rect = QRectF(WIDTH - 30, 4, 24, HEADER - 4)
         if self._hovered:
-            painter.setBrush(QColor(70, 70, 80))
+            painter.setBrush(QColor(design_tokens.color("bg_surface_alt")))
             painter.setPen(Qt.PenStyle.NoPen)
             painter.drawRoundedRect(self._menu_button_rect, 4, 4)
-        painter.setPen(QColor(200, 200, 210))
+        painter.setPen(QColor(design_tokens.color("text_primary")))
         f.setBold(True)
         painter.setFont(f)
         painter.drawText(

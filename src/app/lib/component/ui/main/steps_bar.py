@@ -15,6 +15,8 @@ from PySide6.QtGui import (
 # pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import QWidget
 
+from app.ui import tokens as design_tokens
+
 logger = logging.getLogger(__name__)
 
 
@@ -30,7 +32,7 @@ class StepsBar(QWidget):
             return
         painter = QPainter(self)
         brush = QBrush()
-        brush.setColor(QColor("black"))
+        brush.setColor(QColor(design_tokens.color("bg_base")))
         brush.setStyle(Qt.BrushStyle.SolidPattern)
         rect = QRect(
             0,

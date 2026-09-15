@@ -9,6 +9,8 @@ from PySide6.QtGui import QBrush, QColor, QPainterPath, QPen, QPolygonF
 # pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import QGraphicsPathItem, QMenu, QStyleOptionGraphicsItem
 
+from app.ui import tokens as design_tokens
+
 from .node import HEIGHT, WIDTH, ComponentNode
 
 
@@ -49,7 +51,11 @@ class ConnectionEdge(QGraphicsPathItem):
         c2 = end - QPointF(dx, 0)
         path.cubicTo(c1, c2, end)
         self.setPath(path)
-        color = QColor(120, 180, 255) if self._hovered else QColor(150, 150, 170)
+        color = QColor(
+            design_tokens.color("accent_base")
+            if self._hovered
+            else design_tokens.color("border_strong")
+        )
         pen = QPen(color, 2.4 if self._hovered else 1.6)
         self.setPen(pen)
         self._arrow_end = end
@@ -71,8 +77,8 @@ class ConnectionEdge(QGraphicsPathItem):
                 base - perp,
             ]
         )
-        painter.setBrush(QBrush(QColor(150, 150, 170)))
-        painter.setPen(QPen(QColor(150, 150, 170), 1))
+        painter.setBrush(QBrush(QColor(design_tokens.color("border_strong"))))
+        painter.setPen(QPen(QColor(design_tokens.color("border_strong")), 1))
         painter.drawPolygon(arrow)
 
     def boundingRect(self) -> QRectF:

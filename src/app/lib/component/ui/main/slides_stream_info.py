@@ -18,6 +18,7 @@ from app.lib.channel.slides_stream_control import (
     SlidesStreamControlStateData,
 )
 from app.lib.component.ui.main.base_layout_widget import BaseLayoutWidget
+from app.ui import tokens as design_tokens
 
 from .label_progressbar import LabelProgressBar
 
@@ -50,7 +51,9 @@ class SlidesStreamInfo(BaseLayoutWidget):
     def _apply_styles(self) -> None:
         self.setAutoFillBackground(True)
         palette = self.palette()
-        palette.setColor(QPalette.ColorRole.Window, QColor("white"))
+        palette.setColor(
+            QPalette.ColorRole.Window, QColor(design_tokens.color("bg_surface"))
+        )
         self.setPalette(palette)
 
         op = QGraphicsOpacityEffect(self)

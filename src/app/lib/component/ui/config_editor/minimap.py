@@ -22,6 +22,8 @@ from PySide6.QtGui import QColor, QPainter, QPen
 # pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import QWidget
 
+from app.ui import tokens as design_tokens
+
 if TYPE_CHECKING:
     from .zoomable_view import ZoomableView
 
@@ -254,30 +256,32 @@ class Minimap(QWidget):
     def _paint_icon(self, painter: QPainter) -> None:
         """Свёрнутый вид: маленький квадрат-иконка с силуэтом схемы."""
         rect = QRectF(0, 0, ICON_SIZE, ICON_SIZE)
-        painter.fillRect(rect, QColor(24, 24, 28, 200))
-        painter.setPen(QPen(QColor(90, 90, 100), 1))
-        painter.setBrush(QColor(70, 70, 80))
+        painter.fillRect(rect, QColor(design_tokens.color("bg_surface")).darker(140))
+        painter.setPen(QPen(QColor(design_tokens.color("border_strong")), 1))
+        painter.setBrush(QColor(design_tokens.color("bg_surface_alt")))
         painter.drawRoundedRect(rect, 4, 4)
         # силуэт: пара прямоугольников-«узлов»
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(160, 160, 170))
+        painter.setBrush(QColor(design_tokens.color("text_secondary")))
         painter.drawRect(QRectF(8, 10, 10, 6))
         painter.drawRect(QRectF(20, 16, 8, 6))
-        painter.setPen(QPen(QColor(160, 160, 170), 2))
+        painter.setPen(QPen(QColor(design_tokens.color("text_secondary")), 2))
         painter.drawLine(QPointF(13, 16), QPointF(24, 19))
 
     def _paint_map(self, painter: QPainter) -> None:
         """Раскрытый вид: подложка, узлы, рамка видимой области."""
         w, h = self.width(), self.height()
-        painter.fillRect(QRectF(0, 0, w, h), QColor(24, 24, 28, 230))
+        painter.fillRect(
+            QRectF(0, 0, w, h), QColor(design_tokens.color("bg_base")).darker(115)
+        )
 
         content = self._content_rect()
         s = self._scale()
         ox, oy = self._origin()
 
         # рамка содержимого
-        painter.setPen(QPen(QColor(70, 70, 80), 1))
-        painter.setBrush(QColor(35, 35, 40))
+        painter.setPen(QPen(QColor(design_tokens.color("border_strong")), 1))
+        painter.setBrush(QColor(design_tokens.color("bg_surface")))
         painter.drawRect(QRectF(ox, oy, content.width() * s, content.height() * s))
 
         # узлы — упрощённые прямоугольники; рёбра не рисуем
@@ -287,7 +291,7 @@ class Minimap(QWidget):
                 if getattr(item, "name", None) is None:
                     continue
                 r = item.sceneBoundingRect()
-                painter.setBrush(QColor(90, 90, 100))
+                painter.setBrush(QColor(design_tokens.color("bg_surface_alt")))
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.drawRect(
                     QRectF(
@@ -307,8 +311,8 @@ class Minimap(QWidget):
             visible.width() * s,
             visible.height() * s,
         )
-        painter.setPen(QPen(QColor(120, 180, 255), 2))
-        painter.setBrush(QColor(120, 180, 255, 30))
+        painter.setPen(QPen(QColor(design_tokens.color("accent_base")), 2))
+        painter.setBrush(QColor(76, 141, 255, 30))
         painter.drawRect(rect)
 
 

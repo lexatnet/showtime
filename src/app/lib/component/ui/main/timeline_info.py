@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 from app.lib.channel.beats_stream_timeline_control import (
     BeatsStreamTimelineControlStateData,
 )
+from app.ui import tokens as design_tokens
 
 from .label_progressbar import LabelProgressBar
 
@@ -38,7 +39,10 @@ class TimelineInfo(QWidget):
         """Палитра виджета (лениво создаётся)."""
         if self._palette is None:
             self._palette = QPalette()
-            self._palette.setColor(QPalette.ColorRole.Window, QColor(255, 255, 255))
+            self._palette.setColor(
+                QPalette.ColorRole.Window,
+                QColor(design_tokens.color("bg_surface")),
+            )
         return self._palette
 
     def _apply_styles(self) -> None:
