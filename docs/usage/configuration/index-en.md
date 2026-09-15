@@ -3,6 +3,8 @@
 [Configuration](index-en.md)
 
 
+- [Компоненты / Components](components/index-en.md) — каталог компонентов и их настройки
+
 # Configuration
 
 The configuration file stores application settings and is based on `JSON`.

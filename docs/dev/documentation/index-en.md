@@ -92,6 +92,49 @@ Rules:
 - When adding a new section, add breadcrumbs to its pages too. A simple check:
   every page must be navigable to the root without the browser's back button.
 
+## Subsection table of contents on a section index page
+
+If a section directory contains **subdirectories with their own `index*.md`
+files** (i.e. the subdirectories are documentation subsections, e.g.
+`components/` with `audio_stream/`, `ui/`, ... subdirectories), the section
+index page (`index-ru.md` / `index-en.md`) must contain a **table of
+contents of subsections** — a list of links to the `index-<lang>.md` of
+every subsection.
+
+Placement and format of the TOC:
+
+- immediately **after the breadcrumbs** (and a blank line), **before** the
+  `# ...` heading and any other content;
+- a regular markdown list: each item is a link to the subsection's page
+  (a relative path ending with `index-<lang>.md`), the link text is the
+  subsection name, followed by a dash and a short description. See the
+  example below;
+- the item name is the H1 (or the established name) of the subsection;
+- link language matches the page language (`index-ru.md` links to the
+  subsections' `index-ru.md`, `index-en.md` to their `index-en.md`);
+- adding a new subsection must come with a TOC entry in the parent section
+  **in both languages** (update the ru and en files in one commit).
+
+Example (the `docs/usage/configuration/components/index-ru.md` page):
+
+```
+[Select Language](index.md)
+[Руководство пользователя](../../index-ru.md) >
+[Конфигурация](../index-ru.md) >
+[Компоненты](index-ru.md)
+
+
+- [`slides_source_folder`](slides_source/folder/index-ru.md) - источник слайдов из папки
+- [`audio_stream`](audio_stream/index-ru.md) - поток битов из захваченного аудио
+- [`ui_main`](ui/main/index-ru.md) - графический интерфейс
+```
+
+Flat directories without subsection subdirectories (their pages are listed
+in a TOC but have no nested topics) are not required to carry such a TOC —
+the criterion is single: **does the directory contain subdirectories with
+their own `index*.md` files**. If yes — the TOC is mandatory; if no — the
+page can be a plain article.
+
 ## Moving / renaming pages
 
 - When moving a page from a flat `*.md` into a directory structure, use

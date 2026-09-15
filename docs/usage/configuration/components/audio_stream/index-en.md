@@ -1,0 +1,211 @@
+[Select Language](index.md)
+[User guide](../../../index-en.md) >
+[Configuration](../../index-en.md) >
+[Components](../index-en.md) >
+[The `audio_stream` component](index-en.md)
+
+
+# The `audio_stream` component
+
+A beat-stream source driven by **captured audio**: the component listens to
+an audio stream (the system output mix or a mic/line input), detects beats
+and accents, and publishes them through the shared `beats_stream` protocol —
+consumers (slide stream, waveform, BPM panel) work with it exactly like
+with the timeline and need no extra configuration.
+
+The component also publishes the measured BPM (for `follow_bpm` of
+`beats_stream_timeline`) and the signal envelope (for the `waveform_info`
+widget).
+
+```json
+{
+  "type": "audio_stream",
+  "name": "<component-name>",
+  "source": "pulse",
+  "device": null,
+  "sample_rate": 44100,
+  "sensitivity": 1.0,
+  "beats_per_pattern": 4,
+  "synth_bpm": 120.0,
+  "follow_bpm": false
+}
+```
+
+## `type`
+
+The component type. Common field for all components; for this component
+type: `audio_stream`.
+
+## `name`
+
+Unique component name, used in the connections section.
+
+## `source`
+
+String, capture source selection. Available values:
+
+- `pulse` — real capture via PulseAudio (`parec`). On Linux this connects
+  to the **system output mix** (monitor port): everything the system plays
+  is analyzed. Requires the `pulseaudio-utils` package.
+- `synth` — built-in synthetic click track (`synth_bpm`); a source for
+  tests and wiring checks without real audio, CI-friendly.
+
+Default: `synth`.
+
+There is no Windows source yet (WASAPI loopback is pending) — on Windows
+only `synth` works.
+
+## `device`
+
+String or `null` — capture device for `source: "pulse"`.
+
+- `null` (default) — capture the output mix of the default sink (monitor
+  port), i.e. "whatever the system plays".
+- a device name — a specific PulseAudio source: another sink's monitor, a
+  microphone, or a line input.
+
+List available devices with:
+
+```bash
+pactl list short sources
+```
+
+Names like `<sink-name>.monitor` capture an output mix; the rest are
+microphones/line inputs. Put the chosen name into `device`:
+
+```json
+{ "source": "pulse", "device": "alsa_output.pci-0000_00_1f.3.analog-stereo.monitor" }
+```
+
+With a missing/failing device the capture produces no data — no beats are
+detected; the `waveform_info` oscilloscope shows a flat (silent) wave.
+
+## `sample_rate`
+
+Integer — capture sample rate, Hz. Allowed 8000..192000. Default: `44100`.
+Normally there is no need to change it: the value is passed both to `parec`
+and to the analyzer, so signal and tempo stay consistent.
+
+## `sensitivity`
+
+Float — beat-detection sensitivity multiplier. Allowed 0.1..4.0.
+Default: `1.0`.
+
+- quiet signal, missed beats — increase it (e.g. `1.5`);
+- noisy signal, spurious beats — decrease it (e.g. `0.7`).
+
+Applied on the next capture start (a source change via the control channel
+restarts the capture).
+
+## `beats_per_pattern`
+
+Integer — how many consecutive beats form one pattern (cycle) of the
+`audio_stream` component. Allowed 1..32. Default: `4`. It affects the beat
+part (`pattern_part`) consumers see: with `4` the beats go as 1/4, 2/4,
+3/4, 4/4.
+
+## `synth_bpm`
+
+Float — the tempo of the synthetic click track for `source: "synth"`.
+Allowed 10..400. Default: `120.0`. Not used with real capture (`pulse`).
+
+## `follow_bpm`
+
+Reserved: the component always publishes the measured BPM (see
+integration below). The flag itself currently has no effect on this
+component; tempo adaptation is configured on the **consumer** — the
+`follow_bpm` flag of `beats_stream_timeline` (see
+[timeline](../beats_stream/timeline/index-en.md)).
+
+## Wiring in the configuration
+
+The component is a **source** for two protocols:
+
+```json
+{
+  "connections": [
+    {
+      "protocols": ["beats_stream"],
+      "sources": ["main-audio-stream"],
+      "targets": ["main-slide-stream", "beat-stream-monitor"]
+    },
+    {
+      "protocols": ["audio_control"],
+      "sources": ["main-ui"],
+      "targets": ["main-audio-stream"]
+    }
+  ]
+}
+```
+
+- `beats_stream` — beats for consumers (slide stream etc.); one-to-many
+  links are allowed.
+- `audio_control` — control (start/stop, source change, sensitivity,
+  enabling the envelope) and component responses (state, measured BPM,
+  envelope for `waveform_info`). The source is `ui_main`.
+
+A full example of the "audio → beats → slides + monitoring" wiring:
+
+```json
+{
+  "components": [
+    { "type": "audio_stream", "name": "main-audio-stream", "source": "pulse" },
+    { "type": "slides_stream", "name": "main-slide-stream", "hooks": {} },
+    { "type": "monitor_logger", "name": "beat-stream-monitor" },
+    { "type": "ui_main", "name": "main-ui" }
+  ],
+  "connections": [
+    {
+      "protocols": ["beats_stream"],
+      "sources": ["main-audio-stream"],
+      "targets": ["main-slide-stream", "beat-stream-monitor"]
+    },
+    {
+      "protocols": ["audio_control"],
+      "sources": ["main-ui"],
+      "targets": ["main-audio-stream"]
+    }
+  ]
+}
+```
+
+### Timeline tempo following the audio
+
+If the slide stream should run on the timeline but adapt its tempo to the
+real music, add `beats_stream_timeline` as a second target of the beat
+stream and enable `follow_bpm: true` on it — the audio component publishes
+the measured BPM into the shared control channel (`beats_stream_control`),
+and the timeline clamps the adaptation to `bpm_min..bpm_max`. See
+[timeline](../beats_stream/timeline/index-en.md) for details.
+
+### Oscilloscope
+
+To see in the UI what is being captured and whether beats are detected,
+add the `waveform_info` widget to `ui_main` (see
+[ui/main](../ui/main/index-en.md)): a live wave of the signal, a marker
+flash per beat, a red line on overload.
+
+## Runtime control
+
+Over the `audio_control` channel the UI can:
+
+- **start/stop** — start and stop the capture; no beats are emitted until
+  started;
+- **set_source** — switch `synth`/`pulse` on the fly (capture restarts);
+- **set_sensitivity** — change sensitivity (applied from the next capture
+  start);
+- enable the envelope stream: the UI does this automatically at startup if
+  the `ui_main` config contains the `waveform_info` widget.
+
+## Troubleshooting
+
+- **No beats, empty wave** — the capture is not started or the device
+  produces no data. Check `pactl list short sources` (Linux) that the
+  monitor source exists and is active (is anything playing?), try
+  `device: null`.
+- **Too many / chaotic beats** — decrease `sensitivity`.
+- **Missed beats** — increase `sensitivity`; make sure the music tempo is
+  reasonably steady (aubio converges on a stable rhythm).
+- **Check without sound** — switch `source` to `synth`: if beats and the
+  oscilloscope work with synth, the problem is in the capture
+  (device/`parec`), not in the component wiring.

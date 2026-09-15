@@ -200,6 +200,62 @@ def is_stub(text: str) -> bool:
     return any(marker in text.lower() for marker in STUB_MARKERS)
 
 
+def subsection_dirs(page: Path) -> list[Path]:
+    """Подкаталоги-подразделы страницы: соседние каталоги с index-ru.md.
+
+    Подраздел документации — подкаталог каталога страницы, имеющий
+    собственные index*.md (см. соглашение, dev/documentation).
+    """
+    return sorted(
+        d for d in page.parent.iterdir()
+        if d.is_dir() and not d.name.startswith(("_", "."))
+        and (d / "index-ru.md").exists()
+    )
+
+
+def strip_code_fences_text(text: str) -> str:
+    """Убирает содержимое ```-блоков (примеры не участвуют в проверках)."""
+    return re.sub(r"```.*?```", "", text, flags=re.S)
+
+
+def check_subsection_toc(root: Path, rep: Report) -> None:
+    """Соглашение «оглавление подразделов».
+
+    Если у каталога страницы есть подкаталоги с собственными index*.md,
+    индексная страница обязана содержать ссылку на КАЖДЫЙ подраздел (на
+    языковую страницу внутри него) до заголовка `#` — после хлебных крошек.
+    """
+    for lang in LANGS:
+        for p in sorted(root.rglob(f"index-{lang}.md")):
+            if "_tpl" in p.parts:
+                continue
+            subs = subsection_dirs(p)
+            if not subs:
+                continue
+            text = strip_code_fences_text(p.read_text())
+            head, _, _ = text.partition("\n# ")  # содержимое до первого H1
+            links = LINK_RE.findall(head)
+            targets = [
+                t for _, t in links
+                if not t.startswith(("http://", "https://", "mailto:", "#"))
+            ]
+            for sub in subs:
+                name = sub.name
+                sub_res = sub.resolve()
+                covered = []
+                for t in targets:
+                    res = (p.parent / t.split("#")[0]).resolve()
+                    if res.is_relative_to(sub_res):
+                        covered.append(t)
+                if not covered:
+                    rep.err(
+                        p,
+                        f"subsection '{name}/' has its own index*.md but is not "
+                        f"referenced in the TOC before the first heading "
+                        f"(add a link to {name}/index-{lang}.md after the breadcrumbs)",
+                    )
+
+
 def shortcut_engine_actions() -> set[str]:
     """ALLOWED_ACTIONS без инстанцирования Qt-классов."""
     from app.lib.component.ui.main.shortcut_engine import ShortcutEngine
@@ -418,6 +474,7 @@ def main() -> int:
     check_switcher(root, rep)
     check_breadcrumbs(root, rep)
     check_links(root, rep)
+    check_subsection_toc(root, rep)
     check_hotkeys(root, rep)
     check_slides_stream_hooks(root, rep)
     check_stub_markers(root, rep)
