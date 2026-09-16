@@ -59,13 +59,23 @@ class TestDocksMenu:
         )
         assert bpm_action.isChecked()
 
-    def test_no_menu_without_docks(self, qapp):
-        """Legacy-окно (без docks): меню не строится."""
+    def test_menu_without_docks_section(self, qapp):
+        """Конфиг без docks (pics-конфиг): меню строится, панели доступны.
+
+        Раньше меню не строилось вовсе и панели нельзя было включить
+        ниоткуда; теперь первое включение создаёт секцию лениво
+        (детали — tests/test_docks_lazy_config.py).
+        """
         window = _load_window({"overlay": _OVERLAY})
-        actions = [
-            a for a in window.menuBar().actions() if a.text() == "&Панели"
-        ]
-        assert actions == []
+        from PySide6.QtWidgets import QMenu
+
+        menus = [a for a in window.menuBar().actions() if a.text() == "&Панели"]
+        assert len(menus) == 1
+        menu = menus[0].menu()
+        assert isinstance(menu, QMenu)
+        actions = [a for a in menu.actions() if a.isCheckable()]
+        assert actions
+        assert not any(a.isChecked() for a in actions)
         window.deleteLater()
 
 

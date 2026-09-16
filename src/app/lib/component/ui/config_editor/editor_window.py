@@ -34,6 +34,9 @@ class ConfigEditorWindow(QMainWindow):
         self.setWindowTitle("Редактор схемы")
         self.resize(1000, 640)
         self.default_save_path: str | None = None
+        # колбэк «Применить» живого приложения (MainWindow.apply_config);
+        # None — окно открыто standalone (-e/--edit), кнопка скрыта
+        self.apply_to_window = None
         self._component_dialog_geometry = GeometryMemo()
         self._update_title()
 
@@ -67,6 +70,27 @@ class ConfigEditorWindow(QMainWindow):
         save_action = QAction("Сохранить…", self)
         save_action.triggered.connect(self.save_as)
         self._toolbar.addAction(save_action)
+
+    def ensure_apply_action(self) -> None:
+        """Добавить «Применить к приложению» (живой запуск, этап A8).
+
+        Вызывается MainWindow.open_config_editor ПОСЛЕ установки
+        apply_to_window; в standalone-редакторе (-e/--edit) не вызывается.
+        """
+        if self.apply_to_window is None:
+            return
+        if any(a.text() == "Применить к приложению" for a in self._toolbar.actions()):
+            return
+        apply_action = QAction("Применить к приложению", self)
+        apply_action.triggered.connect(self.apply_to_running_app)
+        self._toolbar.addAction(apply_action)
+
+    def apply_to_running_app(self) -> None:
+        """Применить текущую модель к живому главному окну (этап A8)."""
+        if self.apply_to_window is None:
+            return
+        data = self.model.to_config_data()
+        self.apply_to_window(data)
 
     # ------------------------------ связи -------------------------------
 

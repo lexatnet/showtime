@@ -542,6 +542,70 @@ TickScheduler, worker-декод слайдов + LRU-кеш, предсказа
 
 ### ЧАСТЬ B. Редактор конфига (после части A)
 
+### Этап A8. Контекстное меню, окно конфигурации из приложения, «Применить» — ВЫПОЛНЕН 2026-09-16
+- `ui/main/context_menu.py`: build_context_menu — Панели (чекбоксы,
+  общий toggle_dock), Режим показа (fullscreen clean/panels, exit,
+  оверлей-чекбокс, «Редактировать оверлей…» — edit mode A4.5),
+  «Открыть конфигурацию…». MainWindow: CustomContextMenuPolicy +
+  customContextMenuRequested -> show_context_menu (правая кнопка на
+  окне/дисплее).
+- open_config_editor(): немодальный ConfigEditorWindow поверх главного
+  (лениво, повторный вызов — raise+activate); модель мягко из файла
+  (битый конфиг — пустая схема + warning, как в run_config_editor);
+  default_save_path = config_path; тайтл «(запущено приложение)».
+- «Применить к приложению»: ConfigEditorWindow.apply_to_window
+  (динамический атрибут, standalone-редактор кнопки не имеет) ->
+  MainWindow.apply_config(data): ConfigDataSchema().load -> поиск
+  ui_main-компонента -> apply display (set_display_config),
+  overlay (apply_overlay_config), docks (снос текущих + создание по
+  widgets + restore dock_state + overlay_visible), shortcuts
+  (ShortcutEngine._config = новый, create_shortcuts пересобирает
+  дерево — питфолл: повторный вызов без сброса _roots плодил дубли).
+  Связи и другие компоненты не трогаются (hot reload — бэклог).
+  Применение НЕ пишет файл (запись — Save; автосохранение при закрытии
+  окна запишет dock_state поверх — раскладка новее, это корректно).
+- Питфоллы: (1) StrEnum ComponentType после load приходит как str —
+  сравнение str(component.type) != "ui_main", не .value; (2) виджет из
+  снятого оверлея мог быть удалён C++ — _registry_or_none ловит
+  RuntimeError от parentWidget; (3) mypy на динамические атрибуты
+  ConfigEditorWindow (apply_to_window) — type: ignore[assignment] в
+  месте установки.
+- Шорткат open_config_editor в ALLOWED_ACTIONS + таблицы hotkeys ru+en
+  (немодальное окно конфигурации; контекстное меню дублирует действия).
+- Приёмка выполнена: tests/test_context_menu_config.py — 11 тестов
+  (меню собирается с пунктами, чекбоксы отражают набор доков,
+  пункт редактора оверлея; окно конфигурации из модели файла — кнопка
+  «Применить» есть, переиспользование окна, битый конфиг — мягко,
+  standalone без кнопки; apply: docks+overlay обновлены, шорткаты
+  пересобраны, файл не пишется, dump roundtrip). Живая xvfb-проба:
+  меню, окно редактора, Применить меняет docks. Гейты: 581 passed,
+  check-quality OK, mypy 14 предсуществующих, check-docs OK.
+- ФИКС A8 от 2026-09-16 (по traceback из живого запуска на pics-конфиге,
+  где секции `docks` нет вовсе — только display/shortcuts/overlay):
+  (1) меню «Панели» не строилось (build_docks_menu выходил при
+  docks is None), а пункт контекстного меню «Панели → …» падал на
+  `assert self.config.docks is not None` в toggle_dock — исключение
+  в Qt-слоте тонет в stderr, пункт выглядел просто мёртвым. Секция
+  теперь создаётся лениво: `MainWindow.ensure_docks_config()`
+  (MainUIDocksConfig + `self.docks = self._dock_factory.docks` +
+  setDockNestingEnabled; None — если у окна нет main_window-конфига,
+  тогда no-op с debug-логом), меню-бар строится при наличии
+  main_window-конфига, контекстное меню без него панели не предлагает.
+  (2) `_restore_dock_state` читал `self.config` — при «Применить» это
+  СТАРЫЙ DTO (`self.config = main_window` присваивается позже), поэтому
+  apply с docks на окно без docks падал, а при наличии старой секции
+  восстанавливал СТАРЫЙ dock_state (проба: старый = панель плавающая,
+  новый = прикреплённая — после apply оставалась плавающей). Теперь
+  секция передаётся аргументом. (3) Семантика «секции docks нет в новом
+  конфиге» = панели и их запись не меняются (apply переносит старую
+  секцию в новый DTO — иначе живой набор панелей остался бы без
+  конфиг-записи и A5 не сохранил бы раскладку). Тесты:
+  tests/test_docks_lazy_config.py (11), в test_docks_menu.py контракт
+  «без docks меню не строится» заменён на «меню строится, чекбоксы
+  сняты». Живая xvfb-проба на showtime-config.pics.json: панель BPM из
+  контекстного меню создана и видна, секция docks с записью появилась,
+  dock_state записан при закрытии окна.
+
 ### Этап B1. Тулбар movable + dock_state редактора
 1. Тулбар (`editor_window.py:48-69`): setMovable(True) +
    setAllowedAreas (Top|Bottom|Left|Right), objectName у тулбара
@@ -594,3 +658,22 @@ TickScheduler, worker-декод слайдов + LRU-кеш, предсказа
   воспроизводить перед исправлением; часть перекрывается dock-панелями п.1.)
 - WASAPI loopback (Windows) — не начат (согласовано: отложен; блокер —
   ucrtbase wine, см. docs сборки wine).
+- ФИКС петли slides_source (2026-09-16): слайдстрим запрашивал `get_slides`
+  на КАЖДОЕ состояние `READY`, а источник эмитит `READY` дважды с разным
+  смыслом — как ответ на `get_state` и по завершении каждого обхода → петля
+  `READY -> get_slides -> READY` (живая проба: 3909 обходов папки за 3 с,
+  3908 доставок списка). Список теперь запрашивается один раз за сессию
+  (`BaseSlidesStreamComponent._slides_requested`; перезапрос — публичный
+  `request_slides()`), убран диагностический `logger.info("_load")` из
+  folder-источника. Регрессия: `tests/test_slides_source_loop.py` — метрика
+  END STATE по счётчику обходов `_load` и доставок `signal_slides` (с петлёй
+  данные доезжали корректно, поэтому ловится только по числу обходов);
+  доки `slides_source/folder` ru+en дополнены пунктом о единственном запросе.
+- Гипотеза «скрипт on_after_metadata_loaded.script.py крутится в бесконечном
+  цикле» — ОБЪЯСНЕНА и закрыта фиксом петли slides_source (2026-09-16, пункт
+  выше): хук дёргается на каждую доставку списка слайдов
+  (`on_signal_slides_source_slides` -> `load_metadata` -> ответ метаданных ->
+  `on_after_metadata_loaded`), а список доставлялся на КАЖДЫЙ обход папки
+  (проба: 3908 доставок за 3 с). После фикса — один запрос слайдов, один
+  запрос метаданных, один вызов хука за те же 3 с (проба на pics-конфиге);
+  скрипт при этом исполняется корректно, сам цикл к нему отношения не имел.

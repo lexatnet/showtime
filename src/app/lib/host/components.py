@@ -47,6 +47,11 @@ class Components:
         if hasattr(component, "config_path"):
             component.config_path = self.host.config.config_file_path  # type: ignore[attr-defined]
             component._layout_save_config = self.host.config  # type: ignore[attr-defined]
+            # окно уже создано в __init__ (ui_main_window.show()) — проброс
+            # пути и в окно: контекстное меню/окно конфигурации читают файл
+            window = getattr(component, "_ui_main_window", None)
+            if window is not None:
+                window.config_path = component.config_path
         logger.info("component %s created.", config.name)
         return component
 

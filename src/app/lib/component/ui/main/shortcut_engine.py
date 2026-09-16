@@ -206,6 +206,7 @@ class ShortcutEngine(QObject):
             "enter_fullscreen_clean",
             "enter_fullscreen_panels",
             "toggle_overlay",
+            "open_config_editor",
             "exit_fullscreen",
             "cancel_action",
             "show_tags_dialog",
@@ -240,7 +241,10 @@ class ShortcutEngine(QObject):
         Клавиши сопоставляются через eventFilter окна (раскладко-независимо,
         см. модульный докстринг), поэтому QShortcut не используется.
         Пользовательский layout_map расширяет таблицу раскладок.
+        Повторный вызов (применение конфига, этап A8) пересобирает дерево:
+        старые callback-и в узлах заменяются, дубликаты шагов не плодятся.
         """
+        self._roots = {}
         if not self._config:
             return
         if self._config.layout_map:

@@ -254,19 +254,35 @@ class Minimap(QWidget):
             painter.end()
 
     def _paint_icon(self, painter: QPainter) -> None:
-        """Свёрнутый вид: маленький квадрат-иконка с силуэтом схемы."""
+        """Свёрнутый вид: маленькая иконка-«сеть» (chart-network)."""
         rect = QRectF(0, 0, ICON_SIZE, ICON_SIZE)
         painter.fillRect(rect, QColor(design_tokens.color("bg_surface")).darker(140))
         painter.setPen(QPen(QColor(design_tokens.color("border_strong")), 1))
         painter.setBrush(QColor(design_tokens.color("bg_surface_alt")))
         painter.drawRoundedRect(rect, 4, 4)
-        # силуэт: пара прямоугольников-«узлов»
+
+        # glyph из chart-network.svg: viewBox 24x24 -> иконка
+        k = ICON_SIZE / 24.0
+        color = QColor(design_tokens.color("text_secondary"))
+        painter.setPen(QPen(color, 2 * k))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawEllipse(QPointF(13 * k, 13 * k), 4 * k, 4 * k)
+        # рёбра: от узлов к точкам на окружности хаба
+        edges = [
+            ((5, 13), (9, 13)),
+            ((19.29, 6.71), (15.83, 10.17)),
+            ((9.37, 4.93), (11.18, 9.44)),
+            ((19.29, 19.29), (15.83, 15.83)),
+        ]
+        for p1, p2 in edges:
+            painter.drawLine(
+                QPointF(p1[0] * k, p1[1] * k), QPointF(p2[0] * k, p2[1] * k)
+            )
+        # узлы на концах рёбер
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(design_tokens.color("text_secondary")))
-        painter.drawRect(QRectF(8, 10, 10, 6))
-        painter.drawRect(QRectF(20, 16, 8, 6))
-        painter.setPen(QPen(QColor(design_tokens.color("text_secondary")), 2))
-        painter.drawLine(QPointF(13, 16), QPointF(24, 19))
+        painter.setBrush(color)
+        for cx, cy in ((4, 13), (20, 6), (9, 4), (20, 20)):
+            painter.drawEllipse(QPointF(cx * k, cy * k), k, k)
 
     def _paint_map(self, painter: QPainter) -> None:
         """Раскрытый вид: подложка, узлы, рамка видимой области."""

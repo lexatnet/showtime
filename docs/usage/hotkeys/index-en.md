@@ -49,6 +49,7 @@ List of available `action` values:
 | `enter_fullscreen_clean` | fullscreen "clean show": display + overlay, panels hidden |
 | `enter_fullscreen_panels` | fullscreen "with panels": dock panels visible |
 | `toggle_overlay` | show/hide the overlay above the display |
+| `open_config_editor` | open the configuration window (non-modal) |
 | `exit_fullscreen` | return to maximized mode |
 | `cancel_action` | exit fullscreen mode |
 | `display_next_slide` | display next slide |
@@ -65,6 +66,10 @@ List of available `action` values:
 | `reset_pattern_progress` | reset pattern progress |
 | `next_pattern` | next pattern |
 | `prev_pattern` | previous pattern |
+
+The right-click context menu mirrors the main actions: "Panels" (toggle
+panels), "Show mode" (fullscreen variants, overlay, overlay editing) and
+"Open configuration…".
 
 ## Action flow
 

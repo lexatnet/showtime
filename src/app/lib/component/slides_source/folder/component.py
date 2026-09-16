@@ -53,6 +53,7 @@ class FolderSlidesSourceComponent(
         ).on_failed(self._log_load_failure).run(pool=default_pool())
 
     def _load(self) -> list[Slide]:
+        """Обход папки в потоке пула (выполняется по запросу get_slides)."""
         slides_files = get_files(
             path=self.config.path,
             extensions_filter=self.config.slides_extensions,

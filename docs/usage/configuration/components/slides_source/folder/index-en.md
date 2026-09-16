@@ -63,7 +63,11 @@ large folders do not block the UI. The `slides_source` channel behavior:
 2. after the traversal completes it sends the `READY` state and the slide
    list as a separate signal;
 3. a repeated request during loading drops the result of the stale run
-   (delivery stays ordered).
+   (delivery stays ordered);
+4. the slide stream requests the list ONCE per session: `READY` arrives both
+   as the answer to `get_state` and after every traversal, so requesting on
+   every `READY` would form a `READY -> get_slides -> READY` loop. Refetching
+   happens only on an explicit call (e.g. when the source config changes).
 
 ## Connection diagram
 
@@ -83,4 +87,5 @@ sequenceDiagram
     W-->>F: file list (queued signal)
     F-->>SL: state = READY + signal_slides (list)
     Note over SL,F: a repeated get_slides during loading<br/>drops the stale result
+    Note over SL,F: the list is requested once per session:<br/>the READY after a traversal causes no new request
 ```

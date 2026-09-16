@@ -7,7 +7,7 @@ from logging import Logger, LoggerAdapter, getLogger
 from typing import Iterator, List, cast
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtCore import QByteArray, Signal, Slot
+from PySide6.QtCore import QByteArray, Qt, Signal, Slot
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtGui import (
@@ -35,6 +35,7 @@ from app.lib.dto.component.metadata.metadata import Metadata
 from app.lib.dto.component.slides_source.slide import Slide
 from app.lib.dto.component.ui.main.config import (
     MainUIDockArea,
+    MainUIDocksConfig,
     MainUIDockWidgetConfig,
     MainUIMainWindowConfig,
     MainUIWidgetType,
@@ -47,6 +48,7 @@ from .dock_factory import DOCK_TITLES_BY_TYPE, DockFactory
 from .form_panels import SlideMetadataForm
 from .fullscreen_controller import FullscreenController
 from .overlay import Overlay
+from .overlay_editor import OverlayEditorController
 from .overlay_factory import OverlayFactory
 from .shortcut_engine import ShortcutEngine
 from .slides_stream_info import SlidesStreamInfo
@@ -105,10 +107,18 @@ class MainWindow(QMainWindow):
         self._overlay_factory = OverlayFactory(self)
         self._dock_factory = DockFactory(self, self._overlay_factory)
         self._fullscreen_controller = FullscreenController(self)
+        self._overlay_editor = OverlayEditorController(self, self._overlay_factory)
+        self._config_editor_window = None  # ConfigEditorWindow, ленивый (A8)
         self._shortcut_engine = ShortcutEngine(self, self, config)
         self._tags_controller = TagsController(self, logger)
         self.slide: Slide | None = None
         self._status = Status.IDLE
+        # путь конфиг-файла (пробрасывается компонентом при создании окна,
+        # этап A5/A8): окно конфигурации читает файл и пишет через Save
+        self.config_path: str | None = None
+        # контекстное меню (этап A8): правая кнопка на дисплее/окне
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.customContextMenuRequested.connect(self.show_context_menu)
 
         self.signal_slide_metadata.connect(self.set_slide_metadata)
         self.signal_unset_slide_metadata.connect(lambda: self.set_slide_metadata(None))
@@ -170,14 +180,29 @@ class MainWindow(QMainWindow):
         if self._overlay is not None and not self.overlay_visible:
             self._overlay.setVisible(False)
 
-    def _restore_dock_state(self) -> None:
+    def _restore_dock_state(
+        self, docks_config: MainUIDocksConfig | None = None
+    ) -> None:
         """Восстановить раскладку доков из конфига (base64 saveState).
+
+        Секция передаётся аргументом: при «Применить» окно ещё держит
+        СТАРЫЙ DTO конфига, и раскладка должна браться из нового, иначе
+        применяется устаревшее расположение панелей.
 
         Мусорный dock_state (restoreState вернул False) молча оставляет
         дефолтную раскладку из widget-списка — конфиг не ломается.
+
+        Args:
+            docks_config: секция docks с сохраняемой раскладкой
+                (None — взять из текущего конфига окна).
         """
-        assert self.config is not None and self.config.docks is not None
-        dock_state = self.config.docks.dock_state
+        if docks_config is None:
+            if self.config is None:
+                return
+            docks_config = self.config.docks
+            if docks_config is None:
+                return
+        dock_state = docks_config.dock_state
         if not dock_state:
             return
         try:
@@ -324,11 +349,157 @@ class MainWindow(QMainWindow):
         self._overlay.setVisible(not self._overlay.isVisible())
         self.overlay_visible = self._overlay.isVisible()
 
+    def start_overlay_edit(self) -> None:
+        """Войти в режим редактирования оверлея (рамки + drag виджетов)."""
+        if self._overlay is None:
+            self.logger.debug("overlay edit: overlay не задан в конфиге")
+            return
+        self._overlay_editor.enter()
+        self.logger.info("overlay edit mode entered")
+
+    def show_context_menu(self, pos) -> None:
+        """Контекстное меню окна (правая кнопка, этап A8).
+
+        Args:
+            pos: локальная позиция запроса меню.
+        """
+        # pylint: disable-next=no-name-in-module,import-outside-toplevel
+        from PySide6.QtWidgets import QMenu
+
+        from .context_menu import build_context_menu
+
+        menu = QMenu(self)
+        build_context_menu(self, menu)
+        menu.exec(self.mapToGlobal(pos))
+
+    def finish_overlay_edit(self, apply: bool) -> None:
+        """Выйти из режима редактирования оверлея (apply=True — применить).
+
+        Args:
+            apply: True — commit (правки в DTO окна), False — cancel.
+        """
+        if apply:
+            self._overlay_editor.commit()
+            self.logger.info("overlay edit committed")
+        else:
+            self._overlay_editor.cancel()
+
+    def open_config_editor(self) -> None:
+        """Открыть окно конфигурации (немодально; этап A8).
+
+        Модель строится мягко: битый конфиг — пустая схема + предупреждение
+        (как в run_config_editor). Изменения применяются кнопкой
+        «Применить» в окне редактора (apply_config), файл — Save.
+        """
+        if self._config_editor_window is not None:
+            self._config_editor_window.show()
+            self._config_editor_window.raise_()
+            self._config_editor_window.activateWindow()
+            return
+        import json
+        import os
+
+        from app.lib.component.ui.config_editor.editor_window import (
+            ConfigEditorWindow,
+        )
+        from app.lib.component.ui.config_editor.model import EditorModel
+
+        model = EditorModel()
+        config_path = getattr(self, "config_path", None)
+        if config_path and os.path.exists(config_path):
+            try:
+                with open(config_path, encoding="utf-8") as config_file:
+                    data = json.load(config_file)
+                # валидация структуры; в модель берём сырьё, чтобы
+                # неизвестные секции сохранились как есть
+                from app.lib.config.data import ConfigDataSchema
+
+                ConfigDataSchema().load(data)
+                model = EditorModel.from_config_data(data)
+            except (
+                OSError,
+                json.JSONDecodeError,
+                Exception,
+            ) as error:  # pylint: disable=broad-except
+                self.logger.warning(
+                    "config load for editor: %s — opening with empty schema",
+                    error,
+                )
+        editor = ConfigEditorWindow(model)
+        editor.setWindowTitle("Редактор схемы (запущено приложение)")
+        editor.default_save_path = config_path
+        # типизируем динамические атрибуты редактора (см. A8-питфолл mypy)
+        editor.apply_to_window = self.apply_config  # type: ignore[assignment]
+        editor.ensure_apply_action()
+        self._config_editor_window = editor  # type: ignore[assignment]
+        editor.show()
+
+    def apply_config(self, data: dict) -> None:
+        """Применить конфиг из редактора к живому окну (этап A8).
+
+        Применяются только секции ui_main.main_window: overlay, docks,
+        display, shortcuts. Связи и другие компоненты не трогаются
+        (это hot reload — отдельная фича). Файл не пишется.
+
+        Args:
+            data: полный конфиг-словарь из модели редактора.
+        """
+        from app.lib.config.data import ConfigDataSchema
+
+        validated = ConfigDataSchema().load(data)
+        main_window = None
+        for component in validated.components:
+            main_window_dto = getattr(component, "main_window", None)
+            # type — StrEnum: сравнение по значению (component.type == "ui_main")
+            if str(component.type) != "ui_main" or main_window_dto is None:
+                continue
+            main_window = main_window_dto
+            if main_window.display is not None:
+                self._apply_display_config(main_window.display)
+            if main_window.overlay is not None:
+                self.apply_overlay_config(main_window.overlay)
+            if main_window.docks is not None:
+                self._apply_docks_config(main_window.docks)
+            elif self.docks and self.config is not None:
+                # секции docks в новом конфиге нет: живой набор панелей и
+                # его запись не трогаем (иначе панели остались бы без
+                # конфиг-записи и A5 не сохранил бы раскладку)
+                main_window.docks = self.config.docks
+            self.config = main_window
+        # шорткаты пересобираются из обновлённого конфига окна
+        self._shortcut_engine._config = main_window
+        self._shortcut_engine.create_shortcuts()
+        self.logger.info("config applied to main window")
+
+    def _apply_display_config(self, display_config) -> None:
+        """Применить секцию display: обновить конфиг дисплея и переложить слайд."""
+        self.display.set_display_config(display_config)
+
+    def _apply_docks_config(self, docks_config) -> None:
+        """Применить секцию docks: снос текущих панелей, построение новых.
+
+        Виджеты остаются в реестре фабрики (remove_dock их перепарентит),
+        поэтому смена набора не пересоздаёт инфо-виджеты.
+        """
+        for widget_type in list(self.docks):
+            self._dock_factory.remove_dock(MainUIWidgetType(widget_type))
+        self.docks = self._dock_factory.create_docks(docks_config)
+        self._restore_dock_state(docks_config)
+        self.overlay_visible = docks_config.overlay_visible
+        if self._overlay is not None and not self.overlay_visible:
+            self._overlay.setVisible(False)
+        self._sync_registry_fields()
+
     # --------------------------- меню панелей ---------------------------
 
     def build_docks_menu(self) -> None:
-        """Меню «Панели»: чекбокс на каждую dock-панель (добавить/убрать)."""
-        if self.config is None or self.config.docks is None:
+        """Меню «Панели»: чекбокс на каждую dock-панель (добавить/убрать).
+
+        Меню строится и для конфига без секции docks (pics-конфиг):
+        первое включение панели создаёт секцию лениво (см. ensure_docks_config),
+        иначе панели нельзя было бы включить вообще ниоткуда.
+        """
+        if self.config is None:
             return
         menu = self.menuBar().addMenu("&Панели")
         menu.setObjectName("docks_menu")
@@ -343,39 +514,68 @@ class MainWindow(QMainWindow):
                 lambda checked, wt=widget_type: self.toggle_dock(checked, wt)
             )
 
+    def ensure_docks_config(self) -> MainUIDocksConfig | None:
+        """Секция docks текущего конфига, создавая её при отсутствии.
+
+        Конфиг без секции docks (pics-конфиг: только display/shortcuts/
+        overlay) — норма: меню панелей должно работать, а секция появляется
+        при первом включении панели и дальше живёт как обычно (dock_state
+        пишется в неё при закрытии окна, A5).
+
+        Returns:
+            Секция docks окна; None — у окна вообще нет main_window-конфига
+            (сохранять панели некуда, вызов становится no-op).
+        """
+        if self.config is None:
+            self.logger.debug("toggle_dock: main_window-конфиг не задан")
+            return None
+        if self.config.docks is None:
+            self.config.docks = MainUIDocksConfig(overlay_visible=self.overlay_visible)
+            # панели фабрика складывает в СВОЙ словарь; окно должно смотреть
+            # в тот же объект, иначе docks окна останется пустым
+            self.docks = self._dock_factory.docks
+            self.setDockNestingEnabled(True)
+        return self.config.docks
+
     def toggle_dock(self, add: bool, widget_type: MainUIWidgetType) -> None:
         """Добавить или убрать dock-панель по выбору в меню.
 
         При добавлении отсутствующей в конфиге записи она создаётся
         (зона right по умолчанию) — далее dock_state перезапишет
-        размещение при закрытии окна.
+        размещение при закрытии окна. Секция docks при необходимости
+        создаётся лениво (ensure_docks_config).
 
         Args:
             add: True — добавить панель, False — убрать.
             widget_type: тип инфо-виджета панели.
         """
-        assert self.config is not None and self.config.docks is not None
+        key = widget_type.value
         if add:
-            if widget_type.value in self.docks:
+            if key in self.docks:
+                return
+            docks_config = self.ensure_docks_config()
+            if docks_config is None:
                 return
             dock_config = next(
-                (w for w in self.config.docks.widgets if w.type == widget_type),
+                (w for w in docks_config.widgets if w.type == widget_type),
                 None,
             )
             if dock_config is None:
                 dock_config = MainUIDockWidgetConfig(
                     type=widget_type, area=MainUIDockArea.RIGHT
                 )
-                self.config.docks.widgets.append(dock_config)
+                docks_config.widgets.append(dock_config)
             dock = self._dock_factory.add_dock(dock_config)
             if dock is not None:
                 dock.setVisible(True)
                 self._sync_registry_fields()
         else:
             self._dock_factory.remove_dock(widget_type)
-            self.config.docks.widgets = [
-                w for w in self.config.docks.widgets if w.type != widget_type
-            ]
+            # секция не создаётся ради снятия: если её и не было, записи нет
+            if self.config is not None and self.config.docks is not None:
+                self.config.docks.widgets = [
+                    w for w in self.config.docks.widgets if w.type != widget_type
+                ]
             self._sync_registry_fields()
 
     def _sync_registry_fields(self) -> None:
@@ -404,9 +604,13 @@ class MainWindow(QMainWindow):
         # в dock-панели (панель существует) или в оверлее (виден в стеке)
         if key in self.docks:
             return widget
-        # форма/виджет в секции оверлея: поднимаемся до совпадения с оверлеем
+        # форма/виджет в секции оверлея: поднимаемся до совпадения с оверлеем;
+        # виджет из снятого оверлея мог быть удалён C++ — защита RuntimeError
         overlay = self._overlay
-        parent = widget.parentWidget()
+        try:
+            parent = widget.parentWidget()
+        except RuntimeError:
+            return None
         while parent is not None:
             if parent is overlay:
                 return widget

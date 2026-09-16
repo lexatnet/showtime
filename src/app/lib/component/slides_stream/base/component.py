@@ -57,6 +57,8 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
         self.playlist = Playlist()
         self._last_beat: Beat | None = None
         self._metadata_cache = SlideMetadataCache()
+        #: список слайдов запрашивается один раз (см. on_signal_slides_source_state)
+        self._slides_requested = False
         self.api: BaseSlidesStreamAPI = BaseSlidesStreamAPI(
             component=self, logger=self.logger, params=config.hooks
         )
@@ -198,11 +200,32 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
             self.send_state()
 
     def on_signal_slides_source_state(self, data: SlidesSourceStateData):
-        if data.state == SlidesSourceState.READY:
-            self.send(
-                self.slides_source_channel,
-                self.slides_source_channel.signal_get_slides,
-            )
+        """Реакция на состояние источника: запросить список ОДИН раз.
+
+        Источник эмитит ``READY`` дважды с разным смыслом: как ответ на
+        ``get_state`` («готов отвечать») и по завершении каждого обхода
+        («список готов»). Запрос списка на КАЖДОЕ ``READY`` замыкал петлю
+        READY -> get_slides -> READY (обход папки в фоне без остановки),
+        поэтому список запрашивается однократно; перезапрос — явным
+        :meth:`request_slides`.
+        """
+        if data.state != SlidesSourceState.READY or self._slides_requested:
+            return
+        self.request_slides()
+
+    def request_slides(self) -> None:
+        """Запросить список слайдов у источника.
+
+        Помечает запрос отправленным (последующие ``READY`` от источника
+        его не дублируют) и отправляет ``signal_get_slides``. Публичный
+        вход для перезапроса — например, при смене конфига источника;
+        штатный путь — один запрос при старте, по ``READY`` от источника.
+        """
+        self._slides_requested = True
+        self.send(
+            self.slides_source_channel,
+            self.slides_source_channel.signal_get_slides,
+        )
 
     def on_signal_slides_source_slides(self, data: SlidesData):
         self.playlist.slides = data.slides
