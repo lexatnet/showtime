@@ -89,7 +89,53 @@ flowchart TD
 
 ## `main_window`
 
-Main window configuration section. Contains three subsections: `overlay` (an overlay on top of the slide), `display` (image scaling strategy) and `shortcuts` (hotkeys).
+Main window configuration section. Contains subsections: `overlay` (an overlay on top of the slide), `docks` (dock panels around the display), `display` (image scaling strategy) and `shortcuts` (hotkeys).
+
+### `docks`
+
+Optional dock panels section: panels around the central display that can be
+dragged with the mouse, attached to window sides, grouped into tabs and
+detached into floating windows. The overlay (if configured) keeps working
+on top of the display simultaneously with the panels.
+
+```json
+{
+  "docks": {
+    "widgets": [
+      { "type": "bpm_info", "area": "right", "size": 240 },
+      { "type": "beat_info", "area": "right", "tab_with": "bpm_info" },
+      { "type": "waveform_info", "area": "bottom", "size": 120 }
+    ],
+    "fullscreen_default": "clean",
+    "overlay_visible": true
+  }
+}
+```
+
+Fields:
+
+- `widgets` - array of panels. Each panel:
+  - `type` - widget type (the same set as `overlay.widgets`), required;
+  - `area` - start zone: `left`, `right`, `top` or `bottom`, required;
+  - `tab_with` - type name of the panel to start tabbed with (optional);
+  - `floating` - start placement: floating window (`true`) or attached panel (optional);
+  - `size` - start width (left/right) or height (top/bottom) of the zone in pixels (optional);
+- `dock_state` - base64-serialized layout state (`QMainWindow.saveState`). Written automatically by the application when the window closes and takes priority over `widgets` (the layout is restored from it if valid; a garbage value is ignored — the layout from `widgets` is used);
+- `fullscreen_default` - fullscreen variant for `enter_fullscreen`/`toggle_fullscreen`: `clean` ("clean show": display + overlay, panels hidden) or `panels` (panels visible). Default: `clean`;
+- `overlay_visible` - overlay visibility at startup. Default: `true`.
+
+Panels are managed via the "Panels" menu in the window: a checkbox per panel
+type adds/removes it on the fly; the panel set and their placement are saved
+on window close into `dock_state` (the `widgets` record is updated too) and
+restored on the next start.
+
+Hotkey actions: `enter_fullscreen_clean`, `enter_fullscreen_panels`
+(see `shortcuts`) and `toggle_overlay` (hide/show the overlay; the state is
+saved into `overlay_visible`).
+
+Forms (`slide_metadata_form` and future ones) are placed as regular panels;
+a form placed neither in a panel nor in the overlay opens modally
+(see [widgets](#widget-details)).
 
 ### `display`
 
@@ -198,6 +244,7 @@ Available widget types:
 | `bpm_info` | current BPM value | `beats_stream_control` |
 | `slides_stream_info` | slide stream progress (current / total) | `slides_stream_control` |
 | `waveform_info` | oscilloscope of the captured audio | `audio_control` (link with `audio_stream`) |
+| `slide_metadata_form` | slide metadata form (tags, rate) — panel/overlay/modal | current slide metadata (`metadata_control`) |
 
 `styles` and `sizing` apply to every type; there are no other per-widget
 fields — configuration boils down to picking an `area` plus optional
@@ -262,6 +309,30 @@ turns red on overload (|amplitude| > 0.95). Requires:
 }
 ```
 
+#### `slide_metadata_form`
+
+Slide metadata editing form: a tags line (separators — space/comma) and a
+1–10 rate (the empty "—" value keeps the rate unchanged). The "Save" button
+sends the metadata over the `metadata_control` channel (a `metadata_control`
+→ `ui_main` link is required).
+
+The placement is defined by the config:
+
+- a record in `docks.widgets` — the form lives in a dock panel (recommended);
+- a record in `overlay.widgets` — the form in an overlay section;
+- no records — the `show_tags_dialog` action opens the modal dialog as
+  before (a placed panel suppresses the modal call).
+
+The form automatically reflects the current slide's metadata on slide change.
+
+```json
+{
+  "widgets": [
+    { "type": "slide_metadata_form", "area": "top-left" }
+  ]
+}
+```
+
 ### `shortcuts`
 
 Array of hotkeys. Each element is an object:
@@ -275,7 +346,10 @@ Available actions (`action`):
 | Action | Description |
 |---|---|
 | `toggle_fullscreen` | toggle fullscreen mode |
-| `enter_fullscreen` | maximize to fullscreen |
+| `enter_fullscreen` | maximize to fullscreen (variant from `docks.fullscreen_default`) |
+| `enter_fullscreen_clean` | fullscreen "clean show": display + overlay, panels hidden |
+| `enter_fullscreen_panels` | fullscreen "with panels": dock panels visible |
+| `toggle_overlay` | show/hide the overlay above the display |
 | `exit_fullscreen` | return to maximized mode |
 | `cancel_action` | exit fullscreen mode |
 | `display_next_slide` | display next slide |

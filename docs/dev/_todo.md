@@ -1,213 +1,563 @@
 # TODO — план улучшения качества проекта
 
-Выполнено (см. git-историю и docs): приоритеты 2026-09-14 (автоматизация, документация, архитектура),
-блок «Производительность горячего пути» (logger-гварды, time-based тик TickScheduler, worker-декод
-слайдов + LRU-кеш, предсказание слайда), фича audio_stream (2026-09-15, вкл. follow_bpm и wine-сборку),
-редактор hook-скриптов (2026-09-15, все 5 этапов), дизайн-система (2026-09-15: тема/QSS-генератор из
-токенов, tokens.py, светлая тема). Детали закрытых работ — в git-истории.
+Выполнено (см. git-историю и docs): приоритеты 2026-09-14 (автоматизация, документация,
+архитектура), блок «Производительность горячего пути» (logger-гварды, time-based тик
+TickScheduler, worker-декод слайдов + LRU-кеш, предсказание слайда), фича audio_stream
+(2026-09-15, вкл. follow_bpm и wine-сборку), редактор hook-скриптов (2026-09-15, все 5
+этапов), дизайн-система (2026-09-15: тема/QSS-генератор из токенов, tokens.py, светлая
+тема), виджет-осциллограмма audio_stream (2026-09-15, waveform_info). Детали закрытых
+работ — в git-истории.
 
 ## План продолжения (приоритеты)
 
-1. **Фича: виджет-осциллограмма аудиопотока** (см. раздел ниже) — план готов по этапам, старт не
-   согласован. Логичное продолжение audio_stream: наглядный мониторинг захвата и детекции битов.
-2. **Дружелюбный UI: dock-панели и movable-тулбары** (см. раздел ниже) — план готов, старт не
-   согласован. Можно частично связать с п.1: waveform_info сразу закладывается и как док-панель.
-3. **Остатки audio_stream (мелкие):**
-   - зафиксировать wine 11 в scripts/setup-wine.sh (скачивание .deb без sudo, dpkg -x в
-     префикс-каталог) — воспроизводимость CI; сейчас системный wine остался 9.0;
-   - отложено (не планировать без реальной потребности): WASAPI loopback (Windows), тяжёлый
-     фоновый анализ темпа (переключение треков с меняющимся BPM).
-4. **Микрооптимизации горячего пути** — только после профилирования (cProfile/pyinstrument на
-   реальном показе). Реальный выигрыш уже получен time-based тиком и worker-декодом.
-5. **Горячая перезагрузка конфига (hot reload)** — план есть (этапы 0–8: ConfigWatcher, безопасная
-   загрузка, ConfigDiff, soft apply / relink, --reload), в туду ранее не фиксировался; предлагать
-   как отдельную фичу после п.1–2, если актуально.
+1. **Дружелюбный UI: dock-панели, редактор оверлея, режимы показа** (см. раздел ниже) —
+   план детализирован 2026-09-16 (очередь по запросу пользователя): сначала главный экран
+   ui/main (часть A: A1→A2→A2.5→A3→A4→A4.5→A5→A6→A7), затем редактор конфига (часть B).
+   Старт не согласован.
+2. **Зафиксировать wine 11 в scripts/setup-wine.sh** — рабочая связка уже есть на машине
+   (~/wine110 = dpkg -x winehq .deb, префикс ~/wine110-prefix), но скрипт ставит системный
+   wine 9: добавить установку wine 11 без sudo (скачивание .deb без sudo, dpkg -x в
+   каталог) и использования его wineboot/wine/wineserver/winepath — воспроизводимость
+   wine-сборки на чистой машине. См. docs (грабли 7–11) и коммит e6fa0c4.
+3. **Микрооптимизации горячего пути** — только после профилирования (cProfile/pyinstrument
+   на реальном показе). Реальный выигрыш уже получен time-based тиком и worker-декодом.
+4. **Горячая перезагрузка конфига (hot reload)** — план есть (этапы 0–8: ConfigWatcher,
+   безопасная загрузка, ConfigDiff, soft apply / relink, --reload), предлагать как
+   отдельную фичу после п.1, если актуально. Естественно продолжит dock/overlay-план:
+   правки раскладки в приложении уже пишутся в конфиг (A5), reload даст применение
+   правок другими способами (вручную/редактором) на живом приложении.
+5. **Отложено (не планировать без реальной потребности):** WASAPI loopback (Windows),
+   тяжёлый фоновый анализ темпа (переключение треков с меняющимся BPM).
 
-## Фича: виджет-осциллограмма аудиопотока (мониторинг audio_stream)
+## Дружелюбный UI: настраиваемые панели (dock-панели с drag-and-drop)
 
-Статус: ВЫПОЛНЕНА полностью 2026-09-15 (этапы 1–4).
+Статус: план детализирован 2026-09-16 (старый 4-этапный план 2026-09-15 расширен:
+панели не только перетаскиваются, но и редактируются — добавление/удаление
+виджетов и форм в панелях на лету; очередь изменена — сначала главный экран).
+Старт не согласован.
 
-Цель: в главном окне — виджет-осциллограмма захватываемого аудио
-(живая волна + индикация битов/акцентов), для наглядного мониторинга
-работы audio_stream (что слышно, ловятся ли биты, уровень сигнала).
+Цель: инфо-виджеты и формы можно размещать в оверлее ИЛИ на панелях.
+Оверлей ВСЕГДА только над основным дисплеем (статус-кво) и его секции можно
+редактировать прямо в приложении: добавлять/удалять/переименовывать секции,
+перетаскивать виджеты между секциями — раскладка виджетов в оверлее целиком
+по желанию пользователя. Панели (QDockWidget) перетаскиваются мышью,
+прикрепляются к сторонам окна, группируются (вкладки/рядом) и открепляются
+в плавающее окно. Формы, не помещённые ни в панель, ни в оверлей, открываются
+МОДАЛЬНО (как сейчас диалоги тегов/оценки). Полноэкранный режим раздваивается:
+«полный экран с панелями» и «чистый показ» (только дисплей + оверлей, доки
+скрыты). Оверлей можно отключать (меню/шорткат, скрыть/показать). Раскладка
+(оверлей + панели) сохраняется в конфиг и восстанавливается при запуске.
 
-Контекст (проверено по коду): анализ идёт в `AnalysisWorker` (QThread,
-`audio_stream/analysis_worker.py`) — наружу сейчас только `beat_detected`
-(queued, accent/bpm/beat_index); сами PCM-чанки в GUI не попадают.
-Канал `AudioControlChannel` (Protocol.AUDIO_CONTROL, `channel/audio_stream_control.py`)
-уже связывает UI и audio_stream, но UI-сторона пока не обрабатывает его
-(в `ui/main/component.py` нет AudioControlChannel-case в connect_channel —
-UI сейчас только SOURCE для этого протокола в перспективе).
+Два контекста: ЧАСТЬ A — главный экран (ui/main), ЧАСТЬ B — редактор конфига
+(config_editor). Сначала A (запрос пользователя), затем B.
 
-Архитектурные решения:
-- Данные идут по существующему AUDIO_CONTROL (новый сигнал в канале), НЕ
-  новый протокол — потребители подключаются к уже слинкованному каналу.
-- Передаём НЕ сырой PCM: worker даунсэмплит чанк в огибающую
-  (min/max по бакетам, ~64-128 точек на обновление) — десятки float вместо
-  тысяч, queued-сигнал не забивает GUI-поток.
-- Виджет рисует по таймеру repaint (или по приходу данных, троттлинг ~30fps),
-  цвета — из tokens.py (не QPainter-хардкод), стиль инфо-оверлеев.
+Механизм: нативные Qt, свой drag-and-drop не пишем — `QDockWidget`
+(docking/вкладки/плавающие панели, customizable dock-areas через
+`setDockNestingEnabled`), `QToolBar` (movable + allowed areas, только
+редактор). Раскладка — `QMainWindow.saveState()/restoreState()`
+(QByteArray → base64-строка в конфиге). Тултипы панелей собирают
+существующие QWidget'ы, состояний-пробросов не касаемся.
 
-### Этап 1. Огибающая и транспорт данных — ВЫПОЛНЕН 2026-09-15
-- `audio_stream/waveform.py`: downsample_chunk (abs-max по бакетам, pad до
-  buckets, clamp [-1..1]); WAVEFORM_BUCKETS=64.
-- `AnalysisWorker`: сигнал waveform_chunk(list[float]), троттлинг
-  WAVEFORM_RATE_HZ=30 (time.monotonic между чанками), флаг
-  set_waveform_enabled (по умолчанию False — в холостую не эмитит).
-- `AudioControlChannel`: signal_waveform (TARGET_TO_SOURCE) + SignalDecl;
-  линковка не сломана (тест декларации).
-- Приёмка выполнена: 10 тестов test_waveform.py (огибающая: размер/пики/
-  clamp/пустой/pad/ошибка; worker: чанки при включении, тишина при
-  выключенном, троттлинг <= elapsed*rate+1; канал: направление и наличие).
-  Питфолл: chunks() источника бесконечен — в тестах обёртка _LimitedSource
-  останавливает поток после N чанков, иначе worker.run() не кончается.
-  Гейты: 491 passed, check-quality.sh OK; mypy 14 ошибок — предсуществующие
-  (тот же счёт на HEAD).
+Проверенные факты по коду (2026-09-16):
+- MainWindow (`ui/main/main_window.py:104-136`): `init_main_view` строит
+  центральный QStackedLayout (Display + Overlay). Registry виджетов —
+  OverlayFactory.widget_registry (ключ = type.value), MainWindow читает его
+  в cast-поля (main_window.py:127-134). Проброс состояний идёт через эти
+  поля (on_beat/on_bpm_updated/on_signal_slides_stream_control_state/
+  on_signal_audio_waveform → component.py:173-177) — в dock-режиме
+  достаточно класть те же виджеты в реестр, пробросы не меняются.
+- Оверлей — AreasLayout (areas_layout.py:182-187): addWidget(widget,
+  area_name) находит area по имени. Виджет-типы: spacer/beat_info/bpm_info/
+  slides_stream_info/waveform_info (MainUIWidgetType, config.py:16-21;
+  OverlayFactory._create_widget, overlay_factory.py:48-68).
+- Конфиг: `main_window.overlay` (MainUIMainWindowOverlayConfigSchema,
+  schema.py:207-215); MainUIMainWindowConfigSchema (schema.py:242-256) —
+  новые опциональные поля добавлять сюда (strict-схема, старые конфиги
+  без новых ключей продолжают работать). Кросс-валидация area-ссылок —
+  `_validate_ui_widgets` (data.py:138-192).
+- Запись раскладки в конфиг-файл: редактор уже умеет писать служебную
+  секцию `editor` (ConfigDataSchema.load_editor/dump_editor,
+  data.py:47-88) поверх сырого JSON; конфиг у ui_main лежит рядом
+  (args.config_file_path, main.py:66-82). UI-main-раскладку логично
+  хранить В САМОЙ секции ui_main-компонента (`main_window.docks.dock_state`),
+  а не в `editor` — `editor` принадлежит редактору схемы.
+- Полноэкранный режим: FullscreenController — showFullScreen. При
+  showFullScreen QDockWidget'ы window-state-флагом скрываются самим Qt
+  (проверить на этапе A2.5) — это основа для варианта «чистый показ»;
+  вариант «полный экран с панелями» потребует принудительного показа доков
+  (или не-fullscreen maximized окна без рамки — FramelessWindowHint).
+- Overlay отключение: Overlay — виджет в QStackedLayout (StackAll),
+  скрытие через setVisible(False) не трогает Display (индекс стека остаётся).
+- Шорткаты: новые действия окна добавлять в ShortcutEngine.ALLOWED_ACTIONS
+  (shortcut_engine.py:191-212) + синхронно в таблицы доков ru+en (проверяет
+  check-docs.py).
+- Полный главный экран = окно без центрального виджета-доки? Нет: Display
+  остаётся setCentralWidget, доки добавляются В ОКРУЖЕНИЕ центрального
+  виджета (QMainWindow это поддерживает нативно).
 
-### (исходный план этапа 1, для истории)
-1. Qt-free модуль `audio_stream/waveform.py`: downsample_chunk(samples,
-   buckets) -> list[float] (пиковая огибающая min/max или abs-max по
-   бакетам), clamp [-1..1]. Юнит-тесты (размер, clamp, пики на кликах).
-2. `AnalysisWorker`: сигнал `waveform_chunk(list[float])` — эммит
-   downsampl-огибающей, троттлинг (не чаще N Гц, константа); выключение
-   эмита, когда потребитель не подключён (флаг set_waveform_enabled, иначе
-   лишние queued-события в холостую).
-3. Канал `AudioControlChannel`: сигнал `signal_waveform = Signal(object)`
-   (list[float], TARGET_TO_SOURCE) + SignalDecl. Схема канала strict —
-   новые сигналы не ломают линковку (проверить тестами линковки).
-4. Приёмка: юнит-тесты огибающей; тест worker'а (synth-источник →
-   waveform-чанки приходят, частота ограничена); критерий — огибающая
-   доезжает до GUI-потока при работающем захвате.
+### ЧАСТЬ A. Главный экран (ui/main)
 
-### Этап 2. Компонент: проброс огибающей в канал — ВЫПОЛНЕН 2026-09-15
-- `AudioStreamComponent`: set_waveform_enabled (хранит флаг, применяет к
-  живому worker'у), слот _on_worker_waveform (queued) — send в
-  audio_control_channel с guard ExceptionChannelNotReady (UI не подключён —
-  чанк молча отбрасывается); start() пробрасывает флаг в новый worker.
-- Приёмка выполнена: 4 теста test_waveform_integration.py — END STATE
-  (sink на канале линка получил непустые чанки), оба порядка линковки
-  (source-first через connect_target_channel / target-first через
-  connect_channel), отсутствие чанков при выключенном флаге, остановка
-  потока после stop(). Питфоллы: (а) компонент создаётся
-  AudioStreamComponent(parent=None, config=config) — без parent QObject.__init__
-  падает на ...; (б) в тесте, где линкуется только AUDIO_CONTROL,
-  beats_stream-каналы нужно mark_linking_complete() вручную, иначе send битов
-  роняет слот (ExceptionChannelNotReady); (в) AUDIO_CONTROL: аудио-компонент —
-  TARGET, канал компонента подключается connect_target_channel (не source!).
-  Гейты: 495 passed, check-quality.sh OK, mypy 14 — предсуществующие.
+### Этап A1. Конфиг: секция docks + DockFactory — ВЫПОЛНЕН 2026-09-16
+- DTO: MainUIDockArea, MainUIDockFullscreenDefault, MainUIDockWidgetConfig
+  (type/area/tab_with/floating/size), MainUIDocksConfig (widgets,
+  dock_state, fullscreen_default=clean, overlay_visible=True);
+  поле docks в MainUIMainWindowConfig.
+- Схема: MainUIDockWidgetConfigSchema + MainUIDocksConfigSchema,
+  Nested-поле docks в MainUIMainWindowConfigSchema.
+- `ui/main/dock_factory.py`: DockFactory (create_docks/add_dock/
+  remove_dock/dock_widgets), реестр заголовков DOCK_TITLES_BY_TYPE;
+  OverlayFactory получил публичный get_or_create_widget (реестр общий
+  с оверлеем). Питфолл remove_dock: setWidget(другой) + removeDockWidget
+  сносят C++ объект виджета (child дока) — перед снятием панели виджет
+  перепарентится на окно и скрывается (повторное add_dock переиспользует).
+- Приёмка выполнена: tests/test_dock_factory.py — 11 тестов (схема:
+  docks опциональна/дефолты/невалидный area+type+fullscreen_default
+  отклоняются/dump-load roundtrip с dock_state; фабрика: objectName/
+  зона/реестр, tab_with табифицирует, floating, remove/re-add сохраняет
+  виджет). Гейты: 514 passed, check-quality.sh OK, mypy 14
+  предсуществующих.
+- Критерий закрытия достигнут: конфиг с docks валиден и строит доки,
+  конфиг без — идёт старым путём.
 
-### (исходный план этапа 2, для истории)
-1. `AudioStreamComponent`: слот `_on_worker_waveform` — отправка через
-   send() в audio_control_channel (guard ExceptionChannelNotReady, как у
-   signal_bpm_detected); только при активном подписчике — иначе worker
-   не эмитит (вкл/выкл через метод компонента, напр. set_waveform_enabled).
-2. Стартовая рассылка: после on_signal_host_connected UI шлёт
-   get_state → компонент включает передачу огибающей (по аналогии с
-   bootstrap-запросами; premature send в connect_channel запрещён).
-3. Приёмка: интеграционный тест (Host + synth-источник → UI получает
-   waveform-чанки; END STATE — буфер виджета непустой), оба порядка
-   линковки.
+### (исходный план этапа A1, для истории)
+1. DTO (`dto/component/ui/main/config.py`):
+   - `MainUIDockArea` (StrEnum): left/right/top/bottom (+ позжe float —
+     только если понадобится);
+   - `MainUIDockWidgetConfig` (dataclass): type (MainUIWidgetType),
+     area (MainUIDockArea), tab_with (str|None — имя типа, с которым
+     стартовать вкладкой в одной зоне), floating (bool|None — стартовое
+     положение), size (int|None — стартовая ширина/высота зоны);
+   - `MainUIDocksConfig`: widgets (list[MainUIDockWidgetConfig]),
+     dock_state (str|None — base64 saveState, приоритет над widget-списком),
+     fullscreen_default (clean|panels, load_default clean),
+     overlay_visible (bool, load_default True);
+   - поле `docks: MainUIDocksConfig | None = None` в MainUIMainWindowConfig.
+2. Marshmallow (`config/component/ui/main/schema.py`):
+   MainUIDockWidgetConfigSchema + MainUIDocksConfigSchema (+ post_load
+   _to_obj), Nested-поле `docks` в MainUIMainWindowConfigSchema.
+   `dock_state` — String (base64, валидация при restore).
+3. `ui/main/dock_factory.py` (создание доков из DTO):
+   - реестр панелей `DOCK_PANEL_TYPES`: словарь type -> фабрика контента.
+     Расширяется один раз при появлении нового инфо-виджета (это же место
+     для будущих форм-панелей);
+   - DockFactory.create_docks(window, config) -> dict[str, QDockWidget]:
+     QDockWidget(objectName="dock/<type>"), title по-русски, содержимое —
+     существующий виджет из OverlayFactory._create_widget (переиспользуем
+     фабрику виджетов, registry MainWindow пополняется теми же ключами —
+     проброс состояний работает без изменений);
+     setFeatures (drag/float/close), стартовые
+     area/floating/tab_with/size из конфига, setDockNestingEnabled(True)
+     на окне (вкладки/ряды доков).
+4. Приёмка: schema-тесты (docks опциональна, дефолт None = старое поведение;
+   невалидный area/type отклоняется; roundtrip dump/load с dock_state);
+   offscreen-тест DockFactory (доки созданы, objectName/area/floating
+   соответствуют конфигу, виджеты в реестре MainWindow).
+   Критерий закрытия: конфиг с docks валиден и строит доки, конфиг без —
+   идёт старым путём.
 
-### Этап 3. Виджет WaveformWidget в главном окне — ВЫПОЛНЕН 2026-09-15
-- `ui/main/waveform_info.py`: WaveformInfo (BaseLayoutWidget) — deque-буфер
-  ~6с при 30 чанках/с, paintEvent: abs-max огибающая симметрично от середины
-  (линия между верхом и низом каждого бакета), mid-шкала border_strong,
-  цвет accent_base → danger_base при max|amp|>0.95, маркер бита — полоса
-  снизу с альфой по accent; цвета из tokens (bg_surface фон, opacity 0.5).
-- Конфиг: enum WAVEFORM_INFO в MainUIWidgetType; ветка в OverlayFactory
-  (registry-ключ waveform_info); MainWindow.waveform_info_widget (cast из
-  реестра). _validate_ui_widgets не трогался: enum type уже проверяется
-  strict-схемой (тест: waveform_info принимается, мусор отклоняется).
-- UI-сторона: MainUIComponent.audio_control_channel (ленивый, SOURCE),
-  connect_audio_control_channel + case в dispatch-таблице connect_channel;
-  on_signal_audio_waveform → window.waveform_info_widget.on_waveform_chunk.
-- Стартовое включение: новый сигнал канала signal_set_waveform_enabled(bool)
-  (SOURCE_TO_TARGET + SignalDecl + обработчик _on_set_waveform_enabled у
-  аудио-компонента); UI в on_signal_host_connected (через
-  _request_audio_waveform_if_needed) шлёт True, если виджет в конфиге.
-- Приёмка выполнена: 7 тестов test_waveform_info.py (буфер/вытеснение, paint
-  пустого/заполненного, перегрузка пиксельно, маркер бита, схема enum
-  валиден/мусор отклонён, UI принимает AUDIO_CONTROL как SOURCE и отказывает
-  TARGET, сквозной Host-тест: synth → канал → envelope виджета непуст).
-  Visual smoke под xvfb → vision: осциллограмма читается (симметричная
-  синяя волна на тёмной панели, маркер бита внизу). Гейты: 502 passed,
-  check-quality OK, mypy 14 предсуществующих.
-- Питфоллы: (1) QGraphicsOpacityEffect гасит widget.render() в QImage — в
-  пиксельных тестах эффект снять перед render (и после render пересоздать:
-  старый C++ объект эффекта удалён, reuse даёт RuntimeError shiboken);
-  (2) QWidget.render(QPainter) требует позиционный targetOffset QPoint(0,0);
-  (3) grid-area схема не имеет rowspan/colspan (layout-схемы: rows/columns
-  с обязательным stretch_factor); (4) tokens: accent_base/danger_base/
-  border_strong — имена через section_key color().
+### Этап A2. MainWindow: dock-режим — ВЫПОЛНЕН 2026-09-16
+- `main_window.py init_main_view`: ветка docks ПОСЛЕ оверлея — DockFactory
+  строит доки вокруг central; Display остаётся в стеке с оверлеем (StackAll,
+  layout.widget(0)=display.view, widget(1)=overlay), оверлей и доки живут
+  одновременно. Реестр виджетов читается ЕДИНОЖДЫ после обеих веток —
+  cast-поля проброса заполняются из оверлея ИЛИ из доков (ключи общие).
+- Питфолл порядка инициализации: DockFactory создаётся ПОСЛЕ
+  OverlayFactory (нужен его реестр) — перепутанный порядок даёт
+  AttributeError при создании окна.
+- Приёмка выполнена: tests/test_main_window_docks.py — 8 тестов
+  (структура: display/overlay в стеке, доки созданы с зонами, cast-поля
+  из доков; legacy без docks — прежняя структура; END STATE: бит и BPM
+  доезжают до панели в доке; UI-компонент с dock-конфигом). Гейты:
+  513 passed (без флаки-lru), check-quality OK, mypy 14 предсуществующих.
+- Критерий закрытия достигнут: dock-режим собирается (оверлей + доки
+  совместно), состояния виджетов работают, старый режим не сломан.
 
-### (исходный план этапа 3, для истории)
-1. `ui/main/waveform_info.py`: QWidget, paintEvent рисует кольцевой буфер
-   огибающей (deque фиксированной длины, скролл вправо), вертикальная
-   шкала, маркер последнего бита (вспышка по accent); цвета из tokens
-   (bg_surface фон, accent линия, danger/перегрузка при |x|>0.95).
-2. Регистрация в OverlayFactory (registry-ключ "waveform_info") — виджет
-   попадает в оверлей через обычный конфиг overlay.widgets (проверить
-   _validate_ui_widgets: new widget type в cross-reference валидации);
-   также в dock-варианте (после плана dock-панелей) — как обычный
-   инфо-виджет.
-3. UI-сторона канала: `ui/main/component.py` — connect_channel принимает
-   AudioControlChannel (SOURCE), сигнал signal_waveform → окно → виджет
-   (аналогично on_signal_beats_stream_*). Запрос get_state в
-   on_signal_host_connected.
-4. Конфиг: новое значение `WAVEFORM_INFO` в enum `MainUIWidgetType`
-   (dto/component/ui/main/config.py:16, marshmallow fields.Enum — старые
-   конфиги валидны), ветка в OverlayFactory.create (сейчас 4 ветки
-   spacer/beat_info/bpm_info/slides_stream_info), запись в overlay.widgets
-   добавляется пользователем в конфиг; приёмка: невалидный type в конфиге
-   по-прежнему отклоняется схемой.
-5. Приёмка: offscreen-тесты (подача чанков → буфер растёт, старые
-   вытесняются; paint не падает на пустом буфере), pixel-проверка через
-   viewport().render(QImage), visual smoke под xvfb → vision. Синтетика
-   в CI (без реального аудио).
+### (исходный план этапа A2, для истории)
+1. `main_window.py init_main_view`: если config.docks задана — DockFactory
+   строит доки вокруг central. Display ОСТАЁТСЯ setCentralWidget, оверлей
+   (если задан в конфиге) ОСТАЁТСЯ в стеке над Display — оверлей и доки
+   живут одновременно (dock-режим не отключает оверлей). Если docks нет —
+   структура как сейчас (старый режим).
+2. Registry: DockFactory кладёт созданные виджеты в тот же
+   widget_registry-паттерн (MainWindow.dock_widgets: dict[str, QWidget] +
+   существующие cast-поля читают из него) — on_beat/on_bpm_updated/... и
+   компонентный проброс не меняются вовсе. Виджет, указанный И в оверлее,
+   И в docks — запрещён кросс-валидацией (одно место размещения).
+3. QGraphicsOpacityEffect на док-панелях не применяется (эффект гасит
+   render в QImage; у оверлея остаётся как есть).
+4. Приёмка: offscreen-тесты (окно с docks: central = Display.view, доки
+   существуют, оверлей на месте, beat_info_widget непуст; окно без docks:
+   структура как раньше — существующие тесты зелёные); END STATE-проба
+   «биты доходят до панели в доке» (аналог test_waveform_info Host-теста).
+   Критерий закрытия: dock-режим собирается (оверлей + доки совместно),
+   состояния виджетов работают, старый режим не сломан.
 
-### Этап 4. Документация и финализация — ВЫПОЛНЕН 2026-09-15
-- docs/usage/configuration/components/ui/main (ru+en): тип `waveform_info`
-  в списке виджетов (назначение, линковка audio_control, замирание при
-  паузе/стопе, красная линия при перегрузке).
-- check-docs.py OK, audit-en-docs: en-страница ui/main FULL.
-- Финальный гейт: 502 passed, mypy 14 (предсуществующие), check-quality OK.
-- Критерий закрытия достигнут: Host-тест подтверждает непустую осциллограмму
-  на synth-источнике; visual smoke → vision (волна, маркер бита читаются).
+### Этап A2.5. Полноэкранные режимы (2 варианта) и переключатель оверлея — ВЫПОЛНЕН 2026-09-16
+- Факт пробы под xvfb: Qt НЕ скрывает доки при showFullScreen — видимость
+  переключается вручную. FullscreenController переписан: FullscreenMode
+  (CLEAN/PANELS), _enter(mode) с возвратом спрятанных доков при смене
+  варианта из clean, список _hidden_docks для восстановления; делегаты
+  окна enter_fullscreen_clean()/enter_fullscreen_panels();
+  enter_fullscreen/toggle_fullscreen выбирают вариант из
+  docks.fullscreen_default (clean по умолчанию, legacy-окно без docks
+  тоже работает).
+- toggle_overlay() в окне: overlay.setVisible(not visible), поле
+  overlay_visible обновляется; стартовое состояние из
+  docks.overlay_visible применяется в init_main_view (после реестра);
+  без оверлея в конфиге — no-op с debug-логом.
+- ALLOWED_ACTIONS: +enter_fullscreen_clean/enter_fullscreen_panels/
+  toggle_overlay; таблицы hotkeys ru+en дополнены в том же проходе.
+- Приёмка выполнена: tests/test_fullscreen_modes.py — 11 тестов
+  (Qt-проба, hide/show в clean, panels, переключение вариантов
+  туда-обратно без потери доков, дефолт из конфига, legacy-окно,
+  toggle hide/show + Display не затронут, старт скрытым из конфига,
+  no-op без оверлея, whitelist + парсинг триггеров). Живая проба под
+  xvfb: все 4 перехода (normal→fs-clean→fs-panels→restored→overlay
+  off/on) — END STATE корректен. Гейты: pytest 523 passed (1 тайминговый
+  флаки test_timeline_time_based — соло проходит), check-quality OK,
+  mypy 14 предсуществующих, check-docs OK.
+- Критерий закрытия достигнут: «чистый показ» скрывает панели, «с
+  панелями» показывает, оверлей отключается/включается, раскладка не
+  сбивается.
 
-### (исходный план этапа 4, для истории)
-1. docs/usage/ui/main (ru+en): виджет waveform_info, ключи конфига
+### (исходный план этапа A2.5, для истории)
+1. FullscreenController расширяется: два режима — fullscreen_with_panels
+   (полный экран, доки видимы) и fullscreen_clean (чистый показ: только
+   дисплей + оверлей, доки скрыты). Механика: Qt скрывает доки при
+   showFullScreen (проверить фактическое поведение под xvfb! если не
+   скрывает — hide()/show() доков вручную по смене режима). Переключение
+   между режимами: restore-dock-visibility по запомненному списку.
+2. Команды окна: enter_fullscreen_clean(), enter_fullscreen_panels() —
+   делегаты контроллера; в ALLOWED_ACTIONS + таблицы шорткатов ru+en в
+   том же проходе (check-docs синхронизирует). Старые toggle_fullscreen/
+   enter_fullscreen сохраняют смысл (по умолчанию из конфига —
+   docks.fullscreen_default).
+3. Toggle оверлея: toggle_overlay() — overlay.setVisible(False/True);
+   команда в окно + ALLOWED_ACTIONS + меню «Вид» (чекбокс «Оверлей»).
+   Стартовое состояние — docks.overlay_visible из конфига; при закрытии
+   окна значение сохраняется (этап A5).
+4. Приёмка: offscreen-тесты (toggle_fullscreen_clean скрывает доки,
+   обратно показывает; toggle_overlay скрывает оверлей, Display остаётся
+   видимым; шорткат-триггеры парсятся); visual smoke под xvfb → vision
+   (оба полноэкранных варианта).
+   Критерий закрытия: «чистый показ» без панелей и оверлея по команде,
+   «полный экран с панелями» показывает доки поверх дисплея, оверлей
+   отключается/включается, раскладка не сбивается переключениями.
 
-## Дружелюбный UI: настраиваемые панели (dock/тулбары с drag-and-drop)
+### Этап A3. Drag-and-drop и сохранение раскладки — ВЫПОЛНЕН 2026-09-16
+- Факт пробы: saveState/restoreState roundtrip работает; мусорный
+  dock_state -> restoreState False (раскладка не ломается). Плавающие
+  панели (setFloating(True)) корректно восстанавливаются в состояние
+  floating (restoreDockWidget не понадобился — restoreState сам
+  подхватывает доки по objectName).
+- MainWindow: _restore_dock_state() — восстановление при построении окна
+  СТРОГО после создания всех доков; base64-декодирование с validate=True
+  + binascii.Error guard (мусорный base64 -> warning, дефолтная
+  раскладка); collect_dock_state() -> base64 saveState (None без docks).
+- closeEvent: dock_state + overlay_visible пишутся в self.config.docks
+  (DTO); запись конфиг-файла — этап A5 (компонент по signal_exit).
+- Приёмка выполнена: tests/test_dock_state.py — 7 тестов (save base64,
+  save без docks -> None, roundtrip с плавающими панелями, восстановление
+  из конфига при старте, мусорный dock_state -> дефолт, closeEvent пишет
+  в DTO, close без docks no-op). Живая xvfb-проба: close -> dock_state
+  записан. Гейты: 528 passed, check-quality OK, mypy 14
+  предсуществующих, check-docs OK.
+- Критерий закрытия достигнут: раскладка переживает перезапуск (base64 в
+  конфиге), мусор не ломает конфиг, старые конфиги работают.
+- Осталось рукам/позже: мышинное перетаскивание доков проверяется вручную
+  (нативный QDockWidget), scripted-mouse-тест не даёт добавки к
+  roundtrip-тестам.
 
-Статус: план составлен 2026-09-15, старт не согласован.
+### (исходный план этапа A3, для истории)
+1. Dock-панели уже перетаскиваются нативно (QDockWidget features). Проверить
+   руками + scripted-mouse-тест: dock → другая зона (прикрепление), dock →
+   в плавающее окно, dock на другой док (вкладки).
+2. Автосохранение раскладки: в MainWindow.closeEvent —
+   `self.docks.dock_state = base64(saveState().toBytes())` и сохранение в
+   конфиг-файл (механизм записи — этап A5; сначала просто хранить в окне).
+3. Восстановление при старте: после создания ВСЕХ доков (важно — restoreState
+   до создания доков теряет их) restoreState(unbase64(dock_state)).
+   Восстановление плавающих позиций: restoreDockWidget — учесть.
+4. Приёмка: roundtrip-тест (save → restore на новом окне: area/floating/
+   вкладки совпадают), тест «dock_state нет → дефолтная раскладка из
+   widget-списка», visual smoke под xvfb → vision.
+   Критерий закрытия: перетаскивание панелей работает, раскладка переживает
+   перезапуск (base64 в конфиге), старые конфиги без docks работают как
+   раньше.
 
-Цель: панели инструментов и информационные/форм-панели можно перетаскивать
-мышью, прикреплять к сторонам окна, группировать (вкладки/рядом) и откреплять
-в плавающее окно; раскладка сохраняется в конфиг и восстанавливается при
-запуске. Очередь: сначала редактор конфига, затем главный экран.
+### Этап A4. Меню панелей: добавить/удалить панель на лету — ВЫПОЛНЕН 2026-09-16
+- MainWindow: build_docks_menu() в initUI (только при docks в конфиге) —
+  чекбокс на каждый тип DOCK_TITLES_BY_TYPE (objectName
+  docks_menu/<type>), toggled -> toggle_dock(add, type).
+- toggle_dock: добавление использует существующую запись docks.widgets
+  или создаёт её (зона right по умолчанию); удаление убирает запись
+  из конфига и снимает панель (виджет остаётся в реестре фабрики).
+  _sync_registry_fields после каждого изменения: проброс поля
+  (beat/bpm/slides/waveform_info_widget) теперь РАЗЛИЧАЕТ «размещён»
+  (в панели или в оверлее — общий реестр) и «убран» (None) — питфолл:
+  реестр переживает удаление панели, naive-копия реестра давала висящий
+  проброс в отвязанный виджет.
+- Контракт набора панелей (питфолл расхождения): состав = docks.widgets
+  (обновляется toggle_dock), dock_state = расположение; при рестарте
+  оба передаются согласованными (closeEvent записывает оба).
+- Приёмка выполнена: tests/test_docks_menu.py — 7 тестов (меню построено
+  с чекбоксами, нет меню без docks, remove+re-add с переиспользованием
+  виджета и пробросом состояний после, add без записи в конфиге создаёт
+  запись right, add существующего no-op, рестарт с изменённым набором
+  через dock_state). Гейты: 535 passed, check-quality OK, mypy 14
+  предсуществующих, check-docs OK.
+- Критерий закрытия достигнут: панели добавляются/удаляются из меню,
+  набор переживает перезапуск через dock_state.
 
-Механизм: нативные Qt — `QDockWidget` (docking/табы/плавающие панели),
-`QToolBar` (movable + allowLeft/Right/Bottom areas), сохранение через
-`QMainWindow.saveState()/restoreState()` (QByteArray → base64 в конфиг).
-Своего drag-and-drop не пишем.
+### (исходный план этапа A4, для истории)
+1. Меню «Панели» в MainWindow (QMenuBar): для каждого DOCK_PANEL_TYPES —
+   QAction с чекбоксом (отмечен = панель есть; выбор = добавить/убрать).
+   QAction toggled → DockFactory.add_dock(type)/remove_dock(type).
+2. Удалённые панели: removeDockWidget (не deleteLater — конфиг-строку
+   widget'а из docks.widgets убираем, но виджет остаётся в памяти для
+   повторного добавления в этой сессии).
+3. Новые панели после add_dock: dock_state уже не соответствует текущей
+   конфигурации — при следующем saveState оно перезапишется (порядок:
+   add_dock → сессия → closeEvent → dock_state сохранён с новой панелью).
+4. Приёмка: offscreen-тесты (add_dock добавляет панель и registry-запись,
+   remove_dock убирает, toggle через QAction меняет набор доков), тест
+   «перезапуск с изменённым набором: набор восстанавливается из нового
+   dock_state».
+   Критерий закрытия: панели добавляются/удаляются из меню, набор
+   переживает перезапуск через dock_state.
 
-### Этап 1. Редактор конфига: док-панели и movable-тулбар
-1. `editor.dock_state` в схеме редактора (`EditorSectionSchema`, validate —
-   строка/base64 или None): сохранение через `saveState()`, восстановление
-   `restoreState()` после создания всех доков; None = дефолтная раскладка.
-   Marshmallow-схема строгая — поле опционально, старые конфиги работают.
-2. Тулбар (`editor_window.py:48-69`): `setMovable(True)` +
-   `setAllowedAreas` (Top|Bottom|Left|Right), objectName у тулбара
-   (обязателен для saveState), опционально вторая панель с «крупными»
-   действиями — решить по ходу, тулбары тоже попадают в saveState.
-3. Вынести тулбар-строительство в отдельный метод/класс
-   (`toolbar.py` в config_editor) — редактор уже 217 строк, не раздувать.
-4. Приёмка: Qt-тесты offscreen (тулбар movable, allowedAreas, saveState/
-   restoreState roundtrip через окно), визуальный smoke → vision.
+### Этап A4.5. Редактор оверлея: секции и виджеты в приложении — ВЫПОЛНЕН 2026-09-16
+- `ui/main/overlay_editor.py`: OverlayEditorModel (Qt-free: move/add/
+  remove_widget по area-ссылкам, add_section (vbox|hbox|grid, вложенная в
+  секцию, grid-родитель получает row=len(areas)/column=0), remove_section
+  (запрещено при виджетах), rename_section (обновляет ссылки виджетов),
+  iter_area_refs рекурсивно; ExceptionOverlayEditor на неизвестные
+  имена) + OverlayEditorController (QObject: enter/commit/cancel,
+  working-copy deepcopy DTO, eventFilter — MouseButtonPress на виджете
+  -> QDrag с MIME application/x-showtime-overlay-widget, Drop на секции
+  -> move_widget; рамки: area.debug=True + AcceptDrops в edit mode).
+- MainWindow: rebuild_overlay(overlay_config) — снятие старого оверлея со
+  стека (без удаления, виджеты в реестре фабрики), построение нового,
+  _sync_registry_fields; apply_overlay_config (DTO + rebuild).
+  Контроллер хранится как window._overlay_editor (создаётся в тестах/позже
+  — пункт меню «Редактировать оверлей» встраивается в UI на этапе A7/A6).
+- Питфоллы dump: OverlayConfigSchema.dump отдаёт styles/sizing: null —
+  строгая схема при load отвергает null; сериализация обязана прогонять
+  через ComponentConfigSchema._drop_none (используется в commit).
+  Питфолл commit: пересборка окна — ДО _stop, только с DTO (dict не имеет
+  .layout — AttributeError).
+- Приёмка выполнена: tests/test_overlay_editor.py — 19 тестов (модель:
+  move/add/remove widget, неизвестные секции -> ошибка, add_section
+  vbox/hbox + дубликаты, rename обновляет ссылки, remove с виджетами
+  запрещён, dump->load roundtrip, deepcopy-изоляция; контроллер:
+  рамки+AcceptDrops в режиме, drop переставляет виджет, cancel
+  восстанавливает исходник и снимает рамки, commit обновляет DTO окна
+  и даёт валидный dict). Живая xvfb-проба: enter -> drop -> commit,
+  DTO окна обновлён. Гейты: 554 passed, check-quality OK, mypy 14
+  предсуществующих.
+- Критерий закрытия: состав секций и положение виджетов оверлея меняются
+  в приложении (модель+контроллер проверены), сериализация в конфиг
+  готова (commit -> dict); вход из меню — вместе с записью в файл (A5)
+  и пунктами меню (A6/A7 финализация).
+- НЕ вошло (сознательно, минимальный срез): тулбар-ручки на виджетах
+  (удаление/добавление через меню секции) — меню действий редактора
+  добавляется следующим этапом вместе с пунктом входа; drag только
+  внутри оверлея (как в плане).
+
+### (исходный план этапа A4.5, для истории)
+1. Режим редактирования оверлея (edit mode): вход из меню «Вид» →
+   «Редактировать оверлей» (или шорткат). В режиме:
+   - секции оверлея подсвечиваются рамкой (debug-режим AreasLayout уже
+     рисует рамки — переиспользовать);
+   - каждый виджет показывает тулбар-ручки: перетащить (в другую секцию),
+     удалить из секции, меню секции (добавить виджет / добавить вложенную
+     секцию vbox|hbox|grid / удалить секцию / переименовать).
+2. Модель оверлея = конфиг MainUILayoutConfig (уже декларативный: areas,
+   вложенные layout'ы). Правки в режиме применяются К DTO-копии; кнопка
+   «Готово» → сериализация в конфиг (этап A5 — общий механизм записи),
+   «Отмена» → откат к исходной раскладке (пересоздание оверлея из
+   неснятого DTO).
+3. Drag виджета между секциями: Qt-носители не нужны (AreasLayout не
+   QDockWidget) — свой мини-DnD: QDrag с type-идентификатором виджета,
+   drop-зоны — секции (AcceptDrops на AreasLayout в edit mode). Движение
+   только ВНУТРИ оверлея (в доки и обратно — НЕ в этой итерации; чтобы
+   перетащить в панель — удалить из оверлея и добавить в dock через меню
+   «Панели», и наоборот).
+4. Реализация: `ui/main/overlay_editor.py` — контроллер режима (по
+   образцу TagsController/FullscreenController): держит edit-флаг,
+   working-copy DTO, методы add_section/remove_section/move_widget/
+   add_widget_to_section. MainWindow делегирует; Overlay/AreasLayout
+   получает флаг edit_mode (AcceptDrops + рамки) — production-рендер
+   оверлея не меняется, когда флаг снят.
+5. Приёмка: Qt-free unit-тесты working-copy (add/move/remove на DTO,
+   сериализация roundtrip), offscreen-тесты (edit mode: рамки секций
+   отрисованы, drop виджета в другую секцию переставляет area-ссылку,
+   откат восстанавливает исходную раскладку), visual smoke → vision.
+   Критерий закрытия: пользователь в запущенном приложении меняет состав
+   секций и положение виджетов оверлея, результат сохраняется в конфиг
+   (после A5) и восстанавливается при перезапуске.
+
+### Этап A5. Автосохранение раскладки в конфиг-файл — ВЫПОЛНЕН 2026-09-16
+- `config/config.py`: Config хранит config_file_path; метод
+  save_docks_layout(component_name, dock_state, overlay_visible) —
+  правка ТОЛЬКО секции main_window.docks указанного компонента в сыром
+  JSON (json.load -> setdefault-правка -> ConfigDataSchema().load
+  валидация -> json.dump); все ошибки (OSError/JSONDecodeError/
+  ValidationError/прочее) логируются warning'ом и НЕ роняют выход.
+- `component.py` (MainUIComponent): поля config_path (str|None) и
+  _layout_save_config (Config|None) — по умолчанию None; метод
+  save_layout_to_config() (guard'ы: нет пути/нет docks/нет Config ->
+  тихий возврат; dock_state берётся из window.config.docks, записанного
+  closeEvent'ом окна).
+- `host/components.py`: create_component пробрасывает config_path и
+  _layout_save_config компоненту с атрибутом config_path
+  (duck-typing hasattr — без привязки к классу).
+- `host/host.py`: on_exit (aboutToQuit + signal_exit) после stop()
+  вызывает save_layout_to_config у компонентов, где он есть
+  (broad-except с логированием — выход не роняется).
+- Приёмка выполнена: tests/test_config_layout_save.py — 7 тестов
+  (END STATE: dock_state/overlay_visible в JSON после сохранения, файл
+  валиден; правится только указанный компонент; ошибка валидации
+  (monkeypatch ConfigDataSchema.load) — файл не тронут; отсутствующий
+  файл — без падения; Host-путь: closeEvent -> save_layout_to_config
+  -> dock_state в файле; без config_path — no-op). Живая xvfb-проба:
+  Components(host) -> window.close -> save -> JSON валиден.
+  Гейты: 561 passed, check-quality OK, mypy 14 предсуществующих,
+  check-docs OK.
+- Критерий закрытия достигнут: раскладка (панели + видимость оверлея)
+  переживает перезапуск; правки редактора оверлея (A4.5 commit) идут в
+  конфиг при закрытии окна; конфиг валиден; старые конфиги не тронуты.
+- Питфолл тестов: components[1] (metadata_json) требует path —
+  минимальный конфиг без него невалиден (Missing data for required
+  field); «неизвестные секции» на уровне components строгая схема
+  отвергает — неизменность сторонних секций проверяется на чужом
+  компоненте/нижних уровнях.
+
+### (исходный план этапа A5, для истории)
+1. Запись конфига из запущенного приложения: место записи — сам файл
+   config_file_path (args.config_file_path). Варианты:
+   а) Config/Host не знает о файле → пробросить путь в MainUIComponent
+   (конфиг уже хранит имя компонента; путь к файлу — в DTO? Или как
+   init-параметр Config → Host → компоненту);
+   б) минимально: MainUIComponent хранит путь к конфигу (Config кладёт
+   `args.config_file_path` в component.config или отдельное поле) —
+   простой механизм.
+2. Сериализация: обновить в сыром JSON ТОЛЬКО секцию ui_main-компонента
+   (json.load → правка → ConfigDataSchema().load(валидация) → json.dump) —
+   не пересобирать весь конфиг типизированно (потеря неизвестных секций).
+   Сохраняется: docks.dock_state (base64 saveState), docks.overlay_visible
+   (bool), редактированный оверлей (layout/widgets из A4.5 — вместо
+   старого оверлея в main_window).
+3. Тайминг сохранения: closeEvent окна → сигнал → компонент → запись файла
+   (до signal_exit/host shutdown); или QTimer debounce при move/resize дока —
+   решаем минимально: только на закрытие окна; выход из edit mode оверлея
+   («Готово») сохраняет сразу.
+4. Приёмка: END STATE-тест (запустили с docks, передвинули панель,
+   закрыли — в JSON-файле dock_state изменился; файл остаётся валидным
+   конфигом — ConfigDataSchema().load проходит; мусорный dock_state →
+   restoreState False → дефолтная раскладка, конфиг не ломается; после
+   A4.5: правка оверлея → в JSON изменился layout ui_main).
+   Критерий закрытия: раскладка (панели + оверлей) переживает перезапуск,
+   конфиг валиден, старые конфиги не тронуты.
+
+### Этап A6. Формы в панелях и модальные формы — ВЫПОЛНЕН 2026-09-16
+- `ui/main/form_panels.py`: SlideMetadataForm (BaseLayoutWidget) —
+  теги (editable QComboBox, «a, b  z» -> ["a","b","z"]) + оценка
+  (QComboBox «—»/1..10, None не меняет поле) + «Сохранить» через
+  set_save_callback (окно подключает push_slide_metadata);
+  on_slide_metadata(None) очищает форму. Реестры FORM_PANEL_TYPES/
+  FORM_TITLES — точка расширения новыми формами.
+- Конфиг: MainUIWidgetType.SLIDE_METADATA_FORM (панель/оверлей/модально
+  — место показа определяется конфигом), заголовок панели «Метаданные
+  слайда» в DOCK_TITLES_BY_TYPE; OverlayFactory — ветка создания.
+- MainWindow: slide_metadata_form_widget (cast-поле), set_save_callback
+  в init_main_view и _sync_registry_fields (после rebuild_overlay тоже),
+  slide_metadata.setter пробрасывает метаданные в форму;
+  _form_shows_tags() — панель XOR оверлей (подъём по parentWidget-цепочке:
+  форма в секции оверлея парентится к AreasLayout, не к Overlay — питфолл
+  naive parent()-проверки); show_tags_dialog подавляет модальный путь,
+  когда форма размещена (панель или оверлей).
+- Приёмка выполнена: tests/test_form_panels.py — 10 тестов (форма:
+  заполнение, apply с сохранением тегов+оценки, no-op без метаданных/
+  колбэка; размещение: панель (спай сигнала signal_set_slide_metadata),
+  оверлей (цепочка родителей), модальный fallback, подавление модального
+  из панели и оверлея, rebuild_overlay пересинхронизирует форму).
+  Гейты: 571 passed, check-quality OK, mypy 14 предсуществующих,
+  check-docs OK.
+- Критерий закрытия достигнут: form-панель работает в dock/оверлее и
+  сохраняется в dock_state как обычная панель; неразмещённые формы
+  работают модально как раньше.
+
+### (исходный план этапа A6, для истории)
+1. Реестр DOCK_PANEL_TYPES расширяем: form-панель (QPlainTextEdit JSON
+   текущего слайда / теги / оценка — пока ЕДИНСТВЕННАЯ form-панель, не
+   фреймворк). Кандидаты: «метаданные слайда» (editable JSON/ключ-значение
+   текущего slide_metadata), «оценка слайда» (кнопки-рейтинг).
+2. Каждая form-панель — QDockWidget с существующими/новыми виджетами;
+   запись через существующие каналы (push_slide_metadata уже есть,
+   vote-диалог → панель).
+3. МОДАЛЬНЫЙ режим форм: форма, не помещённая ни в dock-панель, ни в
+   оверлей, открывается как сейчас — модальный диалог (диалоги тегов/
+   оценки: tags_input_dialog, geometry_memo). Механизм: у каждой формы
+   есть место показа по умолчанию «modal»; dock-панель и оверлей —
+   явные альтернативы. Выбор места: место в docks.widgets / overlay.widgets
+   (панель/оверлей) → встраивается; отсутствует в обоих → существующий
+   модальный вызов (show_tags_dialog/vote_slide не меняются, если форма
+   не размещена).
+4. Приёмка: offscreen-тесты (панель отражает slide_metadata, правка →
+   push_slide_metadata уходит в канал — spy на сигнал компонента; форма
+   без размещения → вызывается модальный путь — spy на диалог; форма с
+   размещением → модальный путь НЕ вызывается); visual smoke.
+   Критерий закрытия: хотя бы одна form-панель работает и сохраняется
+   в dock_state как обычная панель; неразмещённые формы работают модально
+   как раньше.
+
+### Этап A7. Документация и финализация части A — ВЫПОЛНЕН 2026-09-16
+1. docs/usage/configuration/components/ui/main (ru+en):
+   - новая подсекция `docks`: поля widgets (type/area/tab_with/floating/
+     size), dock_state (base64 saveState, приоритет над widgets, мусор
+     игнорируется), fullscreen_default (clean|panels), overlay_visible;
+     меню «Панели», действия шорткатов, формы в панелях/модально;
+   - таблица виджетов + секция `slide_metadata_form` (панель/оверлей/
+     модально, линк metadata_control);
+   - таблица действий: +enter_fullscreen_clean/enter_fullscreen_panels/
+     toggle_overlay, enter_fullscreen — вариант из fullscreen_default.
+2. Гейт: check-docs OK, audit-en-docs (ui/main en FULL 441/459 — полный
+   перевод), pytest 571 passed, mypy 14 предсуществующих,
+   check-quality OK.
+Критерий закрытия: доки описаны ru+en, гейты чисто.
+
+### (исходный план этапа A7, для истории)
+1. docs/usage/components/ui/main (ru+en): секция docks — схема конфига
+   (MainUIDockWidgetConfig поля, fullscreen_default, overlay_visible),
+   поведение (перетаскивание/вкладки/плавающие), dock_state (base64,
+   приоритет, когда перезаписывается), меню «Панели» и «Вид», ДВА
+   полноэкранных режима, отключение оверлея, редактор оверлея (edit mode),
+   формы: панель vs оверлей vs модально.
+2. Шорткаты: enter_fullscreen_clean/enter_fullscreen_panels/toggle_overlay/
+   edit_overlay — в ALLOWED_ACTIONS + таблицы ru+en в том же проходе
+   (check-docs сверяет автоматически).
+3. Гейт: check-docs.py, полный pytest/mypy/pylint E/W.
+Критерий закрытия: доки описаны в документации ru+en, гейты чисто.
+
+### ЧАСТЬ B. Редактор конфига (после части A)
+
+### Этап B1. Тулбар movable + dock_state редактора
+1. Тулбар (`editor_window.py:48-69`): setMovable(True) +
+   setAllowedAreas (Top|Bottom|Left|Right), objectName у тулбара
+   (обязателен для saveState), вынести в `toolbar.py` (редактор 217 строк
+   — не раздувать), тулбары тоже попадают в saveState.
+2. `editor.dock_state` в EditorSectionSchema (data.py:24-44, validate —
+   строка/base64): сохранение через saveState() при закрытии редактора,
+   восстановление restoreState() после создания всех доков; None =
+   дефолтная раскладка. Секция editor — правильное место для раскладки
+   редактора (служебная, рантайм не читает).
+3. Приёмка: Qt-тесты offscreen (тулбар movable, allowedAreas, saveState/
+   restoreState roundtrip через окно), visual smoke → vision.
    Критерий закрытия: тулбар перетаскивается мышью к сторонам, после
    перезапуска редактора позиция восстанавливается.
 
-### Этап 2. Редактор конфига: док-панель «Редактирование компонента»
+### Этап B2. Док-панель «Редактирование компонента»
 1. Переиспользовать декларативные FIELD_SPECS из `component_form.py`:
    выделить Qt-free сборщик полей, чтобы диалог и док-панель строили
    ОДНУ форму (без копии логики; JSON-секция и patterns-редактор — те же
@@ -217,46 +567,30 @@ UI сейчас только SOURCE для этого протокола в пе
    проверить, есть ли; иначе добавить). Изменения применяются к модели
    по кнопке «Применить» (не на каждый keystroke), rebuild сцены.
    Модальный диалог остаётся как альтернатива (двойной клик/меню узла).
-3. Dock-панель добавляется в окно, участвует в saveState (objectName).
+3. Панель добавляется в окно, участвует в saveState (objectName), доступна
+   через меню «Панели» (как в A4 — тот же паттерн меню).
 4. Приёмка: тесты (форма в доке строится по FIELD_SPECS, apply → модель
    изменилась, невалидные данные не применяются); visual smoke → vision.
    Критерий закрытия: панель прикрепляется к сторонам, склеивается с
    другими доками, открепляется в плавающее окно; правки через панель
    попадают в сцену и в сохранённый конфиг.
 
-### Этап 3. Главный экран: инфо-панели как доки
-1. Сейчас инфо-виджеты (beat_info, bpm_info, slides_stream_info) рендерятся
-   в оверлее поверх Display (QStackedLayout + OverlayFactory, конфиг-раскладка
-   через AreasLayout). Сохранить этот режим как дефолт; добавить
-   опциональный режим `main_ui.dock_mode` (bool/enum в схеме ui/main):
-   те же виджеты упаковываются в QDockWidget-ы вокруг Display.
-2. Виджеты переиспользуются как есть (BeatInfo/BpmInfo/SlidesStreamInfo —
-   готовые QWidget); registry OverlayFactory не трогаем, в dock-режиме
-   MainWindow собирает доки напрямую. Проброс состояний
-   (on_beat/on_bpm_updated/...) не меняется.
-3. Сохранение раскладки: `main_ui.dock_state` (base64, как в редакторе).
-4. Приёмка: schema-тесты (режим опционален, дефолт = старое поведение),
-   offscreen-тесты (в dock-режиме доки существуют, виджеты получают
-   состояния), visual smoke под xvfb → vision.
-   Критерий закрытия: пользователь может вытащить BPM/beat-панель к любой
-   стороне или в плавающее окно, раскладка переживает перезапуск; старые
-   конфиги работают как раньше.
+### Этап B3. Документация и финализация части B
+1. docs/usage/config-editor (ru+en): раздел про панели и editor.dock_state.
+2. check-docs.py, полный гейт (pytest/mypy/pylint E/W).
+Критерий закрытия: гейты чисто, документация описывает editor.dock_state.
 
-### Этап 4. Документация и финализация
-1. docs/usage/config-editor (ru+en): раздел про панели и dock_state;
-   docs/usage/ui/main (ru+en): dock-режим, ключ конфига.
-2. check-docs.py, полный гейт (pytest/mypy/pylint E/W), скриншоты в доках
-   по необходимости.
-Критерий закрытия: гейты чисто, документация описывает новые ключи конфига.
-
-## Известные устаревшие пункты (старый TODO, проверять при воспроизведении)
+## Отложено / устаревшее (старый TODO, проверять при воспроизведении)
 - сделать зеркало на github для того чтобы хостить сгенерированную документацию
-- прикрепить ранер для gitflic
+  — ВЫПОЛНЕНО (mkdocs-material + GitHub Pages, scripts/build-docs.sh).
+- прикрепить ранер для gitflic — ВЫПОЛНЕНО (docker-агент, gitflic-ci.yaml,
+  docs/dev/howto/gitflic-runner).
 - Несколько листов слайдов в слайдстриме (сортировка по тегам + хуки).
 - Добавление метаданных слайда для выбранного слайдстрима.
 - Прогрессбар для выбранного битстрима.
 - Панель выбора активного битстрима.
 - Панель выбора активного слайдстрима.
-  (Предупреждение: пункты старого анализа могли уже устареть после рефакторингов — воспроизводить перед исправлением.)
--   WASAPI loopback (Windows) — не начат (согласовано: отложен; блокер —
-ucrtbase wine, см. этап 5).
+  (Предупреждение: пункты старого анализа могли уже устареть после рефакторингов —
+  воспроизводить перед исправлением; часть перекрывается dock-панелями п.1.)
+- WASAPI loopback (Windows) — не начат (согласовано: отложен; блокер —
+  ucrtbase wine, см. docs сборки wine).

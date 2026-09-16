@@ -9,6 +9,10 @@ from app.lib.dto.component.ui.main.config import (
     MainUIComponentConfig,
     MainUIDisplayConfig,
     MainUIDisplayScaleMode,
+    MainUIDockArea,
+    MainUIDockFullscreenDefault,
+    MainUIDocksConfig,
+    MainUIDockWidgetConfig,
     MainUIGridAreaConfig,
     MainUIGridLayoutColumnConfig,
     MainUIGridLayoutConfig,
@@ -215,6 +219,37 @@ class MainUIMainWindowOverlayConfigSchema(Schema):
         return MainUIMainWindowOverlayConfig(**data)
 
 
+class MainUIDockWidgetConfigSchema(Schema):
+    type = fields.Enum(MainUIWidgetType, by_value=True)
+    area = fields.Enum(MainUIDockArea, by_value=True)
+    tab_with = fields.String(allow_none=True)
+    floating = fields.Boolean(allow_none=True)
+    size = fields.Integer(allow_none=True)
+
+    @post_load
+    def _to_obj(self, data: dict[str, Any], **kwargs: Any) -> MainUIDockWidgetConfig:
+        return MainUIDockWidgetConfig(**data)
+
+
+class MainUIDocksConfigSchema(Schema):
+    widgets = fields.List(
+        fields.Nested(MainUIDockWidgetConfigSchema), load_default=list
+    )
+    # base64 QMainWindow.saveState(); валидность base64/раскладки
+    # проверяется restoreState при построении окна (мусор -> дефолт)
+    dock_state = fields.String(allow_none=True)
+    fullscreen_default = fields.Enum(
+        MainUIDockFullscreenDefault,
+        by_value=True,
+        load_default=MainUIDockFullscreenDefault.CLEAN,
+    )
+    overlay_visible = fields.Boolean(load_default=True)
+
+    @post_load
+    def _to_obj(self, data: dict[str, Any], **kwargs: Any) -> MainUIDocksConfig:
+        return MainUIDocksConfig(**data)
+
+
 class MainUIMainWindowShortcutConfigSchema(Schema):
     trigger = fields.String()
     action = fields.String(load_default=None)
@@ -241,6 +276,7 @@ class MainUIDisplayConfigSchema(Schema):
 
 class MainUIMainWindowConfigSchema(Schema):
     overlay = fields.Nested(MainUIMainWindowOverlayConfigSchema)
+    docks = fields.Nested(MainUIDocksConfigSchema)
     display = fields.Nested(MainUIDisplayConfigSchema)
     shortcuts = fields.List(
         fields.Nested(MainUIMainWindowShortcutConfigSchema), load_default=list

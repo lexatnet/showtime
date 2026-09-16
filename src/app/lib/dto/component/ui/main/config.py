@@ -19,6 +19,27 @@ class MainUIWidgetType(StrEnum):
     BEAT_INFO = auto()
     SLIDES_STREAM_INFO = auto()
     WAVEFORM_INFO = auto()
+    SLIDE_METADATA_FORM = auto()
+
+
+class MainUIDockArea(StrEnum):
+    """Зона главного окна для прикрепления dock-панели."""
+
+    LEFT = auto()
+    RIGHT = auto()
+    TOP = auto()
+    BOTTOM = auto()
+
+
+class MainUIDockFullscreenDefault(StrEnum):
+    """Полноэкранный режим по умолчанию для enter_fullscreen/toggle_fullscreen.
+
+    CLEAN — «чистый показ» (только дисплей + оверлей, доки скрыты),
+    PANELS — полный экран с видимыми dock-панелями.
+    """
+
+    CLEAN = auto()
+    PANELS = auto()
 
 
 class MainUIDisplayScaleMode(StrEnum):
@@ -134,16 +155,15 @@ class MainUISizingPolicyType(StrEnum):
     MAXIMUM = auto()
     # The sizeHint() is best, but the widget can be shrunk and still be
     # useful. The widget can be expanded, but there is no advantage to it
-    # being larger than sizeHint() (the default QWidget policy).
+    # being larger than the size provided by sizeHint(). (the default QWidget policy)
     PREFERRED = auto()
-    # The sizeHint() is a sensible size, but the widget can be shrunk and
-    # still be useful. The widget can make use of extra space, so it should
-    # get as much space as possible (e.g. the horizontal direction of a
-    # horizontal slider).
+    # The sizeHint() is a sensible size, but the widget can be shrunk and still
+    # be useful. The widget can make use of extra space, so it should
+    # get as much space as possible (e.g. a horizontal slider).
     EXPANDING = auto()
     # The sizeHint() is minimal, and sufficient. The widget can make use of
-    # extra space, so it should get as much space as possible (e.g. the
-    # horizontal direction of a horizontal slider).
+    # extra space, so it should get as much space as possible (e.g. the horizontal
+    # direction of a horizontal slider).
     MINIMUM_EXPANDING = auto()
     # The sizeHint() is ignored. The widget will get as much space as possible.
     IGNORED = auto()
@@ -178,6 +198,34 @@ class MainUIWidgetConfig:
     area: str
     styles: MainUIWidgetStylesConfig | None = None
     sizing: MainUIWidgetSizingConfig | None = None
+
+
+@dataclass(kw_only=True)
+class MainUIDockWidgetConfig:
+    """Размещение инфо-виджета/формы в dock-панели."""
+
+    type: MainUIWidgetType
+    area: MainUIDockArea
+    # имя типа (type.value), с которым панель стартует одной вкладкой
+    tab_with: str | None = None
+    # стартовое положение: плавающее окно (True) или прикреплённая панель
+    floating: bool | None = None
+    # стартовая ширина (левая/правая) или высота (верхняя/нижняя) зоны
+    size: int | None = None
+
+
+@dataclass(kw_only=True)
+class MainUIDocksConfig:
+    """Секция dock-панелей главного окна (None в main_window — старый режим)."""
+
+    widgets: list[MainUIDockWidgetConfig] = field(default_factory=list)
+    # base64 QMainWindow.saveState(): приоритет над widgets — если задан,
+    # раскладка восстанавливается из него (записывается при закрытии окна)
+    dock_state: str | None = None
+    # полноэкранный режим по умолчанию для enter/toggle_fullscreen
+    fullscreen_default: MainUIDockFullscreenDefault = MainUIDockFullscreenDefault.CLEAN
+    # оверлей показан при старте (toggle_overlay переключает во время работы)
+    overlay_visible: bool = True
 
 
 @dataclass(kw_only=True)
@@ -280,6 +328,7 @@ class MainUIDisplayConfig:
 @dataclass(kw_only=True)
 class MainUIMainWindowConfig:
     overlay: MainUIMainWindowOverlayConfig | None = None
+    docks: MainUIDocksConfig | None = None
     display: MainUIDisplayConfig | None = None
     shortcuts: list[MainUIMainWindowShortcutConfig] = field(
         default_factory=list[MainUIMainWindowShortcutConfig]

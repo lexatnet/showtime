@@ -43,7 +43,10 @@ flowchart TD
 | Действие | Описание |
 |---|---|
 | `toggle_fullscreen` | переключить полноэкранный режим |
-| `enter_fullscreen` | развернуть окно на весь экран |
+| `enter_fullscreen` | развернуть окно на весь экран (вариант из `docks.fullscreen_default`) |
+| `enter_fullscreen_clean` | полный экран «чистый показ»: дисплей + оверлей, панели скрыты |
+| `enter_fullscreen_panels` | полный экран «с панелями»: dock-панели видимы |
+| `toggle_overlay` | показать/скрыть оверлей над дисплеем |
 | `exit_fullscreen` | вернуть окно в развёрнутый режим |
 | `cancel_action` | выход из полноэкранного режима |
 | `display_next_slide` | следующий слайд |

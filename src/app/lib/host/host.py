@@ -82,3 +82,11 @@ class Host(QObject):
                     stop()
                 except Exception:  # pylint: disable=broad-exception-caught
                     logger.exception("stop failed on %s", component.objectName())
+            # ui_main: раскладка dock-панелей в конфиг-файл (этап A5) —
+            # ДО остановки, окно ещё живо; ошибки не роняют выход
+            save_layout = getattr(component, "save_layout_to_config", None)
+            if callable(save_layout):
+                try:
+                    save_layout()
+                except Exception:  # pylint: disable=broad-exception-caught
+                    logger.exception("layout save failed on %s", component.objectName())

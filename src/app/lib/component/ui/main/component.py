@@ -62,8 +62,17 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
     """UI-компонент: держит главное окно и каналы, связывает их между собой."""
 
     def __init__(self, /, parent, *, config) -> None:
-        """Инициализировать каналы окна и показать главное окно."""
+        """Инициализировать каналы окна и показать главное окно.
+
+        Args:
+            parent: QObject-родитель (хост).
+            config: DTO-конфигурация компонента.
+        """
         super().__init__(parent, config=config)
+        # путь конфиг-файла и Config-объект — для записи dock-раскладки
+        # (этап A5); проставляются хостом/Components после создания
+        self.config_path: str | None = None
+        self._layout_save_config = None
         self._slides_stream_channel: SlidesStreamChannel | None = None
         self._slides_stream_control_channel: SlidesStreamControlChannel | None = None
         self._beats_stream_channel: BeatsStreamChannel | None = None
@@ -424,6 +433,29 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
         )
         self.load_all_tags()
         self._request_audio_waveform_if_needed()
+
+    def save_layout_to_config(self) -> None:
+        """Сохранить dock-раскладку окна в конфиг-файл (закрытие окна, A5).
+
+        Работает только когда известен путь конфига (self.config_path) и
+        у окна есть docks-секция. Ошибки не роняют завершение приложения.
+        """
+        config_path = self.config_path
+        if not config_path:
+            return
+        window = self.ui_main_window
+        if window.config is None or window.config.docks is None:
+            return
+        docks = window.config.docks
+        config = getattr(self, "_layout_save_config", None)
+        if config is None:
+            self.logger.warning("config file access not wired — layout not saved")
+            return
+        config.save_docks_layout(
+            component_name=self.name,
+            dock_state=docks.dock_state,
+            overlay_visible=docks.overlay_visible,
+        )
 
     def _request_audio_waveform_if_needed(self) -> None:
         """Есть виджет осциллограммы — включить передачу огибающей у источника."""

@@ -45,7 +45,10 @@ List of available `action` values:
 | Action | Description |
 |---|---|
 | `toggle_fullscreen` | toggle fullscreen mode |
-| `enter_fullscreen` | maximize to fullscreen |
+| `enter_fullscreen` | maximize to fullscreen (variant from `docks.fullscreen_default`) |
+| `enter_fullscreen_clean` | fullscreen "clean show": display + overlay, panels hidden |
+| `enter_fullscreen_panels` | fullscreen "with panels": dock panels visible |
+| `toggle_overlay` | show/hide the overlay above the display |
 | `exit_fullscreen` | return to maximized mode |
 | `cancel_action` | exit fullscreen mode |
 | `display_next_slide` | display next slide |

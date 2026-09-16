@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QWidget
 from app.lib.component.ui.main.base_layout_widget import BaseLayoutWidget
 from app.lib.component.ui.main.beat_info import BeatInfo
 from app.lib.component.ui.main.bpm_info import BpmInfo
+from app.lib.component.ui.main.form_panels import FORM_PANEL_TYPES, SlideMetadataForm
 from app.lib.component.ui.main.overlay import Overlay
 from app.lib.component.ui.main.slides_stream_info import SlidesStreamInfo
 from app.lib.component.ui.main.spacer import Spacer
@@ -47,6 +48,23 @@ class OverlayFactory:
 
     def _create_widget(self, widget_type: MainUIWidgetType) -> BaseLayoutWidget | None:
         """Создать инфо-виджет по типу (каждый — максимум один)."""
+        return self._get_or_create_widget(widget_type)
+
+    def get_or_create_widget(
+        self, widget_type: MainUIWidgetType
+    ) -> BaseLayoutWidget | None:
+        """Публичный доступ к фабрике виджетов (dock-панели переиспользуют).
+
+        Виджет создаётся один раз и запоминается в реестре — тот же виджет
+        нельзя поместить и в оверлей, и в dock-панель (кросс-валидация
+        конфига запрещает дубли, а реестр делает это физически невозможным).
+        """
+        return self._get_or_create_widget(widget_type)
+
+    def _get_or_create_widget(
+        self, widget_type: MainUIWidgetType
+    ) -> BaseLayoutWidget | None:
+        """Создать инфо-виджет по типу (каждый — максимум один)."""
         key = widget_type.value
         if key in self.widget_registry:
             return self.widget_registry[key]
@@ -62,6 +80,8 @@ class OverlayFactory:
             widget = SlidesStreamInfo(self._parent)
         elif widget_type == MainUIWidgetType.WAVEFORM_INFO:
             widget = WaveformInfo(self._parent)
+        elif widget_type == MainUIWidgetType.SLIDE_METADATA_FORM:
+            widget = SlideMetadataForm(self._parent)
 
         if widget is not None:
             self.widget_registry[key] = widget

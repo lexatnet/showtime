@@ -42,6 +42,7 @@ def format_validation_error(messages, prefix: str = "") -> list[str]:
 @dataclass
 class Config:
     def __init__(self, args: ArgNamespace):
+        self.config_file_path: str = args.config_file_path
         self._config_data = self.parse_config_data(args.config_file_path)
         self.merge_args(args)
 
@@ -65,6 +66,42 @@ class Config:
     @property
     def connections(self) -> list[ConnectionConfig]:
         return self._config_data.connections
+
+    def save_docks_layout(
+        self, component_name: str, dock_state: str | None, overlay_visible: bool
+    ) -> None:
+        """Сохранить раскладку dock-панелей ui_main-компонента в конфиг-файл.
+
+        Обновляет ТОЛЬКО секцию main_window.docks указанного компонента
+        в сыром JSON (json.load -> правка -> валидация схемы -> json.dump),
+        не пересобирая весь конфиг типизированно — неизвестные секции
+        сохраняются как есть. Ошибки (чтение, валидация, запись)
+        логируются и не роняют завершение приложения.
+
+        Args:
+            component_name: имя ui_main-компонента.
+            dock_state: base64 saveState (None — не менять).
+            overlay_visible: стартовая видимость оверлея.
+        """
+        try:
+            with open(self.config_file_path, "r", encoding="utf-8") as config_file:
+                raw = json.load(config_file)
+            for component in raw.get("components", []):
+                if component.get("name") != component_name:
+                    continue
+                main_window = component.setdefault("main_window", {})
+                docks = main_window.setdefault("docks", {})
+                if dock_state is not None:
+                    docks["dock_state"] = dock_state
+                docks["overlay_visible"] = overlay_visible
+            # запись только если файл остаётся валидным конфигом
+            ConfigDataSchema().load(raw)
+            with open(self.config_file_path, "w", encoding="utf-8") as config_file:
+                json.dump(raw, config_file, indent=2, ensure_ascii=False)
+        except (OSError, json.JSONDecodeError, ValidationError) as error:
+            logger.warning("Docks layout save failed: %s", error)
+        except Exception as error:  # pylint: disable=broad-except
+            logger.warning("Docks layout save failed: %s", error)
 
 
 __all__ = [

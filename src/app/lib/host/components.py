@@ -42,6 +42,11 @@ class Components:
         klass: Type[BaseComponent[Any]] = _map[config.type]
         logger.info("component config %s.", config)
         component = klass(parent=self.host, config=config)
+        # ui_main: проброс пути и Config-объекта для записи dock-раскладки
+        # (этап A5) — проверка duck-typing'ом (hasattr), не по типу
+        if hasattr(component, "config_path"):
+            component.config_path = self.host.config.config_file_path  # type: ignore[attr-defined]
+            component._layout_save_config = self.host.config  # type: ignore[attr-defined]
         logger.info("component %s created.", config.name)
         return component
 
