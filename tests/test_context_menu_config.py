@@ -70,7 +70,7 @@ class TestContextMenu:
         menu.deleteLater()
 
     def test_panels_submenu_checked(self, window, qapp):
-        """Чекбоксы панелей отражают текущий набор доков."""
+        """Подменю панели: чекбокс вкладки отражает состав панели (A10)."""
         from PySide6.QtWidgets import QMenu
 
         from app.lib.component.ui.main.context_menu import build_context_menu
@@ -78,8 +78,23 @@ class TestContextMenu:
         menu = QMenu()
         build_context_menu(window, menu)
         panels = next(a for a in menu.actions() if a.text() == "&Панели").menu()
-        bpm = next(a for a in panels.actions() if a.text() == "BPM")
+        sub = next(
+            a for a in panels.actions() if a.objectName() == "docks_panel/bpm_info"
+        ).menu()
+        bpm = next(a for a in sub.actions() if a.objectName() == "docks_menu/bpm_info")
         assert bpm.isChecked()
+        assert (
+            next(
+                a
+                for a in sub.actions()
+                if a.objectName() == "docks_panel_remove/bpm_info"
+            ).text()
+            == "Убрать панель"
+        )
+        # размещённый тип не дублируется плоским чекбоксом верхнего уровня
+        assert all(
+            a.objectName() != "docks_menu/bpm_info" for a in panels.actions()
+        )
         menu.deleteLater()
 
     def test_overlay_edit_item_when_overlay_present(self, window, qapp):

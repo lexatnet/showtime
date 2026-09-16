@@ -1,5 +1,7 @@
 """Тесты этапа A1: схема docks (load/dump) и DockFactory (offscreen)."""
 
+from typing import cast
+
 import pytest
 
 from app.lib.config.component.schema import ComponentConfigSchema
@@ -7,6 +9,7 @@ from app.lib.config.component.ui.main.schema import MainUIComponentConfigSchema
 from app.lib.dto.component.ui.main.config import (
     MainUIComponentConfig,
     MainUIDockArea,
+    MainUIDockPanelConfig,
     MainUIDocksConfig,
     MainUIDockWidgetConfig,
     MainUIWidgetType,
@@ -124,12 +127,13 @@ class TestDockFactory:
         return DockFactory(window, overlay_factory), window, overlay_factory
 
     def test_create_docks(self, factory):
-        """Панели создаются: objectName, заголовок, зона, контент в реестре."""
+        """Панели создаются: objectName, заголовок, зона, вкладка в реестре."""
         factory_obj, window, overlay_factory = factory
         config = MainUIDocksConfig(
-            widgets=[
-                MainUIDockWidgetConfig(
-                    type=MainUIWidgetType.BPM_INFO,
+            panels=[
+                MainUIDockPanelConfig(
+                    id="bpm_info",
+                    tabs=[MainUIWidgetType.BPM_INFO],
                     area=MainUIDockArea.LEFT,
                     size=200,
                 )
@@ -137,65 +141,174 @@ class TestDockFactory:
         )
         docks = factory_obj.create_docks(config)
         assert set(docks) == {"bpm_info"}
-        dock = docks["bpm_info"]
+        dock = factory_obj.panels["bpm_info"]
         assert dock.objectName() == "dock/bpm_info"
         assert window.dockWidgetArea(dock).name == "LeftDockWidgetArea"
         # контент в реестре фабрики виджетов — проброс состояний работает
-        assert overlay_factory.widget_registry["bpm_info"] is dock.widget()
+        # pylint: disable-next=no-name-in-module
+        from PySide6.QtWidgets import QTabWidget
+
+        tabs = dock.widget()
+        assert isinstance(tabs, QTabWidget)
+        assert overlay_factory.widget_registry["bpm_info"] is tabs.widget(0)
+
+    def test_multi_tab_panel(self, factory):
+        """Панель-контейнер: несколько виджетов вкладками в одной панели."""
+        factory_obj, _, overlay_factory = factory
+        config = MainUIDocksConfig(
+            panels=[
+                MainUIDockPanelConfig(
+                    id="mix",
+                    title="Микс",
+                    tabs=[MainUIWidgetType.BPM_INFO, MainUIWidgetType.BEAT_INFO],
+                )
+            ]
+        )
+        factory_obj.create_docks(config)
+        dock = factory_obj.panels["mix"]
+        # pylint: disable-next=no-name-in-module
+        from PySide6.QtWidgets import QTabWidget
+
+        tabs = dock.widget()
+        assert isinstance(tabs, QTabWidget)
+        assert [tabs.tabText(i) for i in range(tabs.count())] == ["BPM", "Бит"]
+        # оба типа размещены (индекс docks) и ссылаются на одну панель
+        assert factory_obj.docks["bpm_info"] is dock
+        assert factory_obj.docks["beat_info"] is dock
+        assert overlay_factory.widget_registry["bpm_info"] is tabs.widget(0)
+        assert overlay_factory.widget_registry["beat_info"] is tabs.widget(1)
 
     def test_tab_with_tabifies(self, factory):
-        """tab_with: панель становится вкладкой поверх указанной."""
+        """tab_with: панель становится dock-вкладкой поверх указанной."""
         factory_obj, window, _ = factory
         config = MainUIDocksConfig(
-            widgets=[
-                MainUIDockWidgetConfig(
-                    type=MainUIWidgetType.BPM_INFO, area=MainUIDockArea.LEFT
+            panels=[
+                MainUIDockPanelConfig(
+                    id="bpm_info", tabs=[MainUIWidgetType.BPM_INFO], area=MainUIDockArea.LEFT
                 ),
-                MainUIDockWidgetConfig(
-                    type=MainUIWidgetType.BEAT_INFO,
+                MainUIDockPanelConfig(
+                    id="beat_info",
+                    tabs=[MainUIWidgetType.BEAT_INFO],
                     area=MainUIDockArea.LEFT,
                     tab_with="bpm_info",
                 ),
             ]
         )
-        docks = factory_obj.create_docks(config)
-        tabified = window.tabifiedDockWidgets(docks["bpm_info"])
-        assert docks["beat_info"] in tabified
+        factory_obj.create_docks(config)
+        tabified = window.tabifiedDockWidgets(factory_obj.panels["bpm_info"])
+        assert factory_obj.panels["beat_info"] in tabified
 
     def test_floating(self, factory):
         factory_obj, _, _ = factory
         config = MainUIDocksConfig(
-            widgets=[
-                MainUIDockWidgetConfig(
-                    type=MainUIWidgetType.BPM_INFO,
+            panels=[
+                MainUIDockPanelConfig(
+                    id="bpm_info",
+                    tabs=[MainUIWidgetType.BPM_INFO],
                     area=MainUIDockArea.BOTTOM,
                     floating=True,
                 )
             ]
         )
-        docks = factory_obj.create_docks(config)
-        assert docks["bpm_info"].isFloating()
+        factory_obj.create_docks(config)
+        assert factory_obj.panels["bpm_info"].isFloating()
 
-    def test_remove_dock_keeps_widget_in_registry(self, factory):
-        """remove_dock снимает панель, виджет остаётся в реестре фабрики."""
+    def test_remove_panel_keeps_widgets_in_registry(self, factory):
+        """remove_panel снимает панель, вкладки-виджеты остаются в реестре."""
         factory_obj, window, overlay_factory = factory
         config = MainUIDocksConfig(
-            widgets=[
-                MainUIDockWidgetConfig(
-                    type=MainUIWidgetType.BPM_INFO, area=MainUIDockArea.TOP
+            panels=[
+                MainUIDockPanelConfig(
+                    id="mix",
+                    tabs=[MainUIWidgetType.BPM_INFO, MainUIWidgetType.BEAT_INFO],
+                    area=MainUIDockArea.TOP,
                 )
             ]
         )
-        docks = factory_obj.create_docks(config)
-        widget = docks["bpm_info"].widget()
-        factory_obj.remove_dock(MainUIWidgetType.BPM_INFO)
+        factory_obj.create_docks(config)
+        widgets = [overlay_factory.widget_registry[t.value] for t in (
+            MainUIWidgetType.BPM_INFO, MainUIWidgetType.BEAT_INFO
+        )]
+        factory_obj.remove_panel("mix")
+        assert factory_obj.panels == {}
         assert factory_obj.docks == {}
-        # виджет жив и остался в реестре — повторное добавление переиспользует
-        assert overlay_factory.widget_registry["bpm_info"] is widget
-        factory_obj.add_dock(
-            MainUIDockWidgetConfig(
-                type=MainUIWidgetType.BPM_INFO, area=MainUIDockArea.TOP
+        # виджеты живы и остались в реестре — повторное добавление переиспользует
+        assert overlay_factory.widget_registry["bpm_info"] is widgets[0]
+        assert overlay_factory.widget_registry["beat_info"] is widgets[1]
+        factory_obj.add_panel(
+            MainUIDockPanelConfig(
+                id="bpm_info", tabs=[MainUIWidgetType.BPM_INFO], area=MainUIDockArea.TOP
             )
         )
         assert set(factory_obj.docks) == {"bpm_info"}
         window.deleteLater()
+
+    def test_add_remove_tab(self, factory):
+        """add_tab/remove_tab: вкладка входит и выходит, последняя удаляет панель."""
+        factory_obj, _, overlay_factory = factory
+        factory_obj.create_docks(
+            MainUIDocksConfig(
+                panels=[
+                    MainUIDockPanelConfig(
+                        id="mix", tabs=[MainUIWidgetType.BPM_INFO]
+                    )
+                ]
+            )
+        )
+        assert factory_obj.add_tab("mix", MainUIWidgetType.BEAT_INFO)
+        assert not factory_obj.add_tab(
+            "mix", MainUIWidgetType.BEAT_INFO
+        )  # тип уже размещён
+        assert set(factory_obj.docks) == {"bpm_info", "beat_info"}
+        # pylint: disable-next=no-name-in-module
+        from PySide6.QtWidgets import QTabWidget
+
+        tabs = factory_obj.panels["mix"].widget()
+        assert isinstance(tabs, QTabWidget) and tabs.count() == 2
+        factory_obj.remove_tab("mix", MainUIWidgetType.BEAT_INFO)
+        beat_widget = overlay_factory.widget_registry["beat_info"]
+        assert beat_widget is not None
+        assert beat_widget.parent() is factory_obj._window
+        assert set(factory_obj.docks) == {"bpm_info"}
+        # снятие последней вкладки удаляет панель
+        factory_obj.remove_tab("mix", MainUIWidgetType.BPM_INFO)
+        assert factory_obj.panels == {}
+        assert factory_obj.docks == {}
+
+    def test_legacy_config_still_restores_dock_state(self, factory):
+        """Легаси: панель id = type.value — старый dock_state восстанавливается."""
+        import base64
+
+        factory_obj, window, _ = factory
+        factory_obj.create_docks(
+            MainUIDocksConfig(
+                panels=[
+                    MainUIDockPanelConfig(
+                        id="bpm_info",
+                        tabs=[MainUIWidgetType.BPM_INFO],
+                        area=MainUIDockArea.LEFT,
+                    )
+                ]
+            )
+        )
+        state = base64.b64encode(bytes(window.saveState())).decode()
+        # pylint: disable-next=no-name-in-module
+        from PySide6.QtWidgets import QMainWindow
+
+        window2 = QMainWindow()
+        from app.lib.component.ui.main.dock_factory import DockFactory as _DF
+
+        factory2 = _DF(window2, factory_obj._overlay_factory)
+        # миграция на load: widgets -> панель с id = type.value
+        from app.lib.config.component.ui.main.schema import MainUIDocksConfigSchema
+
+        migrated = MainUIDocksConfigSchema().load(
+            {"widgets": [{"type": "bpm_info", "area": "left"}]}
+        )
+        assert [p.id for p in migrated.panels] == ["bpm_info"]
+        factory2.create_docks(cast(MainUIDocksConfig, migrated))
+        assert window2.restoreState(base64.b64decode(state))
+        assert window2.dockWidgetArea(factory2.panels["bpm_info"]).name == (
+            "LeftDockWidgetArea"
+        )
+        window2.deleteLater()

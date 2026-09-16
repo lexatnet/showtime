@@ -94,7 +94,7 @@ class TestDockModeStructure:
         assert window_with_docks.beat_info_widget is not None
         assert (
             window_with_docks.bpm_info_widget
-            is window_with_docks.docks["bpm_info"].widget()
+            is window_with_docks._overlay_factory.widget_registry["bpm_info"]
         )
 
     def test_legacy_mode_without_docks(self, window_legacy):

@@ -215,11 +215,35 @@ class MainUIDockWidgetConfig:
 
 
 @dataclass(kw_only=True)
+class MainUIDockPanelConfig:
+    """Панель-контейнер: QDockWidget со вкладками (QTabWidget) из виджетов.
+
+    id — уникальное имя панели (objectName = ``dock/<id>``, ключ dock_state);
+    tabs — типы виджетов-вкладок (каждый тип максимум в одной панели или
+    секции оверлея — уникальность экземпляра); tab_with — id панели, с
+    которой панель стартует dock-вкладкой (tabifyDockWidget, старый
+    механизм Qt между ПАНЕЛЯМИ — не путать с вкладками внутри панели).
+    """
+
+    id: str
+    tabs: list[MainUIWidgetType] = field(default_factory=list)
+    title: str | None = None
+    area: MainUIDockArea = MainUIDockArea.RIGHT
+    tab_with: str | None = None
+    floating: bool | None = None
+    size: int | None = None
+
+
+@dataclass(kw_only=True)
 class MainUIDocksConfig:
     """Секция dock-панелей главного окна (None в main_window — старый режим)."""
 
+    # легаси-вход: «1 запись = 1 панель с 1 вкладкой», мигрируется в panels
+    # на load схемы; новой записью не наполняется
     widgets: list[MainUIDockWidgetConfig] = field(default_factory=list)
-    # base64 QMainWindow.saveState(): приоритет над widgets — если задан,
+    # панели-контейнеры (панель = QTabWidget из виджетов-вкладок)
+    panels: list[MainUIDockPanelConfig] = field(default_factory=list)
+    # base64 QMainWindow.saveState(): приоритет над panels — если задан,
     # раскладка восстанавливается из него (записывается при закрытии окна)
     dock_state: str | None = None
     # полноэкранный режим по умолчанию для enter/toggle_fullscreen

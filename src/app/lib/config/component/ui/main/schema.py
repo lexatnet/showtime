@@ -11,6 +11,7 @@ from app.lib.dto.component.ui.main.config import (
     MainUIDisplayScaleMode,
     MainUIDockArea,
     MainUIDockFullscreenDefault,
+    MainUIDockPanelConfig,
     MainUIDocksConfig,
     MainUIDockWidgetConfig,
     MainUIGridAreaConfig,
@@ -231,10 +232,74 @@ class MainUIDockWidgetConfigSchema(Schema):
         return MainUIDockWidgetConfig(**data)
 
 
+class MainUIDockPanelConfigSchema(Schema):
+    id = fields.String(required=True)
+    title = fields.String(allow_none=True, load_default=None)
+    area = fields.Enum(MainUIDockArea, by_value=True)
+    tab_with = fields.String(allow_none=True, load_default=None)
+    floating = fields.Boolean(allow_none=True)
+    size = fields.Integer(allow_none=True)
+    tabs = fields.List(fields.Enum(MainUIWidgetType, by_value=True), required=True)
+
+    @post_load
+    def _to_obj(self, data: dict[str, Any], **kwargs: Any) -> MainUIDockPanelConfig:
+        return MainUIDockPanelConfig(**data)
+
+
+def _migrate_legacy_widgets(docks: MainUIDocksConfig) -> None:
+    """Легаси-миграция: записи widgets -> панели по одной на виджет.
+
+    id панели = type.value: objectName ``dock/<id>`` совпадает со старым
+    ``dock/<type>``, поэтому dock_state старых конфигов восстанавливается
+    без миграции. tab_with ссылался на type.value — он же теперь id
+    синтезированной панели, ссылки остаются валидными.
+    """
+    if docks.panels or not docks.widgets:
+        return
+    docks.panels = [
+        MainUIDockPanelConfig(
+            id=widget.type.value,
+            tabs=[widget.type],
+            area=widget.area,
+            tab_with=widget.tab_with,
+            floating=widget.floating,
+            size=widget.size,
+        )
+        for widget in docks.widgets
+    ]
+
+
+def _validate_panels(docks: MainUIDocksConfig) -> None:
+    """Валидация панелей: уникальность id, tabs не пуст, тип не дублируется."""
+    from marshmallow import ValidationError
+
+    errors: dict[str, str] = {}
+    seen_ids: set[str] = set()
+    type_owner: dict[MainUIWidgetType, str] = {}
+    for i, panel in enumerate(docks.panels):
+        prefix = f"panels.{i}"
+        if panel.id in seen_ids:
+            errors[f"{prefix}.id"] = f"Duplicate panel id: {panel.id}"
+        seen_ids.add(panel.id)
+        if not panel.tabs:
+            errors[f"{prefix}.tabs"] = "Panel must contain at least one widget"
+        for tab_type in panel.tabs:
+            if tab_type in type_owner:
+                errors[f"{prefix}.tabs"] = (
+                    f"Widget type {tab_type.value} is already "
+                    f"in panel {type_owner[tab_type]!r}"
+                )
+            else:
+                type_owner[tab_type] = panel.id
+    if errors:
+        raise ValidationError(errors)
+
+
 class MainUIDocksConfigSchema(Schema):
     widgets = fields.List(
         fields.Nested(MainUIDockWidgetConfigSchema), load_default=list
     )
+    panels = fields.List(fields.Nested(MainUIDockPanelConfigSchema), load_default=list)
     # base64 QMainWindow.saveState(); валидность base64/раскладки
     # проверяется restoreState при построении окна (мусор -> дефолт)
     dock_state = fields.String(allow_none=True)
@@ -247,7 +312,10 @@ class MainUIDocksConfigSchema(Schema):
 
     @post_load
     def _to_obj(self, data: dict[str, Any], **kwargs: Any) -> MainUIDocksConfig:
-        return MainUIDocksConfig(**data)
+        docks = MainUIDocksConfig(**data)
+        _migrate_legacy_widgets(docks)
+        _validate_panels(docks)
+        return docks
 
 
 class MainUIMainWindowShortcutConfigSchema(Schema):

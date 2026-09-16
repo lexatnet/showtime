@@ -35,8 +35,8 @@ from app.lib.dto.component.metadata.metadata import Metadata
 from app.lib.dto.component.slides_source.slide import Slide
 from app.lib.dto.component.ui.main.config import (
     MainUIDockArea,
+    MainUIDockPanelConfig,
     MainUIDocksConfig,
-    MainUIDockWidgetConfig,
     MainUIMainWindowConfig,
     MainUIWidgetType,
 )
@@ -44,7 +44,8 @@ from app.lib.dto.component.ui.main.config import (
 from .beat_info import BeatInfo
 from .bpm_info import BpmInfo
 from .display import Display
-from .dock_factory import DOCK_TITLES_BY_TYPE, DockFactory
+from .dock_factory import DockFactory
+from .docks_menu import fill_panels_menu
 from .form_panels import SlideMetadataForm
 from .fullscreen_controller import FullscreenController
 from .overlay import Overlay
@@ -478,11 +479,11 @@ class MainWindow(QMainWindow):
     def _apply_docks_config(self, docks_config) -> None:
         """Применить секцию docks: снос текущих панелей, построение новых.
 
-        Виджеты остаются в реестре фабрики (remove_dock их перепарентит),
+        Виджеты остаются в реестре фабрики (remove_panel их перепарентит),
         поэтому смена набора не пересоздаёт инфо-виджеты.
         """
-        for widget_type in list(self.docks):
-            self._dock_factory.remove_dock(MainUIWidgetType(widget_type))
+        for panel_id in list(self._dock_factory.panels):
+            self._dock_factory.remove_panel(panel_id)
         self.docks = self._dock_factory.create_docks(docks_config)
         self._restore_dock_state(docks_config)
         self.overlay_visible = docks_config.overlay_visible
@@ -493,26 +494,19 @@ class MainWindow(QMainWindow):
     # --------------------------- меню панелей ---------------------------
 
     def build_docks_menu(self) -> None:
-        """Меню «Панели»: чекбокс на каждую dock-панель (добавить/убрать).
+        """Меню «Панели» (этап A10): подменю панелей, ленивое создание.
 
         Меню строится и для конфига без секции docks (pics-конфиг):
         первое включение панели создаёт секцию лениво (см. ensure_docks_config),
-        иначе панели нельзя было бы включить вообще ниоткуда.
+        иначе панели нельзя было бы включить вообще ниоткуда. Содержимое
+        пересобирается на aboutToShow — чекбоксы всегда отражают текущий
+        набор панелей и вкладок (build_docks_menu вызывается один раз).
         """
         if self.config is None:
             return
         menu = self.menuBar().addMenu("&Панели")
         menu.setObjectName("docks_menu")
-        for widget_type in DOCK_TITLES_BY_TYPE:
-            title = DOCK_TITLES_BY_TYPE[widget_type]
-            action = menu.addAction(title)
-            assert action is not None
-            action.setCheckable(True)
-            action.setObjectName(f"docks_menu/{widget_type.value}")
-            action.setChecked(widget_type.value in self.docks)
-            action.toggled.connect(
-                lambda checked, wt=widget_type: self.toggle_dock(checked, wt)
-            )
+        menu.aboutToShow.connect(lambda: fill_panels_menu(self, menu))
 
     def ensure_docks_config(self) -> MainUIDocksConfig | None:
         """Секция docks текущего конфига, создавая её при отсутствии.
@@ -538,16 +532,17 @@ class MainWindow(QMainWindow):
         return self.config.docks
 
     def toggle_dock(self, add: bool, widget_type: MainUIWidgetType) -> None:
-        """Добавить или убрать dock-панель по выбору в меню.
+        """Добавить или убрать вкладку-виджет в/из dock-панели по меню.
 
-        При добавлении отсутствующей в конфиге записи она создаётся
-        (зона right по умолчанию) — далее dock_state перезапишет
-        размещение при закрытии окна. Секция docks при необходимости
-        создаётся лениво (ensure_docks_config).
+        Панель создаётся лениво: выбор не-размещённого типа создаёт панель
+        «<заголовок типа>» с одной вкладкой (id = type.value). Если тип уже
+        числится за существующей панелью конфига (панель ещё не построена),
+        вкладка возвращается в неё. Снятие последней вкладки удаляет панель.
+        Секция docks при необходимости создаётся лениво (ensure_docks_config).
 
         Args:
-            add: True — добавить панель, False — убрать.
-            widget_type: тип инфо-виджета панели.
+            add: True — добавить вкладку/панель, False — убрать.
+            widget_type: тип инфо-виджета.
         """
         key = widget_type.value
         if add:
@@ -556,27 +551,78 @@ class MainWindow(QMainWindow):
             docks_config = self.ensure_docks_config()
             if docks_config is None:
                 return
-            dock_config = next(
-                (w for w in docks_config.widgets if w.type == widget_type),
+            panel_config = next(
+                (p for p in docks_config.panels if widget_type in p.tabs),
                 None,
             )
-            if dock_config is None:
-                dock_config = MainUIDockWidgetConfig(
-                    type=widget_type, area=MainUIDockArea.RIGHT
-                )
-                docks_config.widgets.append(dock_config)
-            dock = self._dock_factory.add_dock(dock_config)
-            if dock is not None:
+            if panel_config is not None and self._dock_factory.add_tab(
+                panel_config.id, widget_type
+            ):
+                dock = self._dock_factory.panels[panel_config.id]
                 dock.setVisible(True)
                 self._sync_registry_fields()
+                return
+            if panel_config is None:
+                panel_config = MainUIDockPanelConfig(
+                    id=key, tabs=[widget_type], area=MainUIDockArea.RIGHT
+                )
+                docks_config.panels.append(panel_config)
+            new_dock = self._dock_factory.add_panel(panel_config)
+            if new_dock is not None:
+                new_dock.setVisible(True)
+                self._sync_registry_fields()
         else:
-            self._dock_factory.remove_dock(widget_type)
+            panel_id = self._dock_factory.panel_id_for_type(widget_type)
+            if panel_id is not None:
+                self._dock_factory.remove_tab(panel_id, widget_type)
             # секция не создаётся ради снятия: если её и не было, записи нет
-            if self.config is not None and self.config.docks is not None:
-                self.config.docks.widgets = [
-                    w for w in self.config.docks.widgets if w.type != widget_type
-                ]
+            docks_config = self.config.docks if self.config is not None else None
+            if docks_config is not None:
+                for panel in docks_config.panels:
+                    panel.tabs = [t for t in panel.tabs if t != widget_type]
+                docks_config.panels = [p for p in docks_config.panels if p.tabs]
             self._sync_registry_fields()
+
+    def add_tab_to_panel(self, panel_id: str, widget_type: MainUIWidgetType) -> None:
+        """Добавить вкладку-виджет в СУЩЕСТВУЮЩУЮ панель (меню панелей, A10).
+
+        Вкладка в конфиге (docks.panels[i].tabs) и в панели синхронно;
+        тип, уже размещённый в другой панели, повторно не добавляется.
+
+        Args:
+            panel_id: id панели-контейнера.
+            widget_type: тип инфо-виджета.
+        """
+        if widget_type.value in self.docks:
+            return
+        docks_config = self.ensure_docks_config()
+        if docks_config is None:
+            return
+        if not self._dock_factory.add_tab(panel_id, widget_type):
+            return
+        panel = next((p for p in docks_config.panels if p.id == panel_id), None)
+        if panel is not None and widget_type not in panel.tabs:
+            panel.tabs.append(widget_type)
+        dock = self._dock_factory.panels.get(panel_id)
+        if dock is not None:
+            dock.setVisible(True)
+        self._sync_registry_fields()
+
+    def remove_dock_panel(self, panel_id: str) -> None:
+        """Убрать панель целиком со всеми вкладками (меню панелей, A10).
+
+        Панель снимается с окна и удаляется из конфига (docks.panels);
+        вкладки-виджеты остаются в реестре фабрики для повторного
+        добавления. Вызов с неизвестным id — no-op.
+
+        Args:
+            panel_id: id панели-контейнера.
+        """
+        self._dock_factory.remove_panel(panel_id)
+        docks_config = self.config.docks if self.config is not None else None
+        if docks_config is not None:
+            docks_config.panels = [p for p in docks_config.panels if p.id != panel_id]
+        self._sync_registry_fields()
 
     def _sync_registry_fields(self) -> None:
         """Обновить cast-поля проброса после изменения набора доков.

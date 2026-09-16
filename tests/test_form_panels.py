@@ -97,7 +97,13 @@ class TestPlacement:
         qapp.processEvents()
         assert "slide_metadata_form" in window.docks
         form = window.slide_metadata_form_widget
-        assert form is window.docks["slide_metadata_form"].widget()
+        assert form is window._overlay_factory.widget_registry["slide_metadata_form"]
+        # и физически это вкладка панели
+        # pylint: disable-next=no-name-in-module
+        from PySide6.QtWidgets import QTabWidget
+
+        tabs = window.docks["slide_metadata_form"].widget()
+        assert isinstance(tabs, QTabWidget) and tabs.indexOf(form) != -1  # type: ignore[arg-type]
         # проброс slide_metadata -> форма
         window.slide_metadata = Metadata(id="s1", tags=["t"], rate=3)
         assert form._tags_edit.currentText() == "t"

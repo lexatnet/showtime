@@ -606,6 +606,170 @@ TickScheduler, worker-декод слайдов + LRU-кеш, предсказа
   контекстного меню создана и видна, секция docks с записью появилась,
   dock_state записан при закрытии окна.
 
+### Этап A9. Панель-контейнер: панели с вкладками (QTabWidget) — ВЫПОЛНЕН 2026-09-16
+- DTO: MainUIDockPanelConfig (id/title/area/tab_with/floating/size,
+  tabs — типы вкладок); MainUIDocksConfig.panels (widgets остался как
+  легаси-вход). tab_with теперь ссылка на id панели — решено сохранить
+  ОБА механизма: dock-вкладки МЕЖДУ панелями (tabifyDockWidget) и
+  внутрипанельные вкладки (QTabWidget, «панель = контейнер»).
+- Схема: MainUIDockPanelConfigSchema + panels (load_default=list);
+  post_load: миграция легаси widgets -> панели (id = type.value, tabs =
+  [type], tab_with переносится — id синтезированной панели = type.value,
+  старые ссылки и СТАРЫЙ dock_state валидны без миграции конфигов);
+  валидация: уникальность id, tabs не пуст, тип не дублируется между
+  панелями. Кросс-валидация overlay vs docks.panels/widgets (один тип
+  не может жить и в оверлее, и в панели) — data.py
+  _validate_widget_placement (строгая схема отвергает весь конфиг).
+- DockFactory переписан: panels (id -> QDockWidget) + docks
+  (type.value -> панель-хозяин, ключи = реестр фабрики виджетов —
+  window.docks и меню продолжают работать по типам); add_panel/
+  remove_panel/add_tab/remove_tab (последняя вкладка = панель удалена),
+  panel_id_for_type; dock_widgets из реестра по ключам docks.
+  Питфоллы: (1) remove_panel обязан МУТИРОВАТЬ self.docks (window.docks —
+  та же ссылка, переприсваивание оставляло окно со старым набором);
+  (2) вкладки QTabWidget — child внутреннего stack: removeTab/снятие
+  панели требуют setParent(window)+hide ДО замены содержимого дока,
+  иначе C++ сносит виджет, нужный повторному добавлению.
+- MainWindow: toggle_dock — ленивое создание панели (id = type.value,
+  1 вкладка, зона right), добавление типа, числящегося за панелью
+  конфига, возвращает вкладку в неё; снятие чистит tabs панели в DTO
+  (пустая панель удаляется из конфига). _apply_docks_config сносит
+  панели по списку factory.panels. remove_dock/add_dock/
+  available_widget_configs удалены (не использовались).
+- Приёмка: tests/test_dock_panels.py — 12 (схема: load/roundtrip/миграция/
+  миграция пропускается при заданных panels; валидация (а)(в)+id; overlay
+  vs docks — panels и легаси-widgets, разъезд проходит). Обновлены
+  test_dock_factory (панельный API, мульти-вкладка, add/remove_tab,
+  легаси dock_state restore), test_docks_menu/test_docks_lazy_config
+  (контракт на panels), test_form_panels/test_main_window_docks
+  (реестр вместо dock.widget()). Живая xvfb-проба на pics-конфиге:
+  легаси-панели + toggle, dock_state при закрытии; панель-контейнер
+  2->3 вкладки, снятие, dock_state roundtrip. Гейты: 626 passed
+  (1 тайминговый флаки test_timeline_time_based), check-quality OK,
+  mypy 14 предсуществующих, check-docs OK.
+- Критерий закрытия достигнут: конфиг с panels строит панели-контейнеры
+  с вкладками; старые конфиги (widgets) работают без правки, старый
+  dock_state восстанавливается.
+
+### (исходный план этапа A9, для истории)
+Согласовано 2026-09-16: (1) панели — самостоятельные сущности с id
+(вариант «панель = контейнер»); (2) раскладка внутри панели — вкладки
+(QTabWidget); (3) уникальность «один экземпляр на тип» сохраняется
+(тип живёт не более чем в одной панели или одной секции оверлея;
+реестр фабрики и проброс состояний не меняются).
+1. DTO (`dto/component/ui/main/config.py`): `MainUIDockPanelConfig`
+   (id: str, title: str | None — дефолт из заголовков вкладок,
+   area: MainUIDockArea, tab_with: str | None — id панели, с которой
+   стартовать dock-вкладкой, floating: bool | None, size: int | None,
+   tabs: list[MainUIWidgetType]); `MainUIDocksConfig.panels:
+   list[MainUIDockPanelConfig] = []` — старое `widgets` остаётся в DTO
+   и схеме (только как вход для миграции).
+   Решено: ОБА механизма вкладок живут вместе — dock-вкладки панелей
+   (tab_with, tabifyDockWidget) и внутрипанельные вкладки (QTabWidget,
+   «панель = контейнер нескольких виджетов»).
+2. Схема (`config/component/ui/main/schema.py`):
+   MainUIDockPanelConfigSchema + Nested-список `panels` в
+   MainUIDocksConfigSchema (load_default=list). Легаси-миграция на load
+   (post_load docks-схемы): если panels пуст и widgets не пуст — синтез
+   панелей по одному на запись widgets (id = type.value, title/area/
+   tab_with/floating/size переносятся, tabs = [type]). tab_with ссылался
+   на type.value, а id синтезированной панели = type.value — старые
+   ссылки остаются валидными. Внутрипанельные вкладки — QTabWidget,
+   синтез строго «1 запись widgets = 1 панель с 1 вкладкой».
+   Следствие: objectName панели `dock/<id>` совпадает со старым
+   `dock/<type>` — СТАРЫЙ dock_state восстанавливается без миграции
+   (главный критерий совместимости).
+   Валидация: (а) тип встречается не более одного раза во всех tabs;
+   (б) тип из panels.tabs не присутствует и в overlay.widgets —
+   расширение `_validate_ui_widgets` (data.py); (в) tabs не пуст
+   (пустая панель не имеет смысла — QDockWidget с пустым QTabWidget).
+3. DockFactory: `create_docks` строит панели из `panels` (widgets
+   больше не читается — миграция на load схемы). Панель = QDockWidget
+   с QTabWidget (tabsClosable НЕТ — закрытие вкладки через меню, не
+   крестиком; movable вкладок — False до появления DnD).
+   API: add_panel(panel_config), remove_panel(id),
+   add_tab(panel_id, widget_type), remove_tab(panel_id, widget_type)
+   (снятие последней вкладки = remove_panel). dock_widgets() и
+   _registry_or_none переосмыслить: «виджет размещён в доке» = тип
+   входит в tabs какой-либо живой панели (индекс type -> panel_id).
+4. MainWindow: build_docks_menu/toggle_dock/ensure_docks_config
+   переписываются на панельную семантику (детали — этап A10); в A9
+   минимально: меню чекбоксами по вкладкам работает как раньше
+   (панель на тип, синтезированная), dock_state/restore/save по
+   objectName `dock/<id>`.
+5. Приёмка: схема-тесты (roundtrip panels; legacy-конфиг с widgets →
+   синтез; dock_state старого формата restore по objectName; валидация
+   (а)-(в) отклоняет), offscreen-тесты фабрики (панель с двумя
+   вкладками, add/remove_tab, снятие последней → панель исчезла,
+   виджет пережил удаление панели — питфолл remove_dock), живая
+   xvfb-проба на pics-конфиге (панель BPM старым конфигом, dock_state
+   восстановлен). Критерий закрытия: конфиг с panels строит панели с
+   вкладками; старые конфиги (widgets) работают без правки.
+
+### Этап A10. Меню панелей: добавление/удаление панелей и вкладок — ВЫПОЛНЕН 2026-09-16
+- `ui/main/docks_menu.py`: fill_panels_menu — общий строитель меню-бара и
+  контекстного меню: подменю на каждую живую панель (objectName
+  `docks_panel/<id>` на menuAction!) с чекбоксами всех типов виджетов
+  (отмечен = вкладка в панели; toggled -> add_tab_to_panel/toggle_dock off)
+  и пунктом «Убрать панель» (docks_panel_remove/<id> -> remove_dock_panel);
+  ниже — плоские чекбоксы ещё не размещённых типов (toggle_dock лениво
+  создаёт панель с одной вкладкой). Питфоллы: (1) setObjectName вешается
+  на sub.menuAction(), не на QMenu — иначе поиск по objectName не находит
+  подменю; (2) состояние чекбокса ставится ДО подключения toggled, иначе
+  программный setChecked триггерит добавление/удаление.
+- MainWindow.build_docks_menu: меню строится один раз, содержимое
+  пересобирается на aboutToShow (чекбоксы всегда отражают текущий набор;
+  два места правки меню сведены к одному).
+- MainWindow: add_tab_to_panel(panel_id, type) — вкладка в панель +
+  синхронно в docks.panels[i].tabs; remove_dock_panel(panel_id) — панель
+  целиком + чистка конфига (виджеты остаются в реестре). apply_config
+  (A8) уже работает по панелям (переписан в A9).
+- Доки ru+en (ui/main docks): panels (id/tabs/title/area/tab_with —
+  вкладки МЕЖДУ панелями vs вкладки ВНУТРИ панели), widgets объявлен
+  устаревшим форматом с автопереходом; меню панелей; форма-размещение
+  ссылается на docks.panels[*].tabs. check-docs OK.
+- Приёмка: tests/test_panels_menu.py — 7 (подменю отражает вкладки;
+  добавление/снятие вкладки чекбоксом синхронно с конфигом; снятие
+  последней вкладки удаляет панель из конфига; «Убрать панель»; aboutToShow
+  пересборка; контекстное меню — тот же строитель). Обновлены
+  test_docks_menu (подменю-структура + _open_panels_menu через
+  aboutToShow.emit()), test_docks_lazy_config (emit перед поиском
+  actions), test_context_menu_config (панельное подменю). Живая
+  xvfb-проба: подменю панели, добавление вкладки чекбоксом (3 в QTabWidget,
+  конфиг синхронен), пересборка меню, «Убрать панель», ленивая панель,
+  dock_state при закрытии. Гейты: 633 passed (1 тайминговый флаки
+  test_timeline_time_based), check-quality OK, mypy 14 предсуществующих,
+  check-docs OK.
+- Критерий закрытия достигнут: панель наполняется вкладками и удаляется
+  из меню в запущенном приложении, состав сохраняется в конфиг (A5) и
+  восстанавливается.
+
+### (исходный план этапа A10, для истории)
+1. Меню «Панели» (menu-бар + контекстное меню, context_menu.py):
+   - подменю на каждую живую панель: чекбоксы по всем типам реестра
+     (отмечен = вкладка в панели; выбор = add/remove_tab), пункт
+     «Убрать панель»;
+   - НЕТ «Новая панель…»: панель создаётся лениво — выбор
+     не-размещённого типа создаёт панель «<заголовок типа>» с одной
+     вкладкой (семантика прежнего toggle_dock, ничего нового для
+     пользователя).
+2. toggle/add-tab: добавление вкладки в существующую панель — правка
+   docks.panels (tabs), перестроение ТОЛЬКО этой панели (remove_panel +
+   add_panel — раскладка прочих панелей сохраняется; питфолл:
+   restoreState после изменения набора objectName молча съедает
+   раскладку — dock_state держать в DTO согласованным, при перестроении
+   панели восстанавливать её положение из текущего saveState ДО снятия).
+   Приёмка конфиг-записи: docks.panels.
+3. apply_config (A8): _apply_docks_config сносит/строит по panels;
+   семантика «секции docks нет в новом конфиге» — как в ФИКСЕ A8.
+4. Доки ru+en (ui/main docks-секция: panels, вкладки, миграция
+   widgets → панели) в том же проходе (check-docs).
+5. Приёмка: тесты меню (подменю панелей, чекбоксы вкладок, добавление
+   вкладки в существующую панель, снятие последней вкладки → панель
+   исчезла, apply_config), живая xvfb-проба. Критерий закрытия: в
+   запущенном приложении панель наполняется вкладками из меню,
+   состав сохраняется в конфиг (A5) и восстанавливается.
+
 ### Этап B1. Тулбар movable + dock_state редактора
 1. Тулбар (`editor_window.py:48-69`): setMovable(True) +
    setAllowedAreas (Top|Bottom|Left|Right), objectName у тулбара

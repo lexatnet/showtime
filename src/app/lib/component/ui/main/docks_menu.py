@@ -1,0 +1,106 @@
+"""Меню «Панели»: панели-контейнеры, вкладки, ленивое создание (этап A10).
+
+Единый строитель для меню-бара и контекстного меню: подменю на каждую
+живую панель (чекбоксы вкладок-типов + «Убрать панель»), ниже — плоские
+чекбоксы ещё не размещённых типов (выбор лениво создаёт панель с одной
+вкладкой). Содержимое пересобирается на aboutToShow — чекбоксы всегда
+отражают текущий набор панелей и вкладок.
+"""
+
+from typing import TYPE_CHECKING
+
+# pylint: disable-next=no-name-in-module
+from PySide6.QtWidgets import QMenu
+
+from app.lib.dto.component.ui.main.config import MainUIWidgetType
+
+from .dock_factory import DOCK_TITLES_BY_TYPE
+
+if TYPE_CHECKING:
+    from .main_window import MainWindow
+
+
+def fill_panels_menu(window: "MainWindow", menu: QMenu) -> None:
+    """Наполнить меню «Панели» текущим состоянием панелей окна.
+
+    Args:
+        window: главное окно.
+        menu: пустое QMenu для наполнения (пересобирается с нуля).
+    """
+    menu.clear()
+    factory = window._dock_factory
+    # подменю на каждую живую панель
+    for panel_id in list(factory.panels):
+        dock = factory.panels[panel_id]
+        sub = menu.addMenu(dock.windowTitle())
+        assert sub is not None
+        sub.menuAction().setObjectName(f"docks_panel/{panel_id}")
+        for widget_type in _all_types():
+            _add_type_action(window, sub, widget_type, panel_id)
+        sub.addSeparator()
+        remove = sub.addAction("Убрать панель")
+        assert remove is not None
+        remove.setObjectName(f"docks_panel_remove/{panel_id}")
+        remove.triggered.connect(
+            lambda _checked=False, pid=panel_id: window.remove_dock_panel(pid)
+        )
+    # плоские чекбоксы ещё не размещённых типов (ленивое создание панели)
+    unplaced = [t for t in _all_types() if t.value not in window.docks]
+    if unplaced and factory.panels:
+        menu.addSeparator()
+    for widget_type in unplaced:
+        _add_type_action(window, menu, widget_type, None)
+
+
+def _all_types() -> list[MainUIWidgetType]:
+    """Все типы панельных виджетов в стабильном порядке."""
+    return sorted(MainUIWidgetType, key=lambda t: t.value)
+
+
+def _add_type_action(
+    window: "MainWindow",
+    menu: QMenu,
+    widget_type: MainUIWidgetType,
+    panel_id: str | None,
+) -> None:
+    """Чекбокс одного типа: отмечен = вкладка в панели ``panel_id``.
+
+    Состояние ставится ДО подключения toggled — программный setChecked
+    не должен триггерить добавление/удаление (питфолл Qt-слотов).
+    """
+    key = widget_type.value
+    action = menu.addAction(DOCK_TITLES_BY_TYPE.get(widget_type, key))
+    assert action is not None
+    action.setCheckable(True)
+    action.setObjectName(f"docks_menu/{key}")
+    factory = window._dock_factory
+    action.setChecked(
+        key in window.docks
+        and (panel_id is None or factory.panel_id_for_type(widget_type) == panel_id)
+    )
+    if panel_id is None:
+        action.toggled.connect(
+            lambda checked, wt=widget_type: window.toggle_dock(checked, wt)
+        )
+    else:
+        action.toggled.connect(
+            lambda checked, wt=widget_type, pid=panel_id: _toggle_in_panel(
+                window, checked, wt, pid
+            )
+        )
+
+
+def _toggle_in_panel(
+    window: "MainWindow",
+    checked: bool,
+    widget_type: MainUIWidgetType,
+    panel_id: str,
+) -> None:
+    """Чекбокс вкладки внутри подменю панели: добавить/снять вкладку."""
+    if checked:
+        window.add_tab_to_panel(panel_id, widget_type)
+    else:
+        window.toggle_dock(False, widget_type)
+
+
+__all__ = ["fill_panels_menu"]

@@ -140,6 +140,7 @@ class ConfigDataSchema(Schema):
         overlay = main_window.get("overlay") or {}
         layout = overlay.get("layout") or {}
         widgets = overlay.get("widgets") or []
+        docks = main_window.get("docks") or {}
 
         areas = layout.get("areas", [])
         area_names = {area.get("name") for area in areas}
@@ -173,6 +174,40 @@ class ConfigDataSchema(Schema):
             errors.setdefault("components", {}).setdefault(index, {}).setdefault(
                 "main_window", {}
             ).setdefault("overlay", {}).setdefault("layout", {})["areas"] = area_errors
+
+        self._validate_widget_placement(widgets, docks, errors, index)
+
+    def _validate_widget_placement(
+        self, widgets: list, docks: dict, errors: dict, index: int
+    ) -> None:
+        """Виджет размещён не более чем в одном месте: панель XOR оверлей."""
+        overlay_types: set[str] = {
+            w["type"]
+            for w in widgets
+            if isinstance(w, dict) and isinstance(w.get("type"), str)
+        }
+        dock_types: set[str] = set()
+        for panel in docks.get("panels") or []:
+            if not isinstance(panel, dict):
+                continue
+            dock_types.update(
+                t for t in (panel.get("tabs") or []) if isinstance(t, str)
+            )
+        # легаси-записи widgets тоже занимают тип
+        dock_types.update(
+            str(w["type"])
+            for w in docks.get("widgets") or []
+            if isinstance(w, dict) and isinstance(w.get("type"), str)
+        )
+        duplicated = sorted(overlay_types & dock_types)
+        if duplicated:
+            errors.setdefault("components", {}).setdefault(index, {}).setdefault(
+                "main_window", {}
+            )[
+                "docks"
+            ] = "Widget type(s) placed both in overlay and docks: " + ", ".join(
+                duplicated
+            )
 
     def _validate_widget(self, widget: dict, area_names: set) -> dict | None:
         error: dict = {}

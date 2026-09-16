@@ -11,8 +11,7 @@ from typing import TYPE_CHECKING
 # pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import QMenu
 
-from .dock_factory import DOCK_TITLES_BY_TYPE
-from .form_panels import FORM_TITLES
+from .docks_menu import fill_panels_menu
 
 if TYPE_CHECKING:
     from .main_window import MainWindow
@@ -37,33 +36,11 @@ def build_context_menu(window: "MainWindow", parent_menu: QMenu) -> None:
 
 
 def _fill_panels(window: "MainWindow", menu: QMenu) -> None:
-    """Вложенное меню «Панели»: чекбокс на каждый тип панели/формы."""
+    """Вложенное меню «Панели»: подменю панелей + ленивое создание (A10)."""
     panels = menu.addMenu("&Панели")
     assert panels is not None
-    titles: dict = dict(DOCK_TITLES_BY_TYPE)
-    for key, title in FORM_TITLES.items():
-        # формы добавляются как панели; тип ключа — строка реестра форм
-        widget_type = _widget_type_by_value(key)
-        if widget_type is not None:
-            titles[widget_type] = title
-    for widget_type in sorted(titles, key=lambda t: t.value):
-        action = panels.addAction(titles[widget_type])
-        assert action is not None
-        action.setCheckable(True)
-        action.setChecked(widget_type.value in window.docks)
-        action.toggled.connect(
-            lambda checked, wt=widget_type: window.toggle_dock(checked, wt)
-        )
-
-
-def _widget_type_by_value(value: str):
-    """MainUIWidgetType по строке (None — тип не существует)."""
-    from app.lib.dto.component.ui.main.config import MainUIWidgetType
-
-    try:
-        return MainUIWidgetType(value)
-    except ValueError:
-        return None
+    panels.setObjectName("docks_menu")
+    fill_panels_menu(window, panels)
 
 
 def _fill_view(window: "MainWindow", menu: QMenu) -> None:

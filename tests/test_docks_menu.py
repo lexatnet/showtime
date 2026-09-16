@@ -42,22 +42,34 @@ def window(qapp):
 
 
 class TestDocksMenu:
-    def test_menu_built(self, window):
-        """Меню «Панели» построено, чекбокс соответствует наличию панели."""
+    @staticmethod
+    def _open_panels_menu(window):
+        """Эмулировать открытие меню: aboutToShow пересобирает содержимое."""
         from PySide6.QtWidgets import QMenu
 
-        menus = [
+        menu = next(
             a for a in window.menuBar().actions() if a.text() == "&Панели"
-        ]
-        assert len(menus) == 1
-        menu = menus[0].menu()
+        ).menu()
         assert isinstance(menu, QMenu)
-        titles = [action.text() for action in menu.actions()]
-        assert "BPM" in titles
+        menu.aboutToShow.emit()
+        return menu
+
+    def test_menu_built(self, window):
+        """Меню «Панели»: подменю панели с чекбоксом вкладки (A10)."""
+        menu = self._open_panels_menu(window)
+        sub = next(
+            a for a in menu.actions() if a.objectName() == "docks_panel/bpm_info"
+        ).menu()
+        assert sub is not None
         bpm_action = next(
-            a for a in menu.actions() if a.objectName() == "docks_menu/bpm_info"
+            a for a in sub.actions() if a.objectName() == "docks_menu/bpm_info"
         )
         assert bpm_action.isChecked()
+        # ещё не размещённые типы — плоскими чекбоксами верхнего уровня
+        beat = next(
+            a for a in menu.actions() if a.objectName() == "docks_menu/beat_info"
+        )
+        assert not beat.isChecked()
 
     def test_menu_without_docks_section(self, qapp):
         """Конфиг без docks (pics-конфиг): меню строится, панели доступны.
@@ -67,12 +79,7 @@ class TestDocksMenu:
         (детали — tests/test_docks_lazy_config.py).
         """
         window = _load_window({"overlay": _OVERLAY})
-        from PySide6.QtWidgets import QMenu
-
-        menus = [a for a in window.menuBar().actions() if a.text() == "&Панели"]
-        assert len(menus) == 1
-        menu = menus[0].menu()
-        assert isinstance(menu, QMenu)
+        menu = self._open_panels_menu(window)
         actions = [a for a in menu.actions() if a.isCheckable()]
         assert actions
         assert not any(a.isChecked() for a in actions)
@@ -82,18 +89,16 @@ class TestDocksMenu:
 class TestToggleDock:
     def test_remove_and_readd(self, window, qapp):
         """Убрать панель через toggle, вернуть, виджет переиспользуется."""
-        widget = window.docks["bpm_info"].widget()
+        widget = window._overlay_factory.widget_registry["bpm_info"]
         window.toggle_dock(False, MainUIWidgetType.BPM_INFO)
         qapp.processEvents()
         assert "bpm_info" not in window.docks
         assert window.bpm_info_widget is None
-        # конфиг-запись убрана
+        # конфиг-запись убрана (панель с последней вкладкой удаляется)
         assert window.config is not None
         assert window.config.docks is not None
-        assert window.config.docks.widgets == []
+        assert window.config.docks.panels == []
         # виджет жив в реестре фабрики
-        from app.lib.component.ui.main.dock_factory import DOCK_TITLES_BY_TYPE
-
         assert widget is not None
         window.toggle_dock(True, MainUIWidgetType.BPM_INFO)
         qapp.processEvents()
@@ -101,21 +106,20 @@ class TestToggleDock:
         assert window.bpm_info_widget is widget
 
     def test_add_unknown_type_creates_config_entry(self, window, qapp):
-        """Добавление типа без записи в конфиге создаёт её (зона right)."""
+        """Добавление типа без записи в конфиге создаёт панель (зона right)."""
         window.toggle_dock(True, MainUIWidgetType.WAVEFORM_INFO)
         qapp.processEvents()
         assert set(window.docks) == {"bpm_info", "waveform_info"}
         assert window.waveform_info_widget is not None
         assert window.config is not None
         assert window.config.docks is not None
-        types = [w.type for w in window.config.docks.widgets]
-        assert MainUIWidgetType.WAVEFORM_INFO in types
-        area = next(
-            w.area
-            for w in window.config.docks.widgets
-            if w.type == MainUIWidgetType.WAVEFORM_INFO
+        panel = next(
+            p
+            for p in window.config.docks.panels
+            if MainUIWidgetType.WAVEFORM_INFO in p.tabs
         )
-        assert area.value == "right"
+        assert panel.area.value == "right"
+        assert panel.id == "waveform_info"
 
     def test_add_existing_type_is_noop(self, window):
         """Повторное добавление существующей панели ничего не меняет."""

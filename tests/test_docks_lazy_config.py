@@ -76,6 +76,7 @@ class TestDocksWithoutSection:
         assert len(menus) == 1
         menu = menus[0].menu()
         assert isinstance(menu, QMenu)
+        menu.aboutToShow.emit()
         bpm_action = next(
             a for a in menu.actions() if a.objectName() == "docks_menu/bpm_info"
         )
@@ -92,9 +93,13 @@ class TestDocksWithoutSection:
 
     def test_toggle_from_menu_bar_creates_section(self, bare_window, qapp):
         """Включение панели из меню-бара создаёт секцию и саму панель."""
+        from PySide6.QtWidgets import QMenu
+
         menu = next(
             a for a in bare_window.menuBar().actions() if a.text() == "&Панели"
         ).menu()
+        assert isinstance(menu, QMenu)
+        menu.aboutToShow.emit()
         action = next(
             a for a in menu.actions() if a.objectName() == "docks_menu/bpm_info"
         )
@@ -103,9 +108,7 @@ class TestDocksWithoutSection:
         assert set(bare_window.docks) == {"bpm_info"}
         assert bare_window.config is not None
         assert bare_window.config.docks is not None
-        assert [w.type for w in bare_window.config.docks.widgets] == [
-            MainUIWidgetType.BPM_INFO
-        ]
+        assert [p.id for p in bare_window.config.docks.panels] == ["bpm_info"]
 
     def test_toggle_from_context_menu_adds_panel(self, bare_window, qapp):
         """Пункт контекстного меню добавляет панель (END STATE, не сигнал).

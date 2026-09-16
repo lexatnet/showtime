@@ -94,17 +94,17 @@ Main window configuration section. Contains subsections: `overlay` (an overlay o
 ### `docks`
 
 Optional dock panels section: panels around the central display that can be
-dragged with the mouse, attached to window sides, grouped into tabs and
-detached into floating windows. The overlay (if configured) keeps working
-on top of the display simultaneously with the panels.
+dragged with the mouse, attached to window sides, grouped into dock tabs
+(`tab_with`) and detached into floating windows. The overlay (if configured)
+keeps working on top of the display simultaneously with the panels.
 
 ```json
 {
   "docks": {
-    "widgets": [
-      { "type": "bpm_info", "area": "right", "size": 240 },
-      { "type": "beat_info", "area": "right", "tab_with": "bpm_info" },
-      { "type": "waveform_info", "area": "bottom", "size": 120 }
+    "panels": [
+      { "id": "mix", "title": "Mix", "area": "right",
+        "tabs": ["bpm_info", "beat_info"] },
+      { "id": "audio", "tabs": ["waveform_info"], "area": "bottom", "size": 120 }
     ],
     "fullscreen_default": "clean",
     "overlay_visible": true
@@ -114,20 +114,41 @@ on top of the display simultaneously with the panels.
 
 Fields:
 
-- `widgets` - array of panels. Each panel:
-  - `type` - widget type (the same set as `overlay.widgets`), required;
-  - `area` - start zone: `left`, `right`, `top` or `bottom`, required;
-  - `tab_with` - type name of the panel to start tabbed with (optional);
-  - `floating` - start placement: floating window (`true`) or attached panel (optional);
-  - `size` - start width (left/right) or height (top/bottom) of the zone in pixels (optional);
-- `dock_state` - base64-serialized layout state (`QMainWindow.saveState`). Written automatically by the application when the window closes and takes priority over `widgets` (the layout is restored from it if valid; a garbage value is ignored — the layout from `widgets` is used);
-- `fullscreen_default` - fullscreen variant for `enter_fullscreen`/`toggle_fullscreen`: `clean` ("clean show": display + overlay, panels hidden) or `panels` (panels visible). Default: `clean`;
+- `panels` - array of panel containers. Each panel:
+  - `id` - unique panel name (the key of the `dock_state` layout), required;
+  - `tabs` - array of widget tab types for the panel (the same set as
+    `overlay.widgets`); each widget is one tab inside the panel, required
+    (at least one tab); one type can live in at most one panel or one
+    overlay section;
+  - `title` - panel title (optional; defaults to the first tab's title);
+  - `area` - start zone: `left`, `right`, `top` or `bottom` (default `right`);
+  - `tab_with` - `id` of the panel to start as a dock tab with in the same
+    window zone (optional; these are tabs BETWEEN panels — not to be
+    confused with widget tabs INSIDE a panel);
+  - `floating` - start placement: floating window (`true`) or attached
+    panel (optional);
+  - `size` - start width (left/right) or height (top/bottom) of the zone
+    in pixels (optional);
+- `widgets` - deprecated format "one record = one panel with a single tab"
+  (fields `type`/`area`/`tab_with`/`floating`/`size`). Old configs are read
+  without changes: records are automatically converted into panels with
+  `id = type`;
+- `dock_state` - base64-serialized layout state (`QMainWindow.saveState`).
+  Written automatically by the application when the window closes and takes
+  priority over `panels` (the layout is restored from it if valid; a garbage
+  value is ignored — the layout from `panels` is used);
+- `fullscreen_default` - fullscreen variant for `enter_fullscreen`/
+  `toggle_fullscreen`: `clean` ("clean show": display + overlay, panels
+  hidden) or `panels` (panels visible). Default: `clean`;
 - `overlay_visible` - overlay visibility at startup. Default: `true`.
 
-Panels are managed via the "Panels" menu in the window: a checkbox per panel
-type adds/removes it on the fly; the panel set and their placement are saved
-on window close into `dock_state` (the `widgets` record is updated too) and
-restored on the next start.
+Panels are managed via the "Panels" menu in the window (and the right-click
+context menu): each panel has a submenu with checkboxes for all widget types
+(checked = tab in the panel; toggling adds/removes the tab) and a
+"Remove panel" item; a type that is not placed yet is shown as a separate
+checkbox and creates a new panel with a single tab. The panel set and their
+placement are saved on window close into `dock_state` (the `panels` record
+is updated too) and restored on the next start.
 
 Hotkey actions: `enter_fullscreen_clean`, `enter_fullscreen_panels`
 (see `shortcuts`) and `toggle_overlay` (hide/show the overlay; the state is
@@ -318,7 +339,7 @@ sends the metadata over the `metadata_control` channel (a `metadata_control`
 
 The placement is defined by the config:
 
-- a record in `docks.widgets` — the form lives in a dock panel (recommended);
+- a `slide_metadata_form` tab in a panel (`docks.panels[*].tabs`) — the form lives in a dock panel (recommended);
 - a record in `overlay.widgets` — the form in an overlay section;
 - no records — the `show_tags_dialog` action opens the modal dialog as
   before (a placed panel suppresses the modal call).
