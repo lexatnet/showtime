@@ -191,14 +191,62 @@ Widgets are placed into the areas defined in `layout`. Each widget consists of t
 
 Available widget types:
 
-- `spacer` - an empty filler widget;
-- `beat_info` - current beat information (beat progress, pattern name, part, accent, accent history);
-- `bpm_info` - current BPM value;
-- `slides_stream_info` - slide stream progress (current slide / total slides);
-- `waveform_info` - oscilloscope of the `audio_stream` component's audio
-  (live wave of the captured signal, a marker flash on each beat; the line
-  turns red on signal overload). Requires an `audio_control` link between
-  `ui_main` and `audio_stream`; the wave freezes on pause/stop.
+| Type | Shows | Data source |
+|---|---|---|
+| `spacer` | nothing — an empty filler | — |
+| `beat_info` | beat progress, pattern name, part, accent, accent history | `beats_stream` |
+| `bpm_info` | current BPM value | `beats_stream_control` |
+| `slides_stream_info` | slide stream progress (current / total) | `slides_stream_control` |
+| `waveform_info` | oscilloscope of the captured audio | `audio_control` (link with `audio_stream`) |
+
+`styles` and `sizing` apply to every type; there are no other per-widget
+fields — configuration boils down to picking an `area` plus optional
+styles and size policy.
+
+### Widget details
+
+#### `spacer`
+
+An empty transparent filler widget with an expanding size policy
+(`expanding/expanding`). Useful as a spacer: it reserves part of an area
+so a neighbouring widget is pushed to the desired edge (combined with the
+`alignment` of the area's nested layout).
+
+#### `beat_info`
+
+Current beat information panel: beat progress, pattern name, beat part
+(`1/4`, `2/4`, ...), accent and recent accent history. Data comes over
+the `beats_stream` channel — the widget is alive if the config has a
+`beats_stream` → `ui_main` link (source: `beats_stream_timeline` or
+`audio_stream`). Without a beat stream it shows zeros / an empty history.
+
+#### `bpm_info`
+
+Current BPM value. Updated from the `beats_stream_control` channel
+state: the timeline tempo (including adjustments made by `follow_bpm`
+of `beats_stream_timeline`). Requires a `beats_stream_control` →
+`ui_main` link.
+
+#### `slides_stream_info`
+
+Slide stream progress: the current slide number and the total playlist
+length. Updated from the `slides_stream_control` channel state (a
+`slides_stream_control` → `ui_main` link is required). Shows zeros
+until slides are loaded.
+
+#### `waveform_info`
+
+Oscilloscope of the `audio_stream` component's audio: a scrolling
+history of the input signal envelope (~6 seconds, latency under 0.1 s),
+a vertical `[-1..1]` scale, a marker flash on the last beat; the line
+turns red on overload (|amplitude| > 0.95). Requires:
+1. an `audio_control` link: `ui_main` (source) → `audio_stream` (target);
+2. the `waveform_info` widget in `ui_main` — when present, the UI enables
+   envelope streaming on the audio component side automatically;
+3. a running capture (Space): before start and after stop the wave is
+   empty; with total silence it is a flat line (PipeWire suspends an
+   idle sink). Capture configuration (`source`, `device`) — see
+   [audio_stream](../../audio_stream/index-en.md).
 
 ```json
 {
