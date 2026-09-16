@@ -57,6 +57,7 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
         self._sensitivity: float = self.config.sensitivity
         self._last_bpm: float = 0.0
         self._waveform_enabled = False
+        self._source = None  # живой источник: нужен для разблокировки read()
 
     # ------------------------- channels ---------------------------------
 
@@ -106,6 +107,7 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
         if self._thread is not None:
             return
         source = self._create_source()
+        self._source = source
         analyzer = BeatAnalyzer(
             sample_rate=source.sample_rate,
             sensitivity=self._sensitivity,
@@ -129,6 +131,16 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
         logger.info("stop")
         if self._worker is not None:
             self._worker.request_stop()
+        # сначала убить источник: parec.terminate() закрывает его stdout,
+        # блокирующий read() в воркере вернётся и цикл chunks() выйдет —
+        # иначе (тихий monitor) воркер висит в read() вечно, wait(2000)
+        # истекает и не-daemon поток не даёт процессу завершиться
+        if self._source is not None:
+            try:
+                self._source.stop()
+            except Exception:  # pylint: disable=broad-exception-caught
+                logger.exception("audio source stop failed")
+            self._source = None
         if self._thread is not None:
             self._thread.quit()
             self._thread.wait(2000)
@@ -195,8 +207,12 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
 
     @Slot(object)
     def _on_worker_waveform(self, envelope: list) -> None:
-        """Огибающая чанка от worker'а (queued): проброс в control-канал."""
-        if not self._waveform_enabled:
+        """Огибающая чанка от worker'а (queued): проброс в control-канал.
+
+        Поток остановлен — queued-хвост не пересылать: иначе после stop()
+        виджет продолжает «дорисовывать» старьё.
+        """
+        if not self._waveform_enabled or self._worker is None:
             return
         try:
             self.send(

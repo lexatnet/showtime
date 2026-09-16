@@ -25,6 +25,10 @@ class Host(QObject):
         self._components = None
         self._linker: Linker | None = None
         self._host_channel: HostChannel | None = None
+        # остановка worker-потоков при ЛЮБОМ завершении цикла: и через
+        # signal_exit (закрытие окна), и напрямую app.quit() (SIGINT,
+        # closeAllWindows) — on_exit окном может не вызываться вовсе
+        self.app.aboutToQuit.connect(self.on_exit)
 
     def run(self):
         self.linker.linking()
@@ -67,4 +71,14 @@ class Host(QObject):
 
     @Slot()
     def on_exit(self):
-        self.app.quit()
+        # worker-потоки компонентов (audio_stream и т.п.) не дадут Python
+        # завершить процесс после app.quit(): не-daemon QThread держит
+        # интерпретатор — останавливаем их явно. Слот вызывается и из
+        # aboutToQuit (см. __init__), так что app.quit() здесь идемпотентен
+        for component in self.components:
+            stop = getattr(component, "stop", None)
+            if callable(stop):
+                try:
+                    stop()
+                except Exception:  # pylint: disable=broad-exception-caught
+                    logger.exception("stop failed on %s", component.objectName())

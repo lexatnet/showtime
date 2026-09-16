@@ -2,7 +2,11 @@
 
 from typing import Callable
 
-from app.lib.channel.audio_stream_control import AudioControlChannel
+from app.lib.channel.audio_stream_control import (
+    AudioControlAction,
+    AudioControlActionData,
+    AudioControlChannel,
+)
 from app.lib.channel.base import (
     ExceptionChannelNotReady,
     ExceptionConnectSourceAsTarget,
@@ -391,6 +395,22 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
             self.beats_stream_control_channel.signal_action,
             BeatsStreamControlActionData(action=action),
         )
+        # захват аудио живёт синхронно с паузой: при STOP захват
+        # останавливается, при START — запускается заново (worker-поток)
+        audio_action = (
+            AudioControlAction.START
+            if action == BeatsStreamControlAction.START
+            else AudioControlAction.STOP
+        )
+        try:
+            self.send(
+                self.audio_control_channel,
+                self.audio_control_channel.signal_action,
+                AudioControlActionData(action=audio_action),
+            )
+        except ExceptionChannelNotReady:
+            # audio_stream не в конфиге — осциллограммы и битов из аудио нет
+            self.logger.debug("audio control channel not ready — action skipped")
 
     def on_signal_host_connected(self):
         """Запросить текущее состояние после подключения к хосту."""

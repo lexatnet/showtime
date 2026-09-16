@@ -84,9 +84,9 @@ def test_waveform_reaches_ui_channel(qapp, order):
         audio.set_waveform_enabled(True)
         audio.start()
         try:
-            assert _wait_for_chunks(sink), (
-                f"чанки не дошли ({order}) — огибающая не доезжает до UI"
-            )
+            assert _wait_for_chunks(
+                sink
+            ), f"чанки не дошли ({order}) — огибающая не доезжает до UI"
             assert all(len(chunk) > 0 for chunk in sink.chunks)
         finally:
             audio.stop()

@@ -9,10 +9,14 @@
 Захват в реальном времени делает обёртка компонента (worker-поток).
 """
 
+import logging
+import subprocess  # noqa: F401  (используется в stop() для TimeoutExpired)
 import time
 from collections.abc import Iterator
 
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 
 class AudioSource:
@@ -93,35 +97,68 @@ class PulseAudioMonitorSource(AudioSource):
     def start(self) -> None:
         import subprocess
 
+        # формат: только полные имена вида float32le/s16le — сокращение f32
+        # parec отбрасывает с «Invalid sample specification» (stderr молчит
+        # в DEVNULL, worker остаётся в пустом цикле)
         cmd = [
             "parec",
             "--raw",
-            "--format=f32",
+            "--format=float32le",
             "--rate",
             str(self.sample_rate),
             "--channels=1",
         ]
         if self.device:
             cmd[2:2] = ["--device", self.device]
+        else:
+            # без device parec пишет ДЕФОЛТНЫЙ SOURCE (микрофон!), а не
+            # выходной микс — принудительно монитор дефолтного sink'а
+            cmd[2:2] = ["--device", "@DEFAULT_MONITOR@"]
+        # БЕЗ этого parec буферизует ~2 с (дефолт pacat ради защиты от
+        # выпадений) — осциллограмма отстаёт от звука на секунды
+        cmd[2:2] = ["--latency-msec=30"]
         self._process = subprocess.Popen(
-            cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
         )
 
     def chunks(self) -> Iterator[np.ndarray]:
         if self._process is None:
             self.start()
-        assert self._process is not None and self._process.stdout is not None
+        process = self._process
+        assert process is not None and process.stdout is not None
         raw_size = self.chunk_size * 4
-        while True:
-            raw = self._process.stdout.read(raw_size)
+        # parec умер (невалидный формат/устройство) — не крутиться вхолостую
+        while process.poll() is None:
+            raw = process.stdout.read(raw_size)
+            # read() вернулся из-за stop() (stdout закрыт) — выходим
+            if raw is None and process.poll() is not None:
+                break
             if not raw or len(raw) < raw_size:
-                time.sleep(0.005)
+                time.sleep(0.002)
                 continue
             yield np.frombuffer(raw, dtype=np.float32)
+        if process.poll() is not None and process.returncode not in (0, -15):
+            logger.error(
+                "parec exited with code %s — захват не работает",
+                process.returncode,
+            )
 
     def stop(self) -> None:
+        """Остановить parec и разблокировать read() воркера.
+
+        terminate() SIGTERM'ит parec — его stdout закрывается, блокирующий
+        read() в chunks() возвращается, цикл выходит (request_stop и
+        poll()-гвард подстраховывают).
+        """
         if self._process is not None:
             self._process.terminate()
+            try:
+                self._process.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                self._process.kill()
+                self._process.wait(timeout=2)
             self._process = None
 
 

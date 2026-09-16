@@ -3,7 +3,9 @@
 Инфо-оверлей: кольцевой буфер огибающей (deque, скролл вправо),
 вертикальная шкала, вспышка по последнему биту (accent). Цвета — из
 tokens (bg_surface фон, accent линия, danger при перегрузке |x|>0.95).
-Данные приходят по AUDIO_CONTROL (signal_waveform) через окно.
+Данные приходят по AUDIO_CONTROL (signal_waveform) через окно: одна
+точка-пик на чанк (~11.6 мс при 44.1 кГц/512); ёмкость буфера считается
+по времени и частоте чанков, чтобы «6 секунд истории» были честными.
 """
 
 import logging
@@ -23,7 +25,11 @@ from app.ui import tokens as design_tokens
 
 logger = logging.getLogger(__name__)
 
-BUFFER_SECONDS = 6.0  # длительность буфера при ~30 чанках/с
+BUFFER_SECONDS = 6.0  # длительность истории на экране
+# чанков в секунду: chunk_size 512 @ 44100 Гц ≈ 86. По факту это верхняя
+# граница ёмкости — буфер сам подстраивается (см. on_waveform_chunk),
+# а точная частота чанков зависит от источника
+CHUNKS_PER_SECOND = 44100 / 512
 OVERLOAD_THRESHOLD = 0.95
 
 
@@ -56,7 +62,9 @@ class WaveformInfo(BaseLayoutWidget):
     @Slot(object)
     def on_waveform_chunk(self, envelope: list) -> None:
         """Огибающая чанка из канала: дописать в буфер (потокобезопасно — слот в GUI)."""
-        capacity = int(BUFFER_SECONDS * 30)  # WAVEFORM_RATE_HZ из worker
+        if not envelope:
+            return
+        capacity = int(BUFFER_SECONDS * CHUNKS_PER_SECOND)
         if capacity != self._palette_capacity:
             self._palette_capacity = capacity
             while len(self._envelope) > capacity:

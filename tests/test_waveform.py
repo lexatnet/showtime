@@ -1,13 +1,11 @@
 """Тесты waveform (этап 1 осциллограммы): огибающая, worker-сигнал, канал."""
 
-import time
-
 import numpy as np
 import pytest
 
 from app.lib.channel.audio_stream_control import AudioControlChannel
 from app.lib.component.audio_stream.analysis_worker import (
-    WAVEFORM_BUCKETS,
+    WAVEFORM_POINTS_PER_CHUNK,
     AnalysisWorker,
 )
 from app.lib.component.audio_stream.audio_source import SynthAudioSource
@@ -37,6 +35,7 @@ class _LimitedSource:
 
 
 # ------------------------- downsample_chunk ------------------------------
+
 
 def test_downsample_chunk_size_and_range():
     samples = np.linspace(-1.0, 1.0, 512, dtype=np.float32)
@@ -80,6 +79,7 @@ def test_downsample_chunk_invalid_buckets():
 
 # ------------------------- AnalysisWorker --------------------------------
 
+
 def test_worker_waveform_chunks_when_enabled():
     """Приёмка этапа 1: synth-источник → waveform-чанки приходят."""
     source = SynthAudioSource(bpm=120.0, chunk_size=512)
@@ -91,7 +91,7 @@ def test_worker_waveform_chunks_when_enabled():
     worker.run()
     assert len(chunks) > 0
     for envelope in chunks:
-        assert len(envelope) == WAVEFORM_BUCKETS
+        assert len(envelope) == WAVEFORM_POINTS_PER_CHUNK
         assert all(0.0 <= v <= 1.0 for v in envelope)
 
 
@@ -105,28 +105,21 @@ def test_worker_no_waveform_chunks_when_disabled():
     assert chunks == []
 
 
-def test_worker_waveform_throttled():
-    """Троттлинг: не чаще WAVEFORM_RATE_HZ в секунду."""
-    from app.lib.component.audio_stream.analysis_worker import (
-        WAVEFORM_RATE_HZ,
-    )
-
+def test_worker_waveform_every_chunk():
+    """Одна точка на каждый чанк: истории ~86 точек/с — без пропусков."""
+    total = 200
     source = SynthAudioSource(bpm=120.0, chunk_size=512)
     analyzer = BeatAnalyzer(sample_rate=source.sample_rate)
-    # 400 чанков по 512 сэмплов при 44100 Гц ≈ 4.6с потока, но реальное
-    # время генерации быстрее — троттлинг обязан ограничить число эммитов
-    worker = AnalysisWorker(source=_LimitedSource(source, 400), analyzer=analyzer)
+    worker = AnalysisWorker(source=_LimitedSource(source, total), analyzer=analyzer)
     chunks = []
     worker.waveform_chunk.connect(chunks.append)
     worker.set_waveform_enabled(True)
-    started = time.monotonic()
     worker.run()
-    elapsed = time.monotonic() - started
-    assert elapsed < 30.0  # санитарная граница
-    assert len(chunks) <= elapsed * WAVEFORM_RATE_HZ + 1
+    assert len(chunks) == total
 
 
 # ------------------------- канал -----------------------------------------
+
 
 def test_channel_declares_waveform_target_to_source():
     from app.lib.channel.base import SignalDirection

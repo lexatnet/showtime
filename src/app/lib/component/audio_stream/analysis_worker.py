@@ -5,9 +5,10 @@ beat_detected(accent, bpm, beat_index) в GUI-поток. Останавлива
 request_stop() (флаг проверяется между чанками).
 
 Этап 1 (осциллограмма): шлёт также waveform_chunk(list[float]) —
-пиковую огибающую чанка (downsample до WAVEFORM_BUCKETS точек),
-троттлинг не чаще WAVEFORM_RATE_HZ вызовов в секунду; эммит включается
-set_waveform_enabled(True) потребителем (иначе queued-события в холостую).
+одну точку-пик abs-max на каждый чанк (чанк ~11.6 мс при 44.1 кГц и
+chunk_size=512, поэтому троттлинг не нужен: ~86 точек/с дают плавный
+скролл истории). Эмит включается set_waveform_enabled(True)
+потребителем (иначе queued-события в холостую).
 """
 
 import logging
@@ -22,15 +23,16 @@ from .waveform import downsample_chunk
 
 logger = logging.getLogger(__name__)
 
-WAVEFORM_BUCKETS = 64
-WAVEFORM_RATE_HZ = 30.0
+# пик одного чанка — одна точка истории; список из одного значения
+# сохраняет форму сигнала waveform_chunk(list[float])
+WAVEFORM_POINTS_PER_CHUNK = 1
 
 
 class AnalysisWorker(QObject):
     """Захват чанков AudioSource → BeatAnalyzer → сигнал битов."""
 
     beat_detected = Signal(float, float, int)  # accent, bpm, beat_index
-    waveform_chunk = Signal(object)  # list[float]: пиковая огибающая
+    waveform_chunk = Signal(object)  # list[float]: пиковая огибающая чанка
     finished = Signal()
 
     def __init__(self, source, analyzer, beats_per_pattern: int = 4) -> None:
@@ -41,7 +43,6 @@ class AnalysisWorker(QObject):
         self._stop_requested = False
         self._beat_index = 0
         self._waveform_enabled = False
-        self._last_waveform_time = 0.0
 
     def request_stop(self) -> None:
         self._stop_requested = True
@@ -64,12 +65,9 @@ class AnalysisWorker(QObject):
                     )
                     self._beat_index += 1
                 if self._waveform_enabled:
-                    now = time.monotonic()
-                    if now - self._last_waveform_time >= 1.0 / WAVEFORM_RATE_HZ:
-                        self._last_waveform_time = now
-                        self.waveform_chunk.emit(
-                            downsample_chunk(samples, WAVEFORM_BUCKETS)
-                        )
+                    self.waveform_chunk.emit(
+                        downsample_chunk(samples, WAVEFORM_POINTS_PER_CHUNK)
+                    )
         # pylint: disable-next=broad-exception-caught
         except Exception as error:  # worker не должен ронять поток
             logger.exception("audio analysis worker failed: %s", error)
@@ -81,4 +79,4 @@ class AnalysisWorker(QObject):
             self.finished.emit()
 
 
-__all__ = ["AnalysisWorker", "WAVEFORM_BUCKETS", "WAVEFORM_RATE_HZ"]
+__all__ = ["AnalysisWorker", "WAVEFORM_POINTS_PER_CHUNK"]
