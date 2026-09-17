@@ -82,113 +82,40 @@ pipenv run python scripts/build.py --target linux
 
 ### Вариант 2: кросс-сборка с linux через wine
 
-Wine-сборка выполняется python 3.13 внутри wine-префикса. Всё
-окружение настраивается одним скриптом:
+Всё окружение настраивается одним скриптом:
 
 ```bash
 ./scripts/setup-wine.sh
 ```
 
-Скрипт идемпотентен (повторный запуск пропускает готовые шаги) и:
+Скрипт идемпотентен (повторный запуск пропускает готовые шаги) и по
+умолчанию (`SHOWTIME_WINE_VERSION=11`) ставит **wine 11 без sudo** —
+его builtin ucrtbase реализует CRT-математику, которой нет в wine 9
+(см. «грабли», п.7), поэтому aubio и другие C-расширения собираются
+только на wine ≥ 11:
 
-1. Создаёт отдельный wine-префикс `~/.showtime-wine` (системный
-   `~/.wine` не трогается).
-2. Устанавливает python 3.13.7 (тихая установка с python.org).
-   Python 3.14 на wine 9 **не ставится** — wine 9 не реализует
-   `KERNEL32.CopyFile2`, installer аварийно завершается.
-3. Устанавливает pip. Стандартный `ensurepip` на wine 9 падает по той
-   же причине (`CopyFile2`), поэтому скрипт скачивает wheel pip
-   хост-python и распаковывает его в site-packages wine-python.
-4. Устанавливает pyinstaller.
-5. Ставит зависимости проекта: генерирует requirements из Pipfile
-   (`pipenv requirements`) и устанавливает в wine-python.
-6. Устанавливает ICU DLL (`icuuc.dll`, `icuin.dll`, `icu.dll`):
-   wine < 11 их не содержит, а Qt6Core.dll из PySide6 без них не
-   загружается. DLL берутся из релиза
-   [FaithLife-Community/icu](https://github.com/FaithLife-Community/icu/releases)
-   и кладутся в `system32` префикса.
+1. Скачивает winehq `.deb` (без sudo) и распаковывает `dpkg -x` в
+   `~/wine110`; бинарь `~/wine110/opt/opt/wine-devel/bin/wine` ставится
+   первым в PATH — wineboot/wine/wineserver/winepath используются от
+   него. Версия проверяется (защита от смешивания wine и префикса
+   разных версий, «грабли», п.11).
+2. Создаёт отдельный wine-префикс `~/wine110-prefix` (системный
+   `~/.wine` не трогается) и делает фикс new-wow64: копирует
+   `ntdll.dll` из `system32` в `syswow64` («грабли», п.9).
+3. Устанавливает python 3.13.7 **embeddable zip'ом** в
+   `C:\Python313` — MSI-инсталлятор в new-wow64 wine 11 не стартует
+   («грабли», п.10); включает `import site` в `python313._pth`.
+   Python 3.14 не используется — на wine не собирается.
+4. Ставит pip через `get-pip.py`.
+5. Ставит pyinstaller (`python -m pip install`; `Scripts\*.exe` —
+   zip-shim, ShellExecuteEx под wine их не запускает — «грабли», п.8)
+   и зависимости проекта (requirements генерируются из Pipfile через
+   `pipenv requirements`).
+6. ICU DLL (`icuuc.dll`, `icuin.dll`, `icu.dll`) не нужны: wine 11
+   содержит их сам (на wine 9 скрипт ставит их из релиза
+   [FaithLife-Community/icu](https://github.com/FaithLife-Community/icu/releases)).
 
-После настройки собрать:
-
-```bash
-pipenv run python scripts/build.py --target windows
-```
-
-Проверить префикс отдельно:
-
-```bash
-./scripts/setup-wine.sh   # повторный запуск выведет статус каждого шага
-```
-
-#### Вариант 2а: wine 11 без sudo (для зависимостей с C-расширениями)
-
-Начиная с audio_stream (aubio) системного wine 9 недостаточно: его
-builtin `ucrtbase.dll` — это заглушки для части CRT-функций. При импорте
-нативного расширения aubio pyinstaller-дети падают:
-`unimplemented function ucrtbase.dll.crealf`. Лечится wine ≥ 11
-(реализует недостающую CRT-математику). На Ubuntu 24.04 в apt только
-wine 9; wine 11 ставится из winehq **без sudo**:
-
-```bash
-mkdir -p ~/wine110 && cd ~/wine110
-# .deb из winehq: base URL — dl.winehq.org/wine-builds/ubuntu/pool/main/w/wine/
-curl -sSL -O "https://dl.winehq.org/wine-builds/ubuntu/pool/main/w/wine/wine-devel-amd64_11.17~noble-1_amd64.deb"
-curl -sSL -O "https://dl.winehq.org/wine-builds/ubuntu/pool/main/w/wine/wine-devel_11.17~noble-1_amd64.deb"
-dpkg -x wine-devel-amd64_11.17*.deb .
-dpkg -x wine-devel_11.17*.deb .
-# бинарь: ~/wine110/opt/opt/wine-devel/bin/wine
-```
-
-ВНИМАНИЕ: `Filename:` в Packages-индексе winehq указан относительно
-`dists/<suite>/` — не подставляйте `binary-amd64/` в путь (получите
-NoSuchKey). Кодирование `~` в URL — `%7E`.
-
-Дальше — отдельный префикс под wine 11 (старый `~/.showtime-wine`
-оставляем для wine 9):
-
-```bash
-export WINEPREFIX=~/wine110-prefix
-export WINE=~/wine110/opt/opt/wine-devel/bin/wine
-mkdir -p $WINEPREFIX && $WINE wineboot --init
-```
-
-Грабли нового «wow64»-режима wine 11 (префикс без 32-бит половины):
-`wineboot` создаёт `system32`, но НЕ `syswow64`, а запуск любого PE
-ищет `syswow64\ntdll.dll` → `c0000135`. Обход:
-
-```bash
-mkdir -p $WINEPREFIX/drive_c/windows/syswow64
-cp $WINEPREFIX/drive_c/windows/system32/ntdll.dll \
-   $WINEPREFIX/drive_c/windows/syswow64/ntdll.dll
-```
-
-Python 3.13 ставится **не MSI-инсталлятором** (он 32-битный PE и в
-new-wow64-режиме не стартует: `ShellExecuteEx failed`), а **embeddable
-zip**:
-
-```bash
-curl -sSL -o /tmp/py313embed.zip \
-  "https://www.python.org/ftp/python/3.13.7/python-3.13.7-embed-amd64.zip"
-unzip /tmp/py313embed.zip -d $WINEPREFIX/drive_c/Python313
-# включить site-packages: раскомментировать 'import site' в python313._pth
-sed -i 's/#import site/import site/' \
-  $WINEPREFIX/drive_c/Python313/python313._pth
-# pip:
-curl -sSL -o $WINEPREFIX/drive_c/Python313/get-pip.py \
-  https://bootstrap.pypa.io/get-pip.py
-$WINE Z:\\...\\Python313\\python.exe get-pip.py
-```
-
-Зависимости: `pipenv requirements` (выбросить Linux-only пакеты —
-`jeepney` и т.п. — иначе pip упадёт) → `python -m pip install -r`.
-
-Проверка префикса перед сборкой:
-
-```bash
-$WINE Z:\\...\\Python313\\python.exe -c "import aubio; print('ok')"
-```
-
-После этого сборка:
+После настройки собрать (export'ы печатает сам скрипт):
 
 ```bash
 export SHOWTIME_WINE_PREFIX=~/wine110-prefix
@@ -197,14 +124,30 @@ pipenv run python scripts/build.py --target windows
 ```
 
 `build.py` выбирает wine через `shutil.which("wine")` — PATH решает,
-какой wine будет использован.
+какой wine будет использован; `SHOWTIME_WINE_PREFIX` указывает
+префикс с wine-python.
+
+Для системного wine 9 (старый путь, без aubio): `sudo apt install wine`,
+затем `SHOWTIME_WINE_VERSION=9 ./scripts/setup-wine.sh` — префикс
+`~/.showtime-wine`, python ставится MSI-инсталлятором, pip —
+распаковкой wheel (`ensurepip` падает: `KERNEL32.CopyFile2` не
+реализован), ICU DLL ставятся отдельно.
+
+Проверить префикс отдельно:
+
+```bash
+./scripts/setup-wine.sh   # повторный запуск выведет статус каждого шага
+```
 
 ### Переменные окружения wine-сборки
 
 | Переменная | По умолчанию | Назначение |
 |---|---|---|
-| `SHOWTIME_WINE_PREFIX` | `~/.showtime-wine` | путь wine-префикса |
+| `SHOWTIME_WINE_VERSION` | `11` | версия wine: `11` (winehq .deb без sudo) или `9` (системный) |
+| `SHOWTIME_WINE_PREFIX` | `11`: `~/wine110-prefix`, `9`: `~/.showtime-wine` | путь wine-префикса |
 | `SHOWTIME_WINE_PYTHON_VERSION` | `3.13.7` | версия python для windows |
+| `SHOWTIME_WINE110_DIR` | `~/wine110` | каталог распакованного wine 11 |
+| `SHOWTIME_WINE_WINEHQ_VERSION` | `11.17~noble-1` | версия пакета winehq (`~` в URL кодируется как `%7E`) |
 | `SHOWTIME_WINE_BUILD_DIR` | `~/.showtime-wine-build` | каталог лога pyinstaller и вспомогательного скрипта сборки |
 
 ### Известные особенности wine (грабли)
@@ -234,8 +177,8 @@ pipenv run python scripts/build.py --target windows
    `NameError` в рантайме собранного exe.
 7. **`unimplemented function ucrtbase.dll.crealf`** (wine 9, при
    импорте нативных C-расширений — aubio и т.п.): builtin ucrtbase
-   wine 9 — заглушки для части CRT. Решение — wine ≥ 11 (см. вариант
-   2а выше). Форсировать native ucrtbase через
+   wine 9 — заглушки для части CRT. Решение — wine ≥ 11 (скрипт
+   setup-wine.sh ставит его по умолчанию). Форсировать native ucrtbase через
    `WINEDLLOVERRIDES=ucrtbase=n` **нельзя** — builtin-библиотеки wine
    (sechost, ws2_32) требуют builtin ucrtbase и всё ломается.
 8. **`ShellExecuteEx failed: General failure` при запуске
@@ -247,10 +190,10 @@ pipenv run python scripts/build.py --target windows
 9. **Wine 11 new-wow64: `syswow64\ntdll.dll` не найден (c0000135)** —
    `wineboot --init` создаёт префикс только с `system32`. Обход:
    скопировать `ntdll.dll` из `system32` в созданный вручную
-   `syswow64/` (см. вариант 2а).
+   `syswow64/` (см. скрипт setup-wine.sh (wine 11)).
 10. **MSI-инсталляторы (python, иные) не стартуют в new-wow64 wine 11**
     (`ShellExecuteEx failed`) — инсталлятор 32-битный. Обход: для
-    python — embeddable zip + get-pip (см. вариант 2а); для прочих —
+    python — embeddable zip + get-pip (см. скрипт setup-wine.sh (wine 11)); для прочих —
     искать zip-поставку или ставить инсталлятором под wine 9.
 11. **Ассоциация «какой wine будет использован»** — `build.py` берёт
     wine через `shutil.which("wine")`: первым в PATH. Для wine 11
@@ -285,8 +228,8 @@ pipenv run pytest tests/test_build.py -m build
 
 ```bash
 # вывод exe под wine — в файл, не пайпом (см. «грабли», п.5)
-WINEPREFIX=~/.showtime-wine wine dist/showtime-<версия>.windows.x64.exe \
-    --config path/to/config.json
+WINEPREFIX=~/wine110-prefix ~/wine110/opt/opt/wine-devel/bin/wine \
+    dist/showtime-<версия>.windows.x64.exe --config path/to/config.json
 ```
 
 (При запуске из терминала с пайпом возможен `Invalid handle`; в
@@ -301,9 +244,9 @@ WINEPREFIX=~/.showtime-wine wine dist/showtime-<версия>.windows.x64.exe \
 | `DLL load failed while importing QtCore` | нет ICU DLL | `./scripts/setup-wine.sh` (шаг ICU) |
 | exe сразу падает с `NameError: name 'Host' is not defined` | нестроковая аннотация при TYPE_CHECKING | сделать аннотацию строковой (`"Host"`) |
 | `Build complete!`, но артефакта нет | сборка не в том каталоге | проверить, что запуск из корня проекта; `dist/` создаётся PyInstaller'ом |
-| `unimplemented function ucrtbase.dll.crealf` (при сборке/импорте aubio) | wine 9 builtin ucrtbase — заглушки CRT | wine ≥ 11 (вариант 2а); не форсировать native ucrtbase |
+| `unimplemented function ucrtbase.dll.crealf` (при сборке/импорте aubio) | wine 9 builtin ucrtbase — заглушки CRT | wine ≥ 11 (скрипт setup-wine.sh (wine 11)); не форсировать native ucrtbase |
 | `ShellExecuteEx failed: General failure` на `Scripts\*.exe` | zip-shim pip-скрипта, нет ассоциации | вызывать `python.exe -m <Module>` (`build.py` уже так делает) |
-| `failed to load ...syswow64\ntdll.dll` (wine 11, новый префикс) | new-wow64: wineboot не создаёт syswow64 | скопировать `ntdll.dll` из `system32` в `syswow64` (вариант 2а) |
+| `failed to load ...syswow64\ntdll.dll` (wine 11, новый префикс) | new-wow64: wineboot не создаёт syswow64 | скопировать `ntdll.dll` из `system32` в `syswow64` (скрипт setup-wine.sh (wine 11)) |
 | MSI-инсталлятор не стартует (wine 11, new-wow64) | инсталлятор 32-битный | python — embeddable zip + get-pip; прочее — ставить под wine 9 |
 | aubio-импорт падает только в собранном exe | проверьте, что aubio-натива попала в PKG | разбор CArchive: тип `b`-записи `aubio\_aubio*.pyd` + `aubio_ledfx.libs\*.dll` |
 
