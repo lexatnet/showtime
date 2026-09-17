@@ -107,6 +107,9 @@ class ScriptEditDialog(QDialog):
         )
         if path:
             self._path_edit.setText(path)
+            # выбранный с диска файл — это значение hooks: режим «файл»,
+            # иначе inline-режим собрал бы свой текст вместо пути
+            self._file_radio.setChecked(True)
 
     def _load_file(self) -> None:
         path = self._path_edit.text().strip()

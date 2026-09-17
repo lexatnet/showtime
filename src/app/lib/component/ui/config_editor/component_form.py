@@ -33,6 +33,7 @@ from app.lib.config.component.slides_source.base.schema import (
 
 from .display_editor import DisplayEditor
 from .hooks_editor import HooksEditor
+from .path_input import PathInput
 from .patterns_editor import PatternsFlowEditor
 from .shortcuts_editor import ShortcutsEditor
 
@@ -42,15 +43,18 @@ class FieldSpec:
     """Декларация редактируемого поля компонента."""
 
     key: str
-    kind: str  # "str" | "int" | "float" | "bool" | "strlist"
+    kind: str  # "str" | "int" | "float" | "bool" | "strlist" | "path"
     label: str
     default: Any = None
+    # для kind="path": режим диалога ("dir"|"file") и фильтр имён файлов
+    path_mode: str = "file"
+    path_filter: str = ""
 
 
 # Поля, редактируемые формой (остальное уходит в JSON-секции).
 FIELD_SPECS: dict[str, list[FieldSpec]] = {
     "slides_source_folder": [
-        FieldSpec("path", "str", "Папка со слайдами"),
+        FieldSpec("path", "path", "Папка со слайдами", path_mode="dir"),
         FieldSpec("slides_extensions", "strlist", "Расширения (через пробел)"),
     ],
     "slides_stream": [],
@@ -61,7 +65,9 @@ FIELD_SPECS: dict[str, list[FieldSpec]] = {
     "ui_main": [],
     "monitor_logger": [],
     "metadata_json": [
-        FieldSpec("path", "str", "Путь к JSON метаданных"),
+        FieldSpec(
+            "path", "path", "Путь к JSON метаданных", path_filter="JSON (*.json)"
+        ),
     ],
 }
 
@@ -196,8 +202,7 @@ class ComponentEditDialog(QDialog):
 
     # ------------------------------------------------------------------
 
-    @staticmethod
-    def _make_editor(spec: FieldSpec, value: Any) -> QWidget:
+    def _make_editor(self, spec: FieldSpec, value: Any) -> QWidget:
         if spec.kind == "int":
             int_editor = QSpinBox()
             int_editor.setRange(-(10**9), 10**9)
@@ -215,6 +220,12 @@ class ComponentEditDialog(QDialog):
             return bool_editor
         if spec.kind == "strlist":
             return QLineEdit(" ".join(value) if isinstance(value, list) else "")
+        if spec.kind == "path":
+            return PathInput(
+                str(value) if value is not None else "",
+                mode=spec.path_mode,
+                name_filter=spec.path_filter,
+            )
         return QLineEdit(str(value) if value is not None else "")
 
     def _collect_form(self) -> dict[str, Any]:
@@ -229,6 +240,8 @@ class ComponentEditDialog(QDialog):
                 values[spec.key] = editor.isChecked()
             elif spec.kind == "strlist":
                 values[spec.key] = list(editor.text().replace(",", " ").split())
+            elif spec.kind == "path":
+                values[spec.key] = editor.text()
             else:
                 values[spec.key] = editor.text()
         return values
@@ -295,4 +308,5 @@ __all__ = [
     "ComponentEditDialog",
     "FieldSpec",
     "FIELD_SPECS",
+    "PathInput",
 ]

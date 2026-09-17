@@ -48,8 +48,14 @@ class ShortcutsEditor(QWidget):
         add_button.clicked.connect(self._add_row)
         remove_button = QPushButton("Удалить")
         remove_button.clicked.connect(self._remove_row)
+        script_button = QPushButton("Скрипт с диска…")
+        script_button.setToolTip(
+            "Выбрать путь к .py-скрипту для «(свой скрипт)» на выделенной строке"
+        )
+        script_button.clicked.connect(self._pick_script)
         buttons.addWidget(add_button)
         buttons.addWidget(remove_button)
+        buttons.addWidget(script_button)
         buttons.addStretch()
         layout.addLayout(buttons)
 
@@ -103,6 +109,32 @@ class ShortcutsEditor(QWidget):
         row = self._table.currentRow()
         if row >= 0:
             self._table.removeRow(row)
+
+    def _pick_script(self) -> None:
+        """Выбрать .py-скрипт с диска: путь становится действием строки.
+
+        Комбо переключается на «(свой скрипт)», путь пишется в action-ячейку
+        (она редактируется свободным текстом, как и раньше).
+        """
+        row = self._table.currentRow()
+        if row < 0:
+            return
+        # pylint: disable-next=no-name-in-module
+        from PySide6.QtWidgets import QFileDialog
+
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Скрипт действия", "", "Python (*.py);;Все файлы (*)"
+        )
+        if not path:
+            return
+        combo = self._table.cellWidget(row, 1)
+        if isinstance(combo, QComboBox):
+            index = combo.findData(_CUSTOM_ACTION)
+            if index >= 0:
+                combo.setCurrentIndex(index)
+        item = self._table.item(row, 1)
+        if item is not None:
+            item.setText(path)
 
     # --------------------------- сборка ---------------------------------
 

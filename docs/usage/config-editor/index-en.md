@@ -21,9 +21,15 @@ For `slides_stream` and slides source components the `hooks` section is edited w
 
 - **Inline script** — the script text is stored in the config. The editor provides Python syntax highlighting, line numbers and autocompletion limited to the sandbox whitelist: component context functions (`get_slides`, `predict`, `log`, …), local `var_*` variables and keywords. Attribute access (`x.y`) and imports are forbidden and never suggested.
 - **Live validation** — the script is checked with a syntax parser and the sandbox AST guard as you type. An error is marked with a red wavy underline and a status message; an invalid script blocks applying both the script dialog and the component form.
-- **.py file** — a path to a script file. `Load into editor` shows the file content in the editor with the same validation; the editor never writes the file back.
+- **.py file** — a path to a script file. `Load into editor` shows the file content in the editor with the same validation; the editor never writes the file back. The `…` button picks a file from disk (filter `Python (*.py)`) and switches the mode to «.py file» — the chosen path becomes the event value.
 
 Scripts run in a restricted sandbox (empty `__builtins__`, a context-name whitelist, `var_*` for locals; constructs like `import`, `def`, attribute access are forbidden). A value ending in `.py` is treated as a file path, anything else as inline text.
+
+## Hotkeys
+
+For `ui_main` the `main_window.shortcuts` section is edited with a «key → action» table. The action is picked from the built-in list or set to «(свой скрипт)» — a path to a `.py` file, typed directly into the cell. The `Скрипт с диска…` button picks a script from disk (filter `Python (*.py)`) for the selected row: the path becomes the row's action, switching it to the custom-script mode.
+
+Path fields in the component form (`path` of `slides_source_folder` and `metadata_json`) have a `…` button that opens a directory/file dialog (JSON files with a `JSON (*.json)` filter); the path can still be typed manually, and the form does not check that it exists.
 
 ## Theme
 
