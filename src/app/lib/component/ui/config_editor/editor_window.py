@@ -59,6 +59,9 @@ class ConfigEditorWindow(QMainWindow):
         self.setCentralWidget(self.view)
         self.view.viewport_changed.connect(self.view.minimap.refresh)
         self.scene.changed.connect(lambda *_: self.view.minimap.refresh())
+        # как в главном окне: разрешить вклеивание панелей друг в друга
+        # (по умолчанию QMainWindow nesting выключен)
+        self.setDockNestingEnabled(True)
 
         self._toolbar = QToolBar()
         self.addToolBar(self._toolbar)
