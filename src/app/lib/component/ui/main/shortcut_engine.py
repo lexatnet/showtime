@@ -37,6 +37,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QPlainTextEdit,
     QTextEdit,
+    QWidget,
 )
 
 from app.lib.dto.component.ui.main.config import (
@@ -350,9 +351,11 @@ class ShortcutEngine(QObject):
 
         Проверяется цель доставки KeyPress (obj и её родители), а не
         QApplication.focusWidget(): цель надёжнее и работает в offscreen.
+        Целью может быть и не QWidget (QWindow, QGraphicsScene) — тогда
+        родителей просто нет, и текстовый контекст не определяется.
         """
         focus = obj
-        while focus is not None:
+        while focus is not None and isinstance(focus, QWidget):
             if isinstance(
                 focus,
                 (QLineEdit, QPlainTextEdit, QTextEdit, QAbstractSpinBox),
