@@ -75,10 +75,13 @@ class FullscreenController:
         if self.is_fullscreen and self.mode == mode:
             return
         if self.is_fullscreen and self.mode == FullscreenMode.CLEAN:
-            # смена варианта из clean: вернуть спрятанные доки
+            # смена варианта из clean: вернуть спрятанные доки и меню
             self._restore_docks_after_clean()
+            self._window.menuBar().show()
         if mode == FullscreenMode.CLEAN:
             self._hide_docks_for_clean()
+            # Qt не скрывает menubar при showFullScreen — прячем вручную
+            self._window.menuBar().hide()
         self.mode = mode
         self.is_fullscreen = True
         self._window.showFullScreen()
@@ -109,6 +112,7 @@ class FullscreenController:
         """Вернуть окно в развёрнутый (maximized) режим."""
         if self.mode == FullscreenMode.CLEAN:
             self._restore_docks_after_clean()
+            self._window.menuBar().show()
         self.mode = None
         self.is_fullscreen = False
         self._window.showMaximized()
