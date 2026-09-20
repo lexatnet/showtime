@@ -44,6 +44,8 @@ class ConfigEditorWindow(QMainWindow):
         # колбэк «Применить» живого приложения (MainWindow.apply_config);
         # None — окно открыто standalone (-e/--edit), кнопка скрыта
         self.apply_to_window = None
+        # offscreen-тесты: модальные диалоги виснут — False заглушает вопрос
+        self.confirm_new = True
         self._component_dialog_geometry = GeometryMemo()
         self._layout_panel: Optional["LayoutPanel"] = None
         self._dock_panel = None
@@ -79,6 +81,10 @@ class ConfigEditorWindow(QMainWindow):
         save_action = QAction("Сохранить…", self)
         save_action.triggered.connect(self.save_as)
         self._toolbar.addAction(save_action)
+
+        new_action = QAction("Новый", self)
+        new_action.triggered.connect(self.new_config)
+        self._toolbar.addAction(new_action)
 
         panels_menu = self.menuBar().addMenu("Панели")
         panels_menu.addAction("Раскладка", self.toggle_layout_panel)
@@ -190,15 +196,40 @@ class ConfigEditorWindow(QMainWindow):
             QMessageBox.warning(self, "Ошибка загрузки", str(error))
             return
         self.default_save_path = path
+        self._reload_scene()
+        if self._layout_panel is not None:
+            self._layout_panel.model = self.model
+            self._layout_panel.reload()
+
+    def new_config(self) -> None:
+        """Сбросить редактор к пустой схеме (файл создаётся при сохранении)."""
+        if self.confirm_new and self.model.components:
+            answer = QMessageBox.question(
+                self,
+                "Новая конфигурация",
+                "Создать новую конфигурацию? Несохранённые изменения "
+                "текущей схемы будут потеряны.",
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        self.model = EditorModel.from_config_data({"components": [], "connections": []})
+        self.default_save_path = None
+        self._reload_scene()
+        self._update_title()
+        if self._layout_panel is not None:
+            self._layout_panel.model = self.model
+            self._layout_panel.reload()
+        if self._dock_panel is not None:
+            self._dock_panel.model = self.model
+            self._dock_panel.reload()
+
+    def _reload_scene(self) -> None:
+        """Перестроить сцену под текущую модель и вписать в окно."""
         self.scene = EditorScene(self.model, self)
         self.scene.link_created = self.create_link_dialog
         self.scene.edge_action = self.on_edge_action
         self.view.setScene(self.scene)
         self.fit_scene()
-        self._update_title()
-        if self._layout_panel is not None:
-            self._layout_panel.model = self.model
-            self._layout_panel.reload()
 
     def _update_title(self) -> None:
         """Заголовок окна: имя редактируемого конфига."""

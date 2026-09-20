@@ -139,3 +139,59 @@ def test_scene_drag_updates_model_position(qapp, model):
     node = window.scene.node_for("main-ui")
     node.setPos(700.0, 222.0)  # itemChange -> position_changed
     assert window.model.node_pos("main-ui") == {"x": 700.0, "y": 222.0}
+
+
+# ------------------------------- Новый ----------------------------------
+
+
+def test_new_config_resets_schema_and_title(qapp, model):
+    window = ConfigEditorWindow(model)
+    window.confirm_new = False
+    window.default_save_path = "/tmp/x.json"
+    window.show()
+    window.new_config()
+    assert window.model.components == []
+    assert window.default_save_path is None
+    assert window.windowTitle() == "Редактор схемы"
+    assert window.scene.node_for("main-ui") is None
+
+
+def test_new_config_save_writes_valid_file(qapp, model, tmp_path):
+    window = ConfigEditorWindow(model)
+    window.confirm_new = False
+    window.show()
+    window.new_config()
+    path = tmp_path / "new-config.json"
+    errors = window.save_to(str(path))
+    assert errors == []
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert data["components"] == []
+
+
+def test_new_config_cancels_keeps_schema(qapp, model, monkeypatch):
+    from PySide6.QtWidgets import (  # pylint: disable=no-name-in-module
+        QMessageBox,
+    )
+
+    window = ConfigEditorWindow(model)
+    window.show()
+    monkeypatch.setattr(
+        "app.lib.component.ui.config_editor.editor_window.QMessageBox.question",
+        staticmethod(lambda *a, **k: QMessageBox.StandardButton.No),
+    )
+    before = list(window.model.components)
+    window.new_config()
+    assert list(window.model.components) == before
+
+
+def test_new_config_reload_panels(qapp, model):
+    window = ConfigEditorWindow(model)
+    window.confirm_new = False
+    window.show()
+    window.toggle_layout_panel()
+    window.toggle_dock_panel()
+    window.new_config()
+    assert window._layout_panel.model is window.model
+    assert window._layout_panel.overlay_model is None
+    assert window._dock_panel.model is window.model
+    assert window._dock_panel.panel_ids() == []
