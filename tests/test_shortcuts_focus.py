@@ -44,9 +44,7 @@ def env(qapp):
 
     config = MainUIMainWindowConfig(
         shortcuts=[
-            MainUIMainWindowShortcutConfig(
-                trigger=trigger, action=action, script=None
-            )
+            MainUIMainWindowShortcutConfig(trigger=trigger, action=action, script=None)
             for trigger, action in (
                 ("Right", "display_next_slide"),
                 ("Left", "display_previous_slide"),
@@ -58,7 +56,9 @@ def env(qapp):
     engine = ShortcutEngine(window, window, config)
     engine.create_shortcuts()
 
-    from PySide6.QtWidgets import QGraphicsView  # pylint: disable=import-outside-toplevel
+    from PySide6.QtWidgets import (  # pylint: disable=import-outside-toplevel
+        QGraphicsView,
+    )
 
     views = window.findChildren(QGraphicsView)
     assert views, "display view not found"
@@ -99,3 +99,30 @@ def test_shortcut_override_accepted_for_own_keys(env, qapp):
     )
     qapp.notify(view, event)
     assert event.isAccepted()
+
+
+def test_letters_typeable_in_line_edit(env, qapp):
+    """Фокус в QLineEdit: одиночная буква не перехватывается шорткатом.
+
+    Регрессия: в конфиг-редакторе «B» и «Space» съедались глобальным
+    фильтром — букву нельзя было набрать. Без Ctrl/Alt/Meta в текстовом
+    поле шорткат не срабатывает, клавиша доходит в поле.
+    """
+    # pylint: disable-next=import-outside-toplevel
+    from PySide6.QtWidgets import QLineEdit
+
+    window, view, calls = env
+    edit = QLineEdit(window)
+    edit.show()
+    edit.setFocus()
+
+    _press(qapp, edit, Qt.Key.Key_B)
+    # offscreen-поле без системного фокуса текст не вставляет — важен
+    # именно «шорткат не съел клавишу»: ни одного вызова действия
+    assert calls == [], "letter must reach the line edit, not trigger"
+
+    # вне поля ввода шорткат по-прежнему работает
+    edit.clearFocus()
+    view.setFocus()
+    _press(qapp, view, Qt.Key.Key_Space)
+    assert calls == ["pause"]

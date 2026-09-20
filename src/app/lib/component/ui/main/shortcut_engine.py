@@ -31,7 +31,13 @@ from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtGui import QKeySequence
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import (
+    QAbstractSpinBox,
+    QApplication,
+    QLineEdit,
+    QPlainTextEdit,
+    QTextEdit,
+)
 
 from app.lib.dto.component.ui.main.config import (
     MainUIMainWindowConfig,
@@ -307,6 +313,17 @@ class ShortcutEngine(QObject):
         if event.type() != QEvent.Type.KeyPress or not self._roots:
             return False
         combo = _canonical_combo(int(event.modifiers().value), int(event.key()))
+        if self._is_typing_context(obj) and not (
+            int(event.modifiers().value)
+            & (
+                Qt.KeyboardModifier.ControlModifier.value
+                | Qt.KeyboardModifier.AltModifier.value
+                | Qt.KeyboardModifier.MetaModifier.value
+            )
+        ):
+            # фокус в текстовом поле, модификаторов нет: не перехватывать,
+            # буквы должны набираться (шорткаты с Ctrl/Alt/Meta работают)
+            return False
         node = self._sequence_pos if self._sequence_pos is not None else self._roots
         if combo not in node:
             # не продолжение: сброс накопления и, если клавиша сама —
@@ -327,6 +344,22 @@ class ShortcutEngine(QObject):
         self._sequence_pos = node
         self._sequence_timer.start()
         return True
+
+    def _is_typing_context(self, obj) -> bool:
+        """Нажатие попало в виджет, куда пользователь набирает текст?
+
+        Проверяется цель доставки KeyPress (obj и её родители), а не
+        QApplication.focusWidget(): цель надёжнее и работает в offscreen.
+        """
+        focus = obj
+        while focus is not None:
+            if isinstance(
+                focus,
+                (QLineEdit, QPlainTextEdit, QTextEdit, QAbstractSpinBox),
+            ):
+                return True
+            focus = focus.parentWidget()
+        return False
 
     def _reset_sequence(self) -> None:
         """Таймаут последовательности: исполнить накопленный лист, сброс.
