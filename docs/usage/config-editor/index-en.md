@@ -31,6 +31,8 @@ For `ui_main` the `main_window.shortcuts` section is edited with a «key → act
 
 Path fields in the component form (`path` of `slides_source_folder` and `metadata_json`) have a `…` button that opens a directory/file dialog (JSON files with a `JSON (*.json)` filter); the path can still be typed manually, and the form does not check that it exists.
 
+For `audio_stream` the capture source is a combo box (`Synthetic click (test)` / `System audio (PulseAudio)`), and the capture device is filled from the PulseAudio source list with `Обновить` (Refresh) and `Проверить` (Test) buttons (a ~2 s test capture: signal / silence / error). See [`audio_stream`](../configuration/components/audio_stream/index-en.md) for details.
+
 ## Theme
 
 The editor theme is set in the config file, `editor.theme` section:

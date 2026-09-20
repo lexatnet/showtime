@@ -9,11 +9,12 @@ bool -> QCheckBox, list[str] -> QLineEdit с разделением по про�
 
 import json
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Optional
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import (
     QCheckBox,
+    QComboBox,
     QDialog,
     QDialogButtonBox,
     QDoubleSpinBox,
@@ -32,6 +33,7 @@ from app.lib.config.component.slides_source.base.schema import (
 )
 from app.lib.i18n import _
 
+from .audio_source_editor import AudioDeviceInput, install_source_device_linkage
 from .display_editor import DisplayEditor
 from .hooks_editor import HooksEditor
 from .path_input import PathInput
@@ -44,12 +46,14 @@ class FieldSpec:
     """Декларация редактируемого поля компонента."""
 
     key: str
-    kind: str  # "str" | "int" | "float" | "bool" | "strlist" | "path"
+    kind: str  # "str" | "int" | "float" | "bool" | "strlist" | "path" | "choice" | "device"
     label: str
     default: Any = None
     # для kind="path": режим диалога ("dir"|"file") и фильтр имён файлов
     path_mode: str = "file"
     path_filter: str = ""
+    # для kind="choice": [(value, label)]
+    choices: Optional[list[tuple[str, str]]] = None
 
 
 # Поля, редактируемые формой (остальное уходит в JSON-секции).
@@ -62,6 +66,24 @@ FIELD_SPECS: dict[str, list[FieldSpec]] = {
     "beats_stream_timeline": [
         FieldSpec("bpm", "float", "BPM", default=120.0),
         FieldSpec("ticks_in_beat", "int", "Ticks per beat", default=10),
+    ],
+    "audio_stream": [
+        FieldSpec(
+            "source",
+            "choice",
+            "Capture source",
+            default="synth",
+            choices=[
+                ("synth", "Synthetic click (test)"),
+                ("pulse", "System audio (PulseAudio)"),
+            ],
+        ),
+        FieldSpec("device", "device", "Capture device"),
+        FieldSpec("sensitivity", "float", "Sensitivity", default=1.0),
+        FieldSpec("beats_per_pattern", "int", "Beats per pattern", default=4),
+        FieldSpec("sample_rate", "int", "Sample rate", default=44100),
+        FieldSpec("synth_bpm", "float", "Synth BPM", default=120.0),
+        FieldSpec("follow_bpm", "bool", "Follow measured BPM", default=False),
     ],
     "ui_main": [],
     "monitor_logger": [],
@@ -119,6 +141,20 @@ class ComponentEditDialog(QDialog):
             editor = self._make_editor(spec, component.get(spec.key))
             self._editor_widgets[spec.key] = editor
             form.addRow(f"{_(spec.label)}:", editor)
+
+        # audio_stream: строка device видима только при source=pulse (AS2)
+        source_spec = next(
+            (s for s in specs if s.kind == "choice" and s.key == "source"), None
+        )
+        device_editor = self._editor_widgets.get("device")
+        if source_spec is not None and device_editor is not None:
+            apply_visibility = install_source_device_linkage(
+                form,
+                self._editor_widgets["source"],
+                device_editor,
+                visible_for={"pulse"},
+            )
+            apply_visibility()
 
         # сложные секции — JSON, кроме специализированных редакторов
         json_sections = {
@@ -219,6 +255,15 @@ class ComponentEditDialog(QDialog):
             return bool_editor
         if spec.kind == "strlist":
             return QLineEdit(" ".join(value) if isinstance(value, list) else "")
+        if spec.kind == "choice":
+            combo = QComboBox()
+            for choice_value, choice_label in spec.choices or []:
+                combo.addItem(_(choice_label), choice_value)
+            index = combo.findData(str(value) if value is not None else None)
+            combo.setCurrentIndex(index if index >= 0 else 0)
+            return combo
+        if spec.kind == "device":
+            return AudioDeviceInput(str(value) if value else None)
         if spec.kind == "path":
             return PathInput(
                 str(value) if value is not None else "",
@@ -239,6 +284,10 @@ class ComponentEditDialog(QDialog):
                 values[spec.key] = editor.isChecked()
             elif spec.kind == "strlist":
                 values[spec.key] = list(editor.text().replace(",", " ").split())
+            elif spec.kind == "choice":
+                values[spec.key] = editor.currentData()
+            elif spec.kind == "device":
+                values[spec.key] = editor.value()
             elif spec.kind == "path":
                 values[spec.key] = editor.text()
             else:

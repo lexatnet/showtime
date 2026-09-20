@@ -64,6 +64,14 @@ String or `null` — capture device for `source: "pulse"`.
 - a device name — a specific PulseAudio source: another sink's monitor, a
   microphone, or a line input.
 
+In the configuration editor the field is filled from the PulseAudio source
+list automatically (the `Обновить` (Refresh) button re-reads the list;
+«По умолчанию» (default) means `null`). Monitors and microphones/line
+inputs are shown separately; if `pactl` is unavailable the name can be
+typed manually. The `Проверить` (Test) button runs a short (~2 s) test
+capture of the chosen device and reports the result: signal, silence, or
+a device error.
+
 List available devices with:
 
 ```bash
@@ -71,14 +79,23 @@ pactl list short sources
 ```
 
 Names like `<sink-name>.monitor` capture an output mix; the rest are
-microphones/line inputs. Put the chosen name into `device`:
+microphones/line inputs. Usually you want a monitor: a microphone records
+the room, not the output mix. Put the chosen name into `device`:
 
 ```json
 { "source": "pulse", "device": "alsa_output.pci-0000_00_1f.3.analog-stereo.monitor" }
 ```
 
+Device names are machine-specific: a config with an explicit `device` is
+not portable between machines without editing (`null` is the safe
+"default" choice).
+
 With a missing/failing device the capture produces no data — no beats are
 detected; the `waveform_info` oscilloscope shows a flat (silent) wave.
+If the configured name is not found among PulseAudio sources, a warning
+with the list of available monitors is logged at startup; a silent
+monitor (nothing playing in the system) is silent too — play something
+and run `Проверить` (Test) again.
 
 ## `sample_rate`
 

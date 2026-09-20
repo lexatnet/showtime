@@ -16,6 +16,9 @@ from collections.abc import Iterator
 
 import numpy as np
 
+# pactl недоступен — warning «один раз» за процесс (AS4)
+_PACTL_PROBLEM_WARNED = False
+
 logger = logging.getLogger(__name__)
 
 
@@ -94,8 +97,43 @@ class PulseAudioMonitorSource(AudioSource):
         self.device = device
         self._process = None
 
+    def _warn_unknown_device(self) -> None:
+        """Диагностика старта (AS4): device нет среди источников pactl.
+
+        Поведение захвата не меняется: parec с невалидным device умрёт
+        сам (worker залогирует «exited»), здесь — понятный warning со
+        списком доступных мониторов. pactl недоступен — warning один раз.
+        """
+        global _PACTL_PROBLEM_WARNED
+
+        from .audio_sources import list_pulse_sources
+
+        result = list_pulse_sources()
+        if result.problem is not None:
+            if not _PACTL_PROBLEM_WARNED:
+                _PACTL_PROBLEM_WARNED = True
+                logger.warning(
+                    "audio_stream: cannot verify device %r — %s",
+                    self.device,
+                    result.problem,
+                )
+            return
+        monitors = [s.name for s in result.sources if s.is_monitor]
+        if self.device not in [s.name for s in result.sources]:
+            logger.warning(
+                "audio_stream: device %r not found among PulseAudio sources; "
+                "available monitors: %s (capture may produce no audio — "
+                "check ui_main config)",
+                self.device,
+                monitors or "<none>",
+            )
+
     def start(self) -> None:
         import subprocess
+
+        # AS4: device задан и не найден среди источников — понятный warning
+        if self.device:
+            self._warn_unknown_device()
 
         # формат: только полные имена вида float32le/s16le — сокращение f32
         # parec отбрасывает с «Invalid sample specification» (stderr молчит

@@ -68,6 +68,94 @@
 2. check-docs.py, полный гейт (pytest/mypy/pylint E/W).
 Критерий закрытия: гейты чисто, документация описывает editor.dock_state.
 
+## Дружелюбный выбор источника audio_stream (согласовано 2026-09-20, вариант B)
+
+Проблема: source/device задаются вручную в JSON; имена PulseAudio-источников
+длинные и машинно-зависимые; ошибка в device — тихий захват не того источника
+или тишина без подсказки.
+
+Скоуп варианта B: редактор источника в config_editor + диагностика старта
+рантайма. Живое переключение источника без перезапуска — НЕ в скоупе
+(дорого, отдельное решение при реальной потребности).
+
+### Этапы
+
+- **AS1. Список источников PulseAudio (Qt-free ядро).**
+  `audio_sources.py` (Qt-free): `list_pulse_sources()` — парсинг
+  `pactl list sources short` (Name, описание из полного `pactl list
+  sources`), разделение на мониторы (`.monitor`) и физические входы;
+  отсутствие pactl/PulseAudio -> пустой список + причина (не ошибка).
+  Таймаут subprocess, потокобезопасность не требуется (вызов по кнопке).
+  Приёмка: тесты на парсер фиксированного вывода pactl (файл-фикстура),
+  отсутствие pactl -> [].
+  Статус: ВЫПОЛНЕН 2026-09-20. component/audio_stream/audio_sources.py:
+  PulseSource (name/description/is_monitor), PulseSourcesResult
+  (sources + problem), list_pulse_sources() — полный `pactl list
+  sources` (Name/Description), мониторы первыми; pactl нет / ошибка /
+  таймаут 5с -> пусто + reason. tests/test_audio_sources.py 7 passed.
+
+- **AS2. Форма audio_stream в config_editor.**
+  FIELD_SPECS/форма компонента: source — QComboBox (синтетический клик /
+  системный звук), device — комбобокс из AS1 (секция «Мониторы» отдельно,
+  «По умолчанию» = None; показывается только при source=pulse), кнопка
+  «Обновить» перевызывает list_pulse_sources. Валидация формы: device
+  не предлагается при source=synth.
+  Приёмка: Qt-тесты offscreen (комбо строится из фикстуры pactl,
+  переключение source прячет device), визуальный смок -> vision.
+  Статус: ВЫПОЛНЕН 2026-09-20. component_form: новые kind «choice»
+  (choices в FieldSpec) и «device»; FIELD_SPECS audio_stream — source/
+  device/sensitivity/beats_per_pattern/sample_rate/synth_bpm/follow_bpm;
+  audio_source_editor.py: AudioDeviceInput (editable combo, «(default)»
+  = None, мониторы отдельно от микрофонов, «Обновить», опрос pactl
+  в AsyncTask — UI не блокируется, problem -> подсказка «имя можно
+  вписать вручную»); строка device видима только при source=pulse.
+  Тесты test_audio_source_form.py 9 passed. Визуальный смок — на AS5.
+
+- **AS3. Пробный захват («Проверить»).**
+  Кнопка в форме: 2-секундный захват выбранного устройства через тот же
+  путь, что AudioSource (parec), индикатор результата: есть сигнал /
+  тишина (монитор SUSPENDED — подсказка воспроизвести звук) / устройство
+  не найдено / pactl недоступен. Выполняется в worker-потоке (async_task),
+  UI не блокируется.
+  Приёмка: тесты с synth-заглушкой захвата; offscreen: кнопка не
+  блокирует UI.
+  Статус: ВЫПОЛНЕН 2026-09-20. audio_sources.probe_capture(device) —
+  те же параметры команды, что AudioSource (float32le, @DEFAULT_MONITOR@,
+  latency 30), чтение до дедлайна, kill; ProbeResult
+  signal/silence/error (порог тишины 0.005). AudioDeviceInput: кнопка
+  «Test» (гаснет на время захвата), AsyncTask, результат в подсказке
+  («Signal OK (max amplitude …)» / «Silence: …suspended…» / «Capture
+  error: …»). tests/test_audio_probe.py 9 passed.
+
+- **AS4. Диагностика старта рантайма.**
+  AudioSource при source=pulse и заданном device: если имени нет среди
+  источников (pactl) — warning в лог со списком доступных мониторов и
+  пометкой, что захват идёт с дефолтного монитора; отсутствие pactl —
+  warning один раз. Поведение захвата не меняется (фолбэк как сейчас).
+  Приёмка: тесты на warning-логи (фикстурный вывод pactl).
+  Статус: ВЫПОЛНЕН 2026-09-20. PulseAudioMonitorSource.start() при
+  заданном device вызывает _warn_unknown_device(): имя не найдено ->
+  warning со списком мониторов («capture may produce no audio»);
+  pactl недоступен -> warning «cannot verify device» один раз за
+  процесс (флаг _PACTL_PROBLEM_WARNED); device=None — проверка
+  пропускается. Поведение захвата не менялось. Тесты
+  test_audio_start_diagnostics.py 5 passed.
+
+- **AS5. Документация и гейт.**
+  docs/usage (ru+en): выбор источника, мониторы vs микрофоны,
+  машинно-зависимость имён (конфиг не переносим), фолбэк на дефолтный
+  монитор; check-docs, полный гейт.
+  Статус: ВЫПОЛНЕН 2026-09-20 — ПЛАН AS1–AS5 ЗАВЕРШЁН. docs/usage/
+  configuration/components/audio_stream (ru+en): раздел `device` —
+  редактор списков, «Проверить», мониторы vs микрофоны,
+  машинно-зависимость имён, warning старта, тихий монитор;
+  docs/usage/config-editor (ru+en): абзац про форму audio_stream.
+  check-docs OK, полный гейт чисто (flaky timeline при перезапуске
+  зелёный).
+
+Критерий закрытия: пользователь выбирает источник и устройство из списков,
+видит результат пробного захвата, при ошибке старта получает внятный warning.
+
 ## Отложено / устаревшее (старый TODO, проверять при воспроизведении)
 - Несколько листов слайдов в слайдстриме (сортировка по тегам + хуки).
 - Добавление метаданных слайда для выбранного слайдстрима.
