@@ -253,7 +253,10 @@ class ConfigDataSchema(Schema):
             for w in docks.get("widgets") or []
             if isinstance(w, dict) and isinstance(w.get("type"), str)
         )
-        duplicated = sorted(overlay_types & dock_types)
+        # spacer — раскладочный наполнитель: в оверлее и в доках это
+        # разные спейсеры, дубликат легитимен (те же правила в
+        # overlay_editor/dock_editor: «запрещает дубликат типа, кроме spacer»)
+        duplicated = sorted((overlay_types & dock_types) - {"spacer"})
         if duplicated:
             errors.setdefault("components", {}).setdefault(index, {}).setdefault(
                 "main_window", {}

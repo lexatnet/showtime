@@ -221,3 +221,19 @@ class TestOverlayDocksCrossValidation:
             }
         )
         ConfigDataSchema().load(data)
+
+    def test_spacer_in_both_overlay_and_docks_passes(self):
+        """spacer легитимен в обоих местах (редакторы дубликат разрешают)."""
+        data = self._data(
+            {
+                "overlay": {
+                    "layout": {
+                        "type": "vbox",
+                        "areas": [{"name": "a", "layout": {"type": "vbox"}}],
+                    },
+                    "widgets": [{"type": "spacer", "area": "a"}],
+                },
+                "docks": {"panels": [{"id": "p", "tabs": ["spacer"]}]},
+            }
+        )
+        ConfigDataSchema().load(data)
