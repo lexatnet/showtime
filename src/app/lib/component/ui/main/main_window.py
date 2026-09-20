@@ -96,6 +96,8 @@ class MainWindow(QMainWindow):
         self._main_layout = QStackedLayout()
         self._overlay: Overlay | None = None
         self._display: Display | None = None
+        # дисплей встроен в зону оверлея (L4); выставляется в init_main_view
+        self._display_embedded: bool = False
         self._central_widget: QWidget | None = None
         self._slide_metadata: Metadata | None = None
         self.beat_info_widget: BeatInfo | None = None
@@ -144,10 +146,19 @@ class MainWindow(QMainWindow):
         self._central_widget.setLayout(self._main_layout)
 
         self._display = Display(self.config.display if self.config else None)
-        self._main_layout.addWidget(self._display.view)
+        self._display_embedded = (
+            self.config is not None
+            and self.config.overlay is not None
+            and self.config.overlay.display_area is not None
+        )
+        if not self._display_embedded:
+            self._main_layout.addWidget(self._display.view)
 
         if self.config and self.config.overlay is not None:
-            self._overlay = self._overlay_factory.create(self.config.overlay)
+            self._overlay = self._overlay_factory.create(
+                self.config.overlay,
+                display=self._display if self._display_embedded else None,
+            )
             self._main_layout.addWidget(self._overlay)
             self._main_layout.setCurrentIndex(1)
 
@@ -232,7 +243,27 @@ class MainWindow(QMainWindow):
         if self._overlay is not None:
             self._main_layout.removeWidget(self._overlay)
             self._overlay.setParent(None)
-        new_overlay = self._overlay_factory.create(overlay_config)
+            # виджеты реестра живут дольше оверлея — отцепить их от
+            # умирающего родителя, иначе shiboken удалит C++-объект
+            for widget in self._overlay_factory.widget_registry.values():
+                widget.setParent(None)
+        display = self._display
+        embedded = overlay_config.display_area is not None and display is not None
+        if embedded and display is not None:
+            if self._display_embedded:
+                # view дисплея жил в старом оверлее — переподвесить до его удаления
+                display.view.setParent(None)
+            else:
+                # дисплей уходил из стека в зону оверлея
+                self._main_layout.removeWidget(display.view)
+                display.view.setParent(None)
+        new_overlay = self._overlay_factory.create(
+            overlay_config, display=display if embedded else None
+        )
+        if not embedded and self._display_embedded and display is not None:
+            # дисплей возвращается в стек (классический режим)
+            self._main_layout.addWidget(display.view)
+        self._display_embedded = embedded
         self._main_layout.addWidget(new_overlay)
         self._main_layout.setCurrentWidget(new_overlay)
         self._overlay = new_overlay

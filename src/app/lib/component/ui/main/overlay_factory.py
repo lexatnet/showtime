@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QWidget
 from app.lib.component.ui.main.base_layout_widget import BaseLayoutWidget
 from app.lib.component.ui.main.beat_info import BeatInfo
 from app.lib.component.ui.main.bpm_info import BpmInfo
+from app.lib.component.ui.main.display import Display
 from app.lib.component.ui.main.form_panels import FORM_PANEL_TYPES, SlideMetadataForm
 from app.lib.component.ui.main.overlay import Overlay
 from app.lib.component.ui.main.slides_stream_info import SlidesStreamInfo
@@ -30,9 +31,20 @@ class OverlayFactory:
         self._parent = parent
         self.widget_registry: dict[str, BaseLayoutWidget] = {}
 
-    def create(self, config: MainUIMainWindowOverlayConfig) -> Overlay:
-        """Построить оверлей с виджетами по конфигурации."""
-        overlay = Overlay(self._parent, config=config.layout)
+    def create(
+        self, config: MainUIMainWindowOverlayConfig, display: Display | None = None
+    ) -> Overlay:
+        """Построить оверлей с виджетами по конфигурации.
+
+        Если в конфиге указана зона ``display_area`` и передан дисплей —
+        его view встраивается в эту зону (L4, UC17); оверлей без общего
+        эффекта прозрачности.
+        """
+        overlay = Overlay(
+            self._parent,
+            config=config.layout,
+            apply_opacity=config.display_area is None,
+        )
 
         for widget_config in config.widgets:
             widget = self._create_widget(widget_config.type)
@@ -43,6 +55,9 @@ class OverlayFactory:
             if widget_config.sizing:
                 configure_widget_sizing(widget=widget, config=widget_config.sizing)
             overlay.addWidget(widget=widget, area_name=widget_config.area)
+
+        if config.display_area and display is not None:
+            overlay.addWidget(display.view, area_name=config.display_area)  # type: ignore[arg-type]  # noqa: E501
 
         return overlay
 

@@ -1,0 +1,444 @@
+{
+  "components": [
+    {
+      "type": "slides_source_folder",
+      "name": "main-slides-source",
+      "path": "/home/aromanov/Pictures/beautiful-pictures/",
+      "slides_extensions": [
+        "jpg",
+        "jpeg",
+        "png",
+        "gif",
+        "bmp",
+        "tiff",
+        "tif"
+      ],
+      "hooks": {
+        "on_load": ""
+      }
+    },
+    {
+      "type": "metadata_json",
+      "name": "main-metadata",
+      "path": "/home/aromanov/git/lex/showtime/showtime-metadata.json"
+    },
+    {
+      "type": "beats_stream_timeline",
+      "name": "main-beats-stream",
+      "bpm": 60.0,
+      "patterns": {
+        "pattern-1": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "pattern-2": [
+          1,
+          0,
+          0
+        ]
+      },
+      "flow": [
+        "pattern-1",
+        "pattern-2",
+        "pattern-1",
+        "pattern-1"
+      ],
+      "hooks": {
+        "on_next_beat": "",
+        "on_next_pattern": "",
+        "on_end": ""
+      },
+      "ticks_in_beat": 10
+    },
+    {
+      "type": "slides_stream",
+      "name": "main-slide-stream",
+      "hooks": {
+        "on_after_metadata_loaded": "/home/aromanov/git/lex/showtime/on_after_metadata_loaded.script.py",
+        "on_recept_beat": "/home/aromanov/git/lex/showtime/on_recept_beat.script.py"
+      }
+    },
+    {
+      "type": "monitor_logger",
+      "name": "beat-stream-monitor"
+    },
+    {
+      "type": "ui_main",
+      "name": "main-ui",
+      "main_window": {
+        "display": {
+          "scale_mode": "fit_blur_bg",
+          "blur_radius": 30.0
+        },
+        "shortcuts": [
+          {
+            "trigger": "Ctrl+F",
+            "action": "toggle_fullscreen"
+          },
+          {
+            "trigger": "StandardKey.Cancel",
+            "action": "cancel_action"
+          },
+          {
+            "trigger": "Right",
+            "action": "display_next_slide"
+          },
+          {
+            "trigger": "Left",
+            "action": "display_previous_slide"
+          },
+          {
+            "trigger": "T",
+            "action": "show_tags_dialog"
+          },
+          {
+            "trigger": "V",
+            "action": "vote_slide"
+          },
+          {
+            "trigger": "B",
+            "action": "tap_tempo"
+          },
+          {
+            "trigger": "R",
+            "action": "reset_tap_tempo"
+          },
+          {
+            "trigger": "Space",
+            "action": "toggle_pause"
+          },
+          {
+            "trigger": ".",
+            "script": "/home/aromanov/git/lex/showtime/next_slide.script.py"
+          },
+          {
+            "trigger": ",",
+            "script": "/home/aromanov/git/lex/showtime/prev_slide.script.py"
+          }
+        ],
+        "overlay": {
+          "widgets": [
+            {
+              "type": "beat_info",
+              "area": "top-left"
+            },
+            {
+              "type": "spacer",
+              "area": "top-left"
+            },
+            {
+              "type": "bpm_info",
+              "area": "top-right",
+              "sizing": {
+                "horizontal": "maximum",
+                "vertical": "maximum"
+              }
+            },
+            {
+              "type": "spacer",
+              "area": "bottom-right"
+            },
+            {
+              "type": "slides_stream_info",
+              "area": "bottom-right",
+              "sizing": {
+                "horizontal": "maximum",
+                "vertical": "maximum"
+              }
+            },
+            {
+              "type": "spacer",
+              "area": "middle-top"
+            },
+            {
+              "type": "spacer",
+              "area": "middle-right"
+            },
+            {
+              "type": "spacer",
+              "area": "middle-bottom"
+            },
+            {
+              "type": "spacer",
+              "area": "middle-left"
+            },
+            {
+              "type": "spacer",
+              "area": "middle-middle"
+            },
+            {
+              "type": "waveform_info",
+              "area": "middle-bottom"
+            }
+          ],
+          "layout": {
+            "type": "grid",
+            "rows": [
+              {
+                "row": 0,
+                "stretch_factor": 1
+              },
+              {
+                "row": 1,
+                "stretch_factor": 3
+              },
+              {
+                "row": 2,
+                "stretch_factor": 1
+              }
+            ],
+            "columns": [
+              {
+                "column": 0,
+                "stretch_factor": 1
+              },
+              {
+                "column": 1,
+                "stretch_factor": 3
+              },
+              {
+                "column": 2,
+                "stretch_factor": 1
+              }
+            ],
+            "areas": [
+              {
+                "name": "top-left",
+                "row": 0,
+                "column": 0,
+                "layout": {
+                  "type": "hbox"
+                }
+              },
+              {
+                "name": "middle-top",
+                "row": 0,
+                "column": 1
+              },
+              {
+                "name": "top-right",
+                "row": 0,
+                "column": 2,
+                "layout": {
+                  "type": "vbox",
+                  "nested": {
+                    "alignment": [
+                      "top",
+                      "right"
+                    ]
+                  }
+                }
+              },
+              {
+                "name": "middle-right",
+                "row": 1,
+                "column": 2
+              },
+              {
+                "name": "bottom-right",
+                "row": 2,
+                "column": 2,
+                "layout": {
+                  "type": "vbox",
+                  "nested": {
+                    "alignment": [
+                      "bottom",
+                      "right"
+                    ]
+                  }
+                }
+              },
+              {
+                "name": "middle-bottom",
+                "row": 2,
+                "column": 1
+              },
+              {
+                "name": "bottom-left",
+                "row": 2,
+                "column": 0,
+                "layout": {
+                  "type": "vbox"
+                }
+              },
+              {
+                "name": "middle-left",
+                "row": 1,
+                "column": 0
+              },
+              {
+                "name": "middle-middle",
+                "row": 1,
+                "column": 1
+              }
+            ]
+          }
+        },
+        "docks": {
+          "dock_state": "AAAA/wAAAAD9AAAAAQAAAAEAAADWAAAFSvwCAAAAA/sAAAAuAGQAbwBjAGsALwBzAGwAaQBkAGUAcwBfAHMAdAByAGUAYQBtAF8AaQBuAGYAbwEAAAAWAAAD9AAAAAAAAAAA+wAAABwAZABvAGMAawAvAGIAZQBhAHQAXwBpAG4AZgBvAQAAABYAAAVKAAAAAAAAAAD7AAAAMABkAG8AYwBrAC8AcwBsAGkAZABlAF8AbQBlAHQAYQBkAGEAdABhAF8AZgBvAHIAbQEAAAAWAAAFSgAAAL8A////AAATJAAABUoAAAAEAAAABAAAAAgAAAAI/AAAAAA=",
+          "overlay_visible": true
+        }
+      }
+    },
+    {
+      "type": "audio_stream",
+      "name": "main-audio-stream",
+      "source": "pulse",
+      "synth_bpm": 120.0,
+      "sensitivity": 1.0
+    }
+  ],
+  "connections": [
+    {
+      "protocols": [
+        "beats_stream"
+      ],
+      "sources": [
+        "main-beats-stream"
+      ],
+      "targets": [
+        "beat-stream-monitor",
+        "main-ui"
+      ]
+    },
+    {
+      "protocols": [
+        "slides_source"
+      ],
+      "sources": [
+        "main-slides-source"
+      ],
+      "targets": [
+        "main-slide-stream"
+      ]
+    },
+    {
+      "protocols": [
+        "beats_stream"
+      ],
+      "sources": [
+        "main-beats-stream"
+      ],
+      "targets": [
+        "main-slide-stream"
+      ]
+    },
+    {
+      "protocols": [
+        "beats_stream"
+      ],
+      "sources": [
+        "main-audio-stream"
+      ],
+      "targets": [
+        "main-slide-stream",
+        "beat-stream-monitor"
+      ]
+    },
+    {
+      "protocols": [
+        "beats_stream_control",
+        "beats_stream_timeline_control"
+      ],
+      "sources": [
+        "main-ui"
+      ],
+      "targets": [
+        "main-beats-stream",
+        "main-audio-stream"
+      ]
+    },
+    {
+      "protocols": [
+        "slides_stream"
+      ],
+      "sources": [
+        "main-slide-stream"
+      ],
+      "targets": [
+        "main-ui"
+      ]
+    },
+    {
+      "protocols": [
+        "slides_stream_control"
+      ],
+      "sources": [
+        "main-ui"
+      ],
+      "targets": [
+        "main-slide-stream"
+      ]
+    },
+    {
+      "protocols": [
+        "beats_stream_control",
+        "beats_stream_timeline_control"
+      ],
+      "sources": [
+        "main-ui"
+      ],
+      "targets": [
+        "main-beats-stream"
+      ]
+    },
+    {
+      "protocols": [
+        "metadata_control"
+      ],
+      "sources": [
+        "main-ui",
+        "main-slide-stream"
+      ],
+      "targets": [
+        "main-metadata"
+      ]
+    },
+    {
+      "protocols": [
+        "audio_control"
+      ],
+      "sources": [
+        "main-ui"
+      ],
+      "targets": [
+        "main-audio-stream"
+      ]
+    }
+  ],
+  "editor": {
+    "nodes": {
+      "main-slides-source": {
+        "x": 0.0,
+        "y": 114.0
+      },
+      "main-slide-stream": {
+        "x": 870.0,
+        "y": 0.0
+      },
+      "main-beats-stream": {
+        "x": 0.0,
+        "y": 228.0
+      },
+      "beat-stream-monitor": {
+        "x": 290.0,
+        "y": 0.0
+      },
+      "main-ui": {
+        "x": 290.0,
+        "y": 114.0
+      },
+      "main-metadata": {
+        "x": 0.0,
+        "y": 0.0
+      },
+      "main-audio-stream": {
+        "x": 580.0,
+        "y": 0.0
+      }
+    },
+    "theme": "dark"
+  }
+}

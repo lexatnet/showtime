@@ -11,10 +11,17 @@ logger = logging.getLogger(__name__)
 
 
 class Overlay(AreasLayout):
-    def __init__(self, *args, overlay_opacity: float = 0.5, **kwargs) -> None:
+    def __init__(
+        self,
+        *args,
+        overlay_opacity: float = 0.5,
+        apply_opacity: bool = True,
+        **kwargs,
+    ) -> None:
         logger.info("Overlay args %s", args)
         super().__init__(*args, **kwargs)
         self._overlay_opacity = overlay_opacity
+        self._apply_opacity = apply_opacity
         # self._palette = None
 
         # self.setAttribute(Qt.WA_StyledBackground, True)
@@ -35,9 +42,9 @@ class Overlay(AreasLayout):
     #     return self._palette
 
     def overlay_apply_styles(self):
-        # pass
-        # self.setAutoFillBackground(True)
-        # self.setPalette(self.palette)
+        # встроенный дисплей (L4) не должен гаситься общим эффектом оверлея
+        if not getattr(self, "_apply_opacity", True):
+            return
         # self.setMinimumHeight(60)
 
         # self.setMinimumWidth(self.parent().size().width() * self._overlay_width_rate)

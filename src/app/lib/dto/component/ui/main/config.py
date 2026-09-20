@@ -331,6 +331,9 @@ class MainUIHBoxLayoutConfig(MainUIBaseLayoutConfig):
 class MainUIMainWindowOverlayConfig:
     layout: MainUILayoutConfig
     widgets: list[MainUIWidgetConfig]
+    #: имя зоны, в которую встроен дисплей слайдов (None = классический
+    #: режим: дисплей вне оверлея, сосед в стеке)
+    display_area: str | None = None
 
 
 @dataclass(kw_only=True)

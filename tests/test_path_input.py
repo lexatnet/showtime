@@ -6,8 +6,8 @@ import pytest
 from PySide6.QtWidgets import QFileDialog, QLineEdit
 
 from app.lib.component.ui.config_editor.component_form import (
-    ComponentEditDialog,
     FIELD_SPECS,
+    ComponentEditDialog,
 )
 from app.lib.component.ui.config_editor.path_input import (
     PATH_MODE_DIR,

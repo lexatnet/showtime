@@ -2,6 +2,10 @@
 
 import json
 import logging
+from typing import TYPE_CHECKING, Optional
+
+# pylint: disable-next=no-name-in-module
+from PySide6.QtCore import Qt
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtGui import QAction
@@ -22,6 +26,9 @@ from app.lib.config.data import ConfigDataSchema
 from .scene import EditorScene
 from .zoomable_view import ZoomableView
 
+if TYPE_CHECKING:
+    from .layout_panel import LayoutPanel
+
 logger = logging.getLogger(__name__)
 
 
@@ -38,6 +45,8 @@ class ConfigEditorWindow(QMainWindow):
         # None — окно открыто standalone (-e/--edit), кнопка скрыта
         self.apply_to_window = None
         self._component_dialog_geometry = GeometryMemo()
+        self._layout_panel: Optional["LayoutPanel"] = None
+        self._dock_panel = None
         self._update_title()
 
         self.scene = EditorScene(model, self)
@@ -70,6 +79,34 @@ class ConfigEditorWindow(QMainWindow):
         save_action = QAction("Сохранить…", self)
         save_action.triggered.connect(self.save_as)
         self._toolbar.addAction(save_action)
+
+        panels_menu = self.menuBar().addMenu("Панели")
+        panels_menu.addAction("Раскладка", self.toggle_layout_panel)
+        panels_menu.addAction("Dock-панели", self.toggle_dock_panel)
+
+    def toggle_layout_panel(self) -> None:
+        """Показать/скрыть док-панель «Раскладка» (ленивое создание)."""
+        from .layout_panel import LayoutPanel
+
+        if self._layout_panel is None:
+            self._layout_panel = LayoutPanel(self.model, self)
+            self.addDockWidget(
+                Qt.DockWidgetArea.RightDockWidgetArea, self._layout_panel
+            )
+            self._layout_panel.show()
+            return
+        self._layout_panel.setVisible(not self._layout_panel.isVisible())
+
+    def toggle_dock_panel(self) -> None:
+        """Показать/скрыть док-панель «Dock-панели» (ленивое создание)."""
+        from .dock_panel import DockPanelEditor
+
+        if self._dock_panel is None:
+            self._dock_panel = DockPanelEditor(self.model, self)
+            self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self._dock_panel)
+            self._dock_panel.show()
+            return
+        self._dock_panel.setVisible(not self._dock_panel.isVisible())
 
     def ensure_apply_action(self) -> None:
         """Добавить «Применить к приложению» (живой запуск, этап A8).
@@ -159,6 +196,9 @@ class ConfigEditorWindow(QMainWindow):
         self.view.setScene(self.scene)
         self.fit_scene()
         self._update_title()
+        if self._layout_panel is not None:
+            self._layout_panel.model = self.model
+            self._layout_panel.reload()
 
     def _update_title(self) -> None:
         """Заголовок окна: имя редактируемого конфига."""

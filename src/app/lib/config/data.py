@@ -142,18 +142,36 @@ class ConfigDataSchema(Schema):
         widgets = overlay.get("widgets") or []
         docks = main_window.get("docks") or {}
 
-        areas = layout.get("areas", [])
-        area_names = {area.get("name") for area in areas}
-        rows = {
-            row["row"]
-            for row in layout.get("rows", [])
-            if isinstance(row, dict) and "row" in row
-        }
-        columns = {
-            col["column"]
-            for col in layout.get("columns", [])
-            if isinstance(col, dict) and "column" in col
-        }
+        # зоны собираются рекурсивно: виджет во вложенной зоне легитимен
+        area_names: set = set()
+        grid_violations: dict = {}
+
+        def walk(node: dict) -> None:
+            rows = {
+                row["row"]
+                for row in node.get("rows", [])
+                if isinstance(row, dict) and "row" in row
+            }
+            columns = {
+                col["column"]
+                for col in node.get("columns", [])
+                if isinstance(col, dict) and "column" in col
+            }
+            for area in node.get("areas", []) or []:
+                if not isinstance(area, dict):
+                    continue
+                name = area.get("name")
+                if name:
+                    area_names.add(name)
+                if rows or columns:
+                    area_error = self._validate_area(area, rows, columns)
+                    if area_error:
+                        grid_violations[name or "<unnamed>"] = area_error
+                nested = area.get("layout")
+                if isinstance(nested, dict):
+                    walk(nested)
+
+        walk(layout)
 
         widget_errors: dict = {}
         for wi, widget in enumerate(widgets):
@@ -165,15 +183,20 @@ class ConfigDataSchema(Schema):
                 "main_window", {}
             ).setdefault("overlay", {})["widgets"] = widget_errors
 
-        area_errors: dict = {}
-        for ai, area in enumerate(areas):
-            area_error = self._validate_area(area, rows, columns)
-            if area_error:
-                area_errors[ai] = area_error
-        if area_errors:
+        display_area = overlay.get("display_area")
+        if display_area is not None and area_names and display_area not in area_names:
             errors.setdefault("components", {}).setdefault(index, {}).setdefault(
                 "main_window", {}
-            ).setdefault("overlay", {}).setdefault("layout", {})["areas"] = area_errors
+            ).setdefault("overlay", {})[
+                "display_area"
+            ] = f"Unknown area: {display_area}"
+
+        if grid_violations:
+            errors.setdefault("components", {}).setdefault(index, {}).setdefault(
+                "main_window", {}
+            ).setdefault("overlay", {}).setdefault("layout", {})[
+                "areas"
+            ] = grid_violations
 
         self._validate_widget_placement(widgets, docks, errors, index)
 

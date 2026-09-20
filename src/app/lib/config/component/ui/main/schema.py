@@ -212,6 +212,7 @@ class MainUIGridAreaConfigSchema(Schema):
 class MainUIMainWindowOverlayConfigSchema(Schema):
     layout = LayoutField()
     widgets: fields.List[Any] = fields.List(fields.Nested(MainUIWidgetConfigSchema))
+    display_area = fields.String(allow_none=True, load_default=None)
 
     @post_load
     def _to_obj(
