@@ -36,6 +36,7 @@ from app.lib.dto.component.slides_source.slide import Slide
 from app.lib.dto.component.ui.main.config import (
     MainUIDockArea,
     MainUIDockPanelConfig,
+    MainUIDockTabConfig,
     MainUIDocksConfig,
     MainUIMainWindowConfig,
     MainUIWidgetType,
@@ -584,7 +585,11 @@ class MainWindow(QMainWindow):
             if docks_config is None:
                 return
             panel_config = next(
-                (p for p in docks_config.panels if widget_type in p.tabs),
+                (
+                    p
+                    for p in docks_config.panels
+                    if any(widget_type in g.widgets for g in p.tabs)
+                ),
                 None,
             )
             if panel_config is not None and self._dock_factory.add_tab(
@@ -596,7 +601,9 @@ class MainWindow(QMainWindow):
                 return
             if panel_config is None:
                 panel_config = MainUIDockPanelConfig(
-                    id=key, tabs=[widget_type], area=MainUIDockArea.RIGHT
+                    id=key,
+                    tabs=[MainUIDockTabConfig(widgets=[widget_type])],
+                    area=MainUIDockArea.RIGHT,
                 )
                 docks_config.panels.append(panel_config)
             new_dock = self._dock_factory.add_panel(panel_config)
@@ -611,7 +618,9 @@ class MainWindow(QMainWindow):
             docks_config = self.config.docks if self.config is not None else None
             if docks_config is not None:
                 for panel in docks_config.panels:
-                    panel.tabs = [t for t in panel.tabs if t != widget_type]
+                    for group in panel.tabs:
+                        group.widgets = [w for w in group.widgets if w != widget_type]
+                    panel.tabs = [g for g in panel.tabs if g.widgets]
                 docks_config.panels = [p for p in docks_config.panels if p.tabs]
             self._sync_registry_fields()
 
@@ -633,8 +642,8 @@ class MainWindow(QMainWindow):
         if not self._dock_factory.add_tab(panel_id, widget_type):
             return
         panel = next((p for p in docks_config.panels if p.id == panel_id), None)
-        if panel is not None and widget_type not in panel.tabs:
-            panel.tabs.append(widget_type)
+        if panel is not None and not any(widget_type in g.widgets for g in panel.tabs):
+            panel.tabs.append(MainUIDockTabConfig(widgets=[widget_type]))
         dock = self._dock_factory.panels.get(panel_id)
         if dock is not None:
             dock.setVisible(True)

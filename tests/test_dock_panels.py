@@ -47,7 +47,42 @@ class TestPanelsSchema:
         assert panel.area.value == "right"
         assert panel.tab_with == "other"
         assert panel.size == 300
-        assert [t.value for t in panel.tabs] == ["bpm_info", "beat_info"]
+        assert [[t.value for t in g.widgets] for g in panel.tabs] == [
+            ["bpm_info"],
+            ["beat_info"],
+        ]
+
+    def test_multi_widget_tab_load(self):
+        """Вкладка-группа: несколько виджетов в одной вкладке."""
+        config = _load_main_window(
+            {
+                "docks": {
+                    "panels": [
+                        {
+                            "id": "mix",
+                            "tabs": [
+                                {
+                                    "title": "Mix",
+                                    "widgets": ["bpm_info", "beat_info"],
+                                }
+                            ],
+                        }
+                    ]
+                }
+            }
+        )
+        docks = config.main_window.docks
+        assert docks is not None
+        (tab,) = docks.panels[0].tabs
+        assert tab.title == "Mix"
+        assert [t.value for t in tab.widgets] == ["bpm_info", "beat_info"]
+
+    def test_empty_tab_widgets_rejected(self):
+        """Вкладка без виджетов не имеет смысла."""
+        with pytest.raises(ValidationError):
+            _load_main_window(
+                {"docks": {"panels": [{"id": "a", "tabs": [{"widgets": []}]}]}}
+            )
 
     def test_panels_default_empty(self):
         """Доки без panels и widgets: оба списка пусты, окно — старый режим."""
@@ -69,7 +104,7 @@ class TestPanelsSchema:
         docks = dumped["main_window"]["docks"]
         assert docks["dock_state"] == "AAAAbase64=="
         assert docks["panels"][0]["id"] == "mix"
-        assert docks["panels"][0]["tabs"] == ["bpm_info"]
+        assert docks["panels"][0]["tabs"] == [{"widgets": ["bpm_info"]}]
         reloaded = MainUIComponentConfigSchema().load(dumped)
         reloaded_docks = reloaded.main_window.docks
         assert reloaded_docks is not None
@@ -93,9 +128,11 @@ class TestPanelsSchema:
         )
         docks = config.main_window.docks
         assert docks is not None
-        assert [(p.id, [t.value for t in p.tabs]) for p in docks.panels] == [
-            ("bpm_info", ["bpm_info"]),
-            ("beat_info", ["beat_info"]),
+        assert [
+            (p.id, [[t.value for t in g.widgets] for g in p.tabs]) for p in docks.panels
+        ] == [
+            ("bpm_info", [["bpm_info"]]),
+            ("beat_info", [["beat_info"]]),
         ]
         assert docks.panels[1].tab_with == "bpm_info"
         assert docks.panels[0].size == 240

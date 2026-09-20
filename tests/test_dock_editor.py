@@ -14,6 +14,7 @@ from app.lib.dto.component.ui.main.config import (
     MainUIAlignment,
     MainUIDockArea,
     MainUIDockPanelConfig,
+    MainUIDockTabConfig,
     MainUIDocksConfig,
     MainUIGridAreaConfig,
     MainUIGridLayoutConfig,
@@ -115,7 +116,9 @@ class TestSetStretch:
 def make_docks():
     return MainUIDocksConfig(
         panels=[
-            MainUIDockPanelConfig(id="p1", tabs=[MainUIWidgetType.BPM_INFO]),
+            MainUIDockPanelConfig(
+                id="p1", tabs=[MainUIDockTabConfig(widgets=[MainUIWidgetType.BPM_INFO])]
+            ),
             MainUIDockPanelConfig(id="p2", tabs=[]),
         ]
     )
@@ -145,7 +148,9 @@ class TestTabs:
     def test_add_tab(self):
         model = DocksEditorModel(make_docks())
         model.add_tab("p2", MainUIWidgetType.BEAT_INFO)
-        assert model.docks.panels[1].tabs == [MainUIWidgetType.BEAT_INFO]
+        assert model.docks.panels[1].tabs == [
+            MainUIDockTabConfig(widgets=[MainUIWidgetType.BEAT_INFO])
+        ]
 
     def test_add_tab_duplicate_in_other_panel_raises(self):
         model = DocksEditorModel(make_docks())
@@ -169,6 +174,35 @@ class TestTabs:
         model = DocksEditorModel(make_docks())
         with pytest.raises(ExceptionDockEditor):
             model.remove_tab("p2", MainUIWidgetType.BPM_INFO)
+
+    def test_add_to_tab_extends_group(self):
+        model = DocksEditorModel(make_docks())
+        model.add_tab("p2", MainUIWidgetType.BEAT_INFO)
+        model.add_to_tab("p2", 0, MainUIWidgetType.WAVEFORM_INFO)
+        assert model.docks.panels[1].tabs == [
+            MainUIDockTabConfig(
+                widgets=[MainUIWidgetType.BEAT_INFO, MainUIWidgetType.WAVEFORM_INFO]
+            )
+        ]
+
+    def test_add_to_tab_duplicate_in_group_raises(self):
+        model = DocksEditorModel(make_docks())
+        model.add_tab("p2", MainUIWidgetType.BEAT_INFO)
+        with pytest.raises(ExceptionDockEditor):
+            model.add_to_tab("p2", 0, MainUIWidgetType.BEAT_INFO)
+
+    def test_add_to_tab_unknown_tab_index_raises(self):
+        model = DocksEditorModel(make_docks())
+        with pytest.raises(ExceptionDockEditor):
+            model.add_to_tab("p1", 5, MainUIWidgetType.BEAT_INFO)
+
+    def test_remove_tab_from_group_drops_empty_group(self):
+        model = DocksEditorModel(make_docks())
+        model.add_tab("p1", MainUIWidgetType.BEAT_INFO)
+        model.remove_tab("p1", MainUIWidgetType.BPM_INFO)
+        assert model.docks.panels[0].tabs == [
+            MainUIDockTabConfig(widgets=[MainUIWidgetType.BEAT_INFO])
+        ]
 
     def test_spacer_allowed_in_two_panels(self):
         model = DocksEditorModel(make_docks())

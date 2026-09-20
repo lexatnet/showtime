@@ -4,7 +4,10 @@ import pytest
 
 from app.lib.component.ui.main.main_window import MainWindow
 from app.lib.config.component.ui.main.schema import MainUIComponentConfigSchema
-from app.lib.dto.component.ui.main.config import MainUIWidgetType
+from app.lib.dto.component.ui.main.config import (
+    MainUIWidgetType,
+    MainUIDockTabConfig,
+)
 
 _OVERLAY = {
     "layout": {
@@ -31,9 +34,7 @@ def _panels_menu(window: MainWindow):
     # pylint: disable-next=no-name-in-module
     from PySide6.QtWidgets import QMenu
 
-    menu = next(
-        a for a in window.menuBar().actions() if a.text() == "&Panels"
-    ).menu()
+    menu = next(a for a in window.menuBar().actions() if a.text() == "&Panels").menu()
     assert isinstance(menu, QMenu)
     menu.aboutToShow.emit()
     return menu
@@ -77,12 +78,18 @@ class TestPanelsMenu:
         assert next(
             a for a in sub.actions() if a.objectName() == "docks_menu/beat_info"
         ).isChecked()
-        assert next(
-            a for a in sub.actions() if a.objectName() == "docks_menu/waveform_info"
-        ).text() == "Audio"
-        assert next(
-            a for a in sub.actions() if a.objectName() == "docks_panel_remove/mix"
-        ).text() == "Remove panel"
+        assert (
+            next(
+                a for a in sub.actions() if a.objectName() == "docks_menu/waveform_info"
+            ).text()
+            == "Audio"
+        )
+        assert (
+            next(
+                a for a in sub.actions() if a.objectName() == "docks_panel_remove/mix"
+            ).text()
+            == "Remove panel"
+        )
 
     def test_add_tab_via_menu_checkbox(self, window, qapp):
         """Чекбокс типа в подменю панели добавляет вкладку в панель и конфиг."""
@@ -101,10 +108,10 @@ class TestPanelsMenu:
             for p in window.config.docks.panels  # type: ignore[union-attr]
             if p.id == "mix"
         )
-        assert [t.value for t in panel.tabs] == [
-            "bpm_info",
-            "beat_info",
-            "waveform_info",
+        assert [[t.value for t in g.widgets] for g in panel.tabs] == [
+            ["bpm_info"],
+            ["beat_info"],
+            ["waveform_info"],
         ]
         # вкладка физически в QTabWidget панели
         tabs_widget = window._dock_factory.panels["mix"].widget()
@@ -127,7 +134,7 @@ class TestPanelsMenu:
             for p in window.config.docks.panels  # type: ignore[union-attr]
             if p.id == "mix"
         )
-        assert [t.value for t in panel.tabs] == ["bpm_info"]
+        assert [[t.value for t in g.widgets] for g in panel.tabs] == [["bpm_info"]]
 
     def test_remove_last_tab_removes_panel_from_config(self, window, qapp):
         """Снятие обеих вкладок удаляет панель из окна и из конфига."""
@@ -185,7 +192,5 @@ class TestPanelsMenu:
         build_context_menu(window, menu)
         panels = next(a for a in menu.actions() if a.text() == "&Panels").menu()
         assert panels is not None
-        assert any(
-            a.objectName() == "docks_panel/mix" for a in panels.actions()
-        )
+        assert any(a.objectName() == "docks_panel/mix" for a in panels.actions())
         menu.deleteLater()

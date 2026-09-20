@@ -4,7 +4,10 @@ import pytest
 
 from app.lib.component.ui.main.main_window import MainWindow
 from app.lib.config.component.ui.main.schema import MainUIComponentConfigSchema
-from app.lib.dto.component.ui.main.config import MainUIWidgetType
+from app.lib.dto.component.ui.main.config import (
+    MainUIWidgetType,
+    MainUIDockTabConfig,
+)
 
 _OVERLAY = {
     "layout": {
@@ -116,7 +119,7 @@ class TestToggleDock:
         panel = next(
             p
             for p in window.config.docks.panels
-            if MainUIWidgetType.WAVEFORM_INFO in p.tabs
+            if any(MainUIWidgetType.WAVEFORM_INFO in g.widgets for g in p.tabs)
         )
         assert panel.area.value == "right"
         assert panel.id == "waveform_info"

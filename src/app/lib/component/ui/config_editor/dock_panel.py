@@ -22,6 +22,8 @@ from PySide6.QtWidgets import (  # pylint: disable=no-name-in-module
     QMessageBox,
     QPushButton,
     QSpinBox,
+    QTreeWidget,
+    QTreeWidgetItem,
     QVBoxLayout,
     QWidget,
 )
@@ -38,6 +40,8 @@ logger = logging.getLogger(__name__)
 
 _UI_MAIN_TYPE = "ui_main"
 _PANELS_ROLE = 0x0100  # Qt.ItemDataRole.UserRole — id панели в элементе списка
+_TAB_ROLE = 0x0101  # индекс вкладки-группы в элементе дерева
+_WIDGET_ROLE = 0x0102  # тип виджета в дочернем элементе дерева
 
 
 class DockPanelEditor(QDockWidget):
@@ -97,8 +101,9 @@ class DockPanelEditor(QDockWidget):
             self._on_tab_with_changed  # pylint: disable=no-member
         )
         form.addRow(_("Start as tab of panel"), self._tab_with_combo)
-        self._tabs_list = QListWidget()
-        form.addRow(_("Tabs"), self._tabs_list)
+        self._tabs_tree = QTreeWidget()
+        self._tabs_tree.setHeaderHidden(True)
+        form.addRow(_("Tabs"), self._tabs_tree)
         root.addLayout(form)
 
         tabs_buttons = QHBoxLayout()
@@ -108,9 +113,12 @@ class DockPanelEditor(QDockWidget):
         tabs_buttons.addWidget(self._tab_combo)
         add_tab_button = QPushButton(_("Add tab"))
         add_tab_button.clicked.connect(self.add_tab)  # pylint: disable=no-member
-        remove_tab_button = QPushButton(_("Remove tab"))
+        add_to_tab_button = QPushButton(_("Add to tab"))
+        add_to_tab_button.clicked.connect(self.add_to_tab)  # pylint: disable=no-member
+        remove_tab_button = QPushButton(_("Remove"))
         remove_tab_button.clicked.connect(self.remove_tab)  # pylint: disable=no-member
         tabs_buttons.addWidget(add_tab_button)
+        tabs_buttons.addWidget(add_to_tab_button)
         tabs_buttons.addWidget(remove_tab_button)
         root.addLayout(tabs_buttons)
 
@@ -234,7 +242,7 @@ class DockPanelEditor(QDockWidget):
             self._floating_combo,
         ):
             widget.setEnabled(enabled)
-        self._tabs_list.clear()
+        self._tabs_tree.clear()
         if panel is None:
             self._id_edit.clear()
             self._title_edit.clear()
@@ -248,8 +256,16 @@ class DockPanelEditor(QDockWidget):
             self._floating_combo.setCurrentIndex(
                 {None: 0, True: 1, False: 2}[panel.floating]
             )
-            for tab_type in panel.tabs:
-                self._tabs_list.addItem(tab_type.value)
+            for gi, group in enumerate(panel.tabs):
+                top = QTreeWidgetItem(
+                    [group.title or " + ".join(t.value for t in group.widgets)]
+                )
+                top.setData(0, _TAB_ROLE, gi)
+                for tab_type in group.widgets:
+                    child = QTreeWidgetItem([tab_type.value])
+                    child.setData(0, _WIDGET_ROLE, tab_type.value)
+                    top.addChild(child)
+                self._tabs_tree.addTopLevelItem(top)
         finally:
             self._filling = False
 
@@ -257,6 +273,23 @@ class DockPanelEditor(QDockWidget):
         """Выбранный тип вкладки (StrEnum хранится в QComboBox строкой)."""
         try:
             return MainUIWidgetType(self._tab_combo.currentText())
+        except ValueError:
+            return None
+
+    def _selected_tab_index(self) -> Optional[int]:
+        """Индекс вкладки, выбранной в дереве (верхний уровень)."""
+        item = self._tabs_tree.currentItem()
+        while item is not None and item.parent() is not None:
+            item = item.parent()
+        return item.data(0, _TAB_ROLE) if item is not None else None
+
+    def _selected_widget_type(self) -> Optional[MainUIWidgetType]:
+        """Тип виджета, выбранный в дереве (дочерний элемент вкладки)."""
+        item = self._tabs_tree.currentItem()
+        if item is None or item.parent() is None:
+            return None
+        try:
+            return MainUIWidgetType(item.data(0, _WIDGET_ROLE))
         except ValueError:
             return None
 
@@ -296,7 +329,7 @@ class DockPanelEditor(QDockWidget):
         self._fill_panels_list()
 
     def add_tab(self) -> None:
-        """Добавить вкладку-виджет в выбранную панель (UC20)."""
+        """Добавить вкладку с выбранным виджетом (UC20)."""
         panel_id = self._selected_id()
         widget_type = self._current_tab()
         if panel_id is None or widget_type is None or self.docks_model is None:
@@ -305,14 +338,33 @@ class DockPanelEditor(QDockWidget):
         self._changed()
         self._fill_form()
 
-    def remove_tab(self) -> None:
-        """Убрать вкладку из панели; последнюю нельзя (схема требует не пустую)."""
+    def add_to_tab(self) -> None:
+        """Добавить виджет в выбранную вкладку-группу (splitter)."""
         panel_id = self._selected_id()
         widget_type = self._current_tab()
+        tab_index = self._selected_tab_index()
+        if (
+            panel_id is None
+            or widget_type is None
+            or tab_index is None
+            or self.docks_model is None
+        ):
+            return
+        self._guard(self.docks_model.add_to_tab, panel_id, tab_index, widget_type)
+        self._changed()
+        self._fill_form()
+
+    def remove_tab(self) -> None:
+        """Убрать виджет из вкладки; последнюю пару «вкладка×виджет» нельзя."""
+        panel_id = self._selected_id()
+        widget_type = self._selected_widget_type()
         panel = self._selected_panel()
         if panel_id is None or widget_type is None or self.docks_model is None:
+            self.last_error = _("Select a widget under a tab to remove")
+            if self.confirm_errors:
+                QMessageBox.warning(self, _("Dock panels error"), self.last_error)
             return
-        if panel is not None and panel.tabs == [widget_type]:
+        if panel is not None and self._is_last_widget(panel, widget_type):
             self.last_error = _("Cannot remove the last tab of a panel")
             if self.confirm_errors:
                 QMessageBox.warning(
@@ -324,6 +376,12 @@ class DockPanelEditor(QDockWidget):
         self._guard(self.docks_model.remove_tab, panel_id, widget_type)
         self._changed()
         self._fill_form()
+
+    @staticmethod
+    def _is_last_widget(panel: Any, widget_type: MainUIWidgetType) -> bool:
+        """Тип — единственный виджет всех вкладок панели?"""
+        placed = [t for group in panel.tabs for t in group.widgets]
+        return placed == [widget_type]
 
     def _select(self, panel_id: str) -> None:
         for row in range(self._panels_list.count()):
@@ -390,7 +448,11 @@ class DockPanelEditor(QDockWidget):
             return
         if not self.docks_model.docks.panels and not self._had_docks_section:
             return
-        empty = [panel.id for panel in self.docks_model.docks.panels if not panel.tabs]
+        empty = [
+            panel.id
+            for panel in self.docks_model.docks.panels
+            if not any(group.widgets for group in panel.tabs)
+        ]
         if empty:
             self.last_error = _("Panels without tabs: {}").format(", ".join(empty))
             if self.confirm_errors:

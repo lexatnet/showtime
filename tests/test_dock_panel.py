@@ -14,25 +14,27 @@ from app.lib.dto.component.ui.main.config import (
 COMPONENT = {
     "type": "ui_main",
     "name": "main-ui",
-    "main_window": {"docks": {"panels": [
-        {
-            "id": "left",
-            "title": "Левая",
-            "area": "left",
-            "tabs": ["bpm_info"],
-        },
-        {"id": "right", "area": "right", "tabs": ["waveform_info"]},
-    ]}},
+    "main_window": {
+        "docks": {
+            "panels": [
+                {
+                    "id": "left",
+                    "title": "Левая",
+                    "area": "left",
+                    "tabs": ["bpm_info"],
+                },
+                {"id": "right", "area": "right", "tabs": ["waveform_info"]},
+            ]
+        }
+    },
 }
 
 
 def make_model(with_docks=True):
-    components = [dict(COMPONENT)] if with_docks else [
-        {"type": "ui_main", "name": "main-ui"}
-    ]
-    return EditorModel.from_config_data(
-        {"components": components, "connections": []}
+    components = (
+        [dict(COMPONENT)] if with_docks else [{"type": "ui_main", "name": "main-ui"}]
     )
+    return EditorModel.from_config_data({"components": components, "connections": []})
 
 
 @pytest.fixture
@@ -125,9 +127,9 @@ class TestOperations:
         dock_panel.add_tab()
         assert dock_panel.last_error is None
         panel = dock_panel._selected_panel()
-        assert panel.tabs == [
-            MainUIWidgetType.WAVEFORM_INFO,
-            MainUIWidgetType.BEAT_INFO,
+        assert [[t.value for t in g.widgets] for g in panel.tabs] == [
+            ["waveform_info"],
+            ["beat_info"],
         ]
 
     def test_add_tab_duplicate_in_other_panel_warns(self, qapp):
@@ -141,7 +143,7 @@ class TestOperations:
         assert dock_panel.last_error is not None
         panel = dock_panel._selected_panel()
         # ошибка модели: тип занят панелью left — вкладка не добавилась
-        assert panel.tabs == [MainUIWidgetType.WAVEFORM_INFO]
+        assert [[t.value for t in g.widgets] for g in panel.tabs] == [["waveform_info"]]
 
     def test_remove_last_tab_blocked(self, qapp):
         dock_panel = DockPanelEditor(make_model())
@@ -152,7 +154,7 @@ class TestOperations:
         )
         dock_panel.remove_tab()
         panel = dock_panel._selected_panel()
-        assert panel.tabs == [MainUIWidgetType.BPM_INFO]
+        assert [[t.value for t in g.widgets] for g in panel.tabs] == [["bpm_info"]]
 
     def test_remove_tab_updates_form(self, qapp):
         dock_panel = DockPanelEditor(make_model())
@@ -163,9 +165,16 @@ class TestOperations:
         )
         dock_panel.add_tab()
         assert dock_panel.last_error is None
+        # выбрать узел beat_info в дереве вкладок (дочерний элемент группы)
+        tree = dock_panel._tabs_tree
+        for row in range(tree.topLevelItemCount()):
+            top = tree.topLevelItem(row)
+            for child in range(top.childCount()):
+                if top.child(child).text(0) == "beat_info":
+                    tree.setCurrentItem(top.child(child))
         dock_panel.remove_tab()
         panel = dock_panel._selected_panel()
-        assert panel.tabs == [MainUIWidgetType.WAVEFORM_INFO]
+        assert [[t.value for t in g.widgets] for g in panel.tabs] == [["waveform_info"]]
 
     def test_form_signals_update_model(self, qapp):
         dock_panel = DockPanelEditor(make_model())

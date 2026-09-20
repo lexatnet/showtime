@@ -10,6 +10,7 @@ from app.lib.dto.component.ui.main.config import (
     MainUIComponentConfig,
     MainUIDockArea,
     MainUIDockPanelConfig,
+    MainUIDockTabConfig,
     MainUIDocksConfig,
     MainUIDockWidgetConfig,
     MainUIWidgetType,
@@ -133,7 +134,7 @@ class TestDockFactory:
             panels=[
                 MainUIDockPanelConfig(
                     id="bpm_info",
-                    tabs=[MainUIWidgetType.BPM_INFO],
+                    tabs=[MainUIDockTabConfig(widgets=[MainUIWidgetType.BPM_INFO])],
                     area=MainUIDockArea.LEFT,
                     size=200,
                 )
@@ -160,7 +161,10 @@ class TestDockFactory:
                 MainUIDockPanelConfig(
                     id="mix",
                     title="Микс",
-                    tabs=[MainUIWidgetType.BPM_INFO, MainUIWidgetType.BEAT_INFO],
+                    tabs=[
+                        MainUIDockTabConfig(widgets=[MainUIWidgetType.BPM_INFO]),
+                        MainUIDockTabConfig(widgets=[MainUIWidgetType.BEAT_INFO]),
+                    ],
                 )
             ]
         )
@@ -184,11 +188,13 @@ class TestDockFactory:
         config = MainUIDocksConfig(
             panels=[
                 MainUIDockPanelConfig(
-                    id="bpm_info", tabs=[MainUIWidgetType.BPM_INFO], area=MainUIDockArea.LEFT
+                    id="bpm_info",
+                    tabs=[MainUIDockTabConfig(widgets=[MainUIWidgetType.BPM_INFO])],
+                    area=MainUIDockArea.LEFT,
                 ),
                 MainUIDockPanelConfig(
                     id="beat_info",
-                    tabs=[MainUIWidgetType.BEAT_INFO],
+                    tabs=[MainUIDockTabConfig(widgets=[MainUIWidgetType.BEAT_INFO])],
                     area=MainUIDockArea.LEFT,
                     tab_with="bpm_info",
                 ),
@@ -204,7 +210,7 @@ class TestDockFactory:
             panels=[
                 MainUIDockPanelConfig(
                     id="bpm_info",
-                    tabs=[MainUIWidgetType.BPM_INFO],
+                    tabs=[MainUIDockTabConfig(widgets=[MainUIWidgetType.BPM_INFO])],
                     area=MainUIDockArea.BOTTOM,
                     floating=True,
                 )
@@ -220,15 +226,19 @@ class TestDockFactory:
             panels=[
                 MainUIDockPanelConfig(
                     id="mix",
-                    tabs=[MainUIWidgetType.BPM_INFO, MainUIWidgetType.BEAT_INFO],
+                    tabs=[
+                        MainUIDockTabConfig(widgets=[MainUIWidgetType.BPM_INFO]),
+                        MainUIDockTabConfig(widgets=[MainUIWidgetType.BEAT_INFO]),
+                    ],
                     area=MainUIDockArea.TOP,
                 )
             ]
         )
         factory_obj.create_docks(config)
-        widgets = [overlay_factory.widget_registry[t.value] for t in (
-            MainUIWidgetType.BPM_INFO, MainUIWidgetType.BEAT_INFO
-        )]
+        widgets = [
+            overlay_factory.widget_registry[t.value]
+            for t in (MainUIWidgetType.BPM_INFO, MainUIWidgetType.BEAT_INFO)
+        ]
         factory_obj.remove_panel("mix")
         assert factory_obj.panels == {}
         assert factory_obj.docks == {}
@@ -237,7 +247,9 @@ class TestDockFactory:
         assert overlay_factory.widget_registry["beat_info"] is widgets[1]
         factory_obj.add_panel(
             MainUIDockPanelConfig(
-                id="bpm_info", tabs=[MainUIWidgetType.BPM_INFO], area=MainUIDockArea.TOP
+                id="bpm_info",
+                tabs=[MainUIDockTabConfig(widgets=[MainUIWidgetType.BPM_INFO])],
+                area=MainUIDockArea.TOP,
             )
         )
         assert set(factory_obj.docks) == {"bpm_info"}
@@ -250,7 +262,8 @@ class TestDockFactory:
             MainUIDocksConfig(
                 panels=[
                     MainUIDockPanelConfig(
-                        id="mix", tabs=[MainUIWidgetType.BPM_INFO]
+                        id="mix",
+                        tabs=[MainUIDockTabConfig(widgets=[MainUIWidgetType.BPM_INFO])],
                     )
                 ]
             )
@@ -285,7 +298,7 @@ class TestDockFactory:
                 panels=[
                     MainUIDockPanelConfig(
                         id="bpm_info",
-                        tabs=[MainUIWidgetType.BPM_INFO],
+                        tabs=[MainUIDockTabConfig(widgets=[MainUIWidgetType.BPM_INFO])],
                         area=MainUIDockArea.LEFT,
                     )
                 ]
@@ -312,3 +325,82 @@ class TestDockFactory:
             "LeftDockWidgetArea"
         )
         window2.deleteLater()
+
+    def test_multi_widget_tab_uses_splitter(self, factory):
+        """Несколько виджетов в ОДНОЙ вкладке: вертикальный QSplitter."""
+        factory_obj, _, overlay_factory = factory
+        factory_obj.create_docks(
+            MainUIDocksConfig(
+                panels=[
+                    MainUIDockPanelConfig(
+                        id="mix",
+                        tabs=[
+                            MainUIDockTabConfig(
+                                title="Mix",
+                                widgets=[
+                                    MainUIWidgetType.BPM_INFO,
+                                    MainUIWidgetType.BEAT_INFO,
+                                ],
+                            )
+                        ],
+                    )
+                ]
+            )
+        )
+        dock = factory_obj.panels["mix"]
+        # pylint: disable-next=no-name-in-module
+        from PySide6.QtWidgets import QTabWidget, QSplitter
+
+        tabs = dock.widget()
+        assert isinstance(tabs, QTabWidget) and tabs.count() == 1
+        assert tabs.tabText(0) == "Mix"
+        content = tabs.widget(0)
+        assert isinstance(content, QSplitter)
+        assert overlay_factory.widget_registry["bpm_info"] is content.widget(0)
+        assert overlay_factory.widget_registry["beat_info"] is content.widget(1)
+        # оба типа в индексе и ссылаются на панель
+        assert factory_obj.docks["bpm_info"] is dock
+        assert factory_obj.docks["beat_info"] is dock
+        # remove_tab вынимает виджет из splitter, опустевшая вкладка снимается
+        factory_obj.remove_tab("mix", MainUIWidgetType.BEAT_INFO)
+        assert set(factory_obj.docks) == {"bpm_info"}
+        content = tabs.widget(0)
+        # одиночный остаток splitter не «сплющивается» до конца сессии:
+        # просто остаётся splitter с одним виджетом
+        assert isinstance(content, QSplitter) and content.count() == 1
+        assert content.widget(0) is overlay_factory.widget_registry["bpm_info"]
+        factory_obj.remove_tab("mix", MainUIWidgetType.BPM_INFO)
+        assert factory_obj.panels == {}
+
+    def test_remove_widget_from_splitter_tab_keeps_group(self, factory):
+        """remove_tab из splitter-вкладки: splitter остаётся с другим виджетом."""
+        factory_obj, _, overlay_factory = factory
+        factory_obj.create_docks(
+            MainUIDocksConfig(
+                panels=[
+                    MainUIDockPanelConfig(
+                        id="mix",
+                        tabs=[
+                            MainUIDockTabConfig(
+                                widgets=[
+                                    MainUIWidgetType.BPM_INFO,
+                                    MainUIWidgetType.BEAT_INFO,
+                                    MainUIWidgetType.WAVEFORM_INFO,
+                                ],
+                            )
+                        ],
+                    )
+                ]
+            )
+        )
+        factory_obj.remove_tab("mix", MainUIWidgetType.BEAT_INFO)
+        beat = overlay_factory.widget_registry["beat_info"]
+        assert beat is not None
+        assert beat.parent() is factory_obj._window
+        # pylint: disable-next=no-name-in-module
+        from PySide6.QtWidgets import QSplitter
+
+        tabs = factory_obj.panels["mix"].widget()
+        content = tabs.widget(0)
+        assert isinstance(content, QSplitter) and content.count() == 2
+        assert set(factory_obj.docks) == {"bpm_info", "waveform_info"}

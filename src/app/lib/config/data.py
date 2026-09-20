@@ -244,9 +244,14 @@ class ConfigDataSchema(Schema):
         for panel in docks.get("panels") or []:
             if not isinstance(panel, dict):
                 continue
-            dock_types.update(
-                t for t in (panel.get("tabs") or []) if isinstance(t, str)
-            )
+            for tab in panel.get("tabs") or []:
+                if isinstance(tab, str):
+                    # легаси-формат вкладок: строка = один виджет
+                    dock_types.add(tab)
+                elif isinstance(tab, dict):
+                    dock_types.update(
+                        t for t in (tab.get("widgets") or []) if isinstance(t, str)
+                    )
         # легаси-записи widgets тоже занимают тип
         dock_types.update(
             str(w["type"])

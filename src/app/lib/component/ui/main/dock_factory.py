@@ -1,22 +1,31 @@
 """DockFactory: построение dock-панелей главного окна из конфига.
 
-Панель — контейнер (QDockWidget с QTabWidget): вкладка панели — один
-инфо-виджет из общего реестра OverlayFactory (один экземпляр на тип),
-поэтому проброс состояний потоков битов/слайдов в MainWindow не меняется.
-Отдельный механизм — dock-вкладки МЕЖДУ панелями (tab_with +
-tabifyDockWidget): панель стартует ярлычком поверх указанной панели.
+Панель — контейнер (QDockWidget с QTabWidget): вкладка панели — группа
+виджетов из общего реестра OverlayFactory (один экземпляр на тип);
+один виджет вкладки рендерится напрямую, несколько — вертикальным
+QSplitter, поэтому проброс состояний потоков битов/слайдов в MainWindow
+не меняется. Отдельный механизм — dock-вкладки МЕЖДУ панелями
+(tab_with + tabifyDockWidget): панель стартует ярлычком поверх
+указанной панели.
 """
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import Qt
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtWidgets import QDockWidget, QMainWindow, QTabWidget, QWidget
+from PySide6.QtWidgets import (
+    QDockWidget,
+    QMainWindow,
+    QSplitter,
+    QTabWidget,
+    QWidget,
+)
 
 from app.lib.component.ui.main.overlay_factory import OverlayFactory
 from app.lib.dto.component.ui.main.config import (
     MainUIDockArea,
     MainUIDockPanelConfig,
+    MainUIDockTabConfig,
     MainUIDocksConfig,
     MainUIWidgetType,
 )
@@ -99,11 +108,12 @@ class DockFactory:
         # не перетаскиваются до появления DnD
         tabs.setTabsClosable(False)
         tabs.setMovable(False)
-        for tab_type in config.tabs:
-            widget = self._overlay_factory.get_or_create_widget(tab_type)
-            if widget is None:
+        for group in config.tabs:
+            content = self._build_tab_content(group)
+            if content is None:
                 continue
-            tabs.addTab(widget, _(DOCK_TITLES_BY_TYPE.get(tab_type, tab_type.value)))
+            title = group.title or self._tab_title(group)
+            tabs.addTab(content, title)
         if tabs.count() == 0:
             return None
 
@@ -131,9 +141,32 @@ class DockFactory:
             )
 
         self.panels[config.id] = dock
-        for tab_type in config.tabs:
-            self.docks[tab_type.value] = dock
+        for group in config.tabs:
+            for tab_type in group.widgets:
+                self.docks[tab_type.value] = dock
         return dock
+
+    def _build_tab_content(self, group: MainUIDockTabConfig) -> QWidget | None:
+        """Содержимое вкладки: один виджет или splitter из нескольких."""
+        widgets = [
+            self._overlay_factory.get_or_create_widget(tab_type)
+            for tab_type in group.widgets
+        ]
+        widgets = [w for w in widgets if w is not None]
+        if not widgets:
+            return None
+        if len(widgets) == 1:
+            return widgets[0]
+        splitter = QSplitter(Qt.Orientation.Vertical)
+        for widget in widgets:
+            splitter.addWidget(widget)
+        return splitter
+
+    def _tab_title(self, group: MainUIDockTabConfig) -> str:
+        """Заголовок вкладки без title: заголовок первого виджета группы."""
+        for tab_type in group.widgets:
+            return _(DOCK_TITLES_BY_TYPE.get(tab_type, tab_type.value))
+        return ""
 
     def remove_panel(self, panel_id: str) -> None:
         """Убрать панель ``panel_id`` (вкладки-виджеты остаются в реестре).
@@ -194,9 +227,11 @@ class DockFactory:
         return True
 
     def remove_tab(self, panel_id: str, widget_type: MainUIWidgetType) -> None:
-        """Убрать вкладку ``widget_type`` из панели ``panel_id``.
+        """Убрать виджет ``widget_type`` из вкладки панели ``panel_id``.
 
-        Снятие последней вкладки удаляет панель целиком (remove_panel).
+        Виджет вынимается из содержимого вкладки (напрямую или из
+        splitter'а группы); опустевшая вкладка снимается, снятие последней
+        вкладки удаляет панель целиком (remove_panel).
         """
         dock = self.panels.get(panel_id)
         key = widget_type.value
@@ -207,19 +242,51 @@ class DockFactory:
             return
         widget = self._overlay_factory.widget_registry.get(key)
         for index in range(tabs.count()):
-            if tabs.widget(index) is widget:
+            content = tabs.widget(index)
+            matched = self._take_widget_from_tab(content, widget, self._window)
+            if not matched:
+                continue
+            empty_content = content is widget or (
+                isinstance(content, QSplitter) and content.count() == 0
+            )
+            if empty_content:
                 tabs.removeTab(index)
-                if widget is not None:
-                    # removeTab не перепарентит: без этого вкладка осталась
-                    # бы child внутреннего stack и была бы снесена при
-                    # замене содержимого дока
-                    widget.setParent(self._window)
-                    widget.hide()
-                break
+                if content is not None and content is not widget:
+                    # опустевший splitter больше не нужен
+                    content.setParent(None)
+                    content.deleteLater()
+            break
         if tabs.count() == 0:
             self.remove_panel(panel_id)
         else:
             del self.docks[key]
+
+    @staticmethod
+    def _take_widget_from_tab(
+        content: QWidget | None, widget: QWidget | None, fallback_parent: QMainWindow
+    ) -> bool:
+        """Вынуть виджет из содержимого вкладки; True — виджет найден.
+
+        Вынутый виджет перепарентится на окно (реестр фабрики держит
+        Python-ссылку — C++ объект должен остаться живым).
+        """
+        if content is None or widget is None:
+            return False
+        if content is widget:
+            content.setParent(fallback_parent)
+            content.hide()
+            return True
+        splitter = content if isinstance(content, QSplitter) else None
+        if splitter is None:
+            return False
+        for i in range(splitter.count()):
+            if splitter.widget(i) is widget:
+                # setParent вынимает из splitter: иначе виджет снесён при
+                # удалении вкладки/замене содержимого дока
+                widget.setParent(fallback_parent)
+                widget.hide()
+                return True
+        return False
 
     def dock_widgets(self) -> dict[str, QWidget]:
         """Содержимое панелей: type.value -> виджет (для реестра окна)."""

@@ -1,6 +1,6 @@
 from typing import Any, Type
 
-from marshmallow import Schema, ValidationError, fields, post_load
+from marshmallow import Schema, ValidationError, fields, post_load, pre_load
 
 from app.lib.config.component.ui.base.schema import BaseUIComponentConfigSchema
 from app.lib.dto.component.ui.main.config import (
@@ -12,6 +12,7 @@ from app.lib.dto.component.ui.main.config import (
     MainUIDockArea,
     MainUIDockFullscreenDefault,
     MainUIDockPanelConfig,
+    MainUIDockTabConfig,
     MainUIDocksConfig,
     MainUIDockWidgetConfig,
     MainUIGridAreaConfig,
@@ -233,6 +234,32 @@ class MainUIDockWidgetConfigSchema(Schema):
         return MainUIDockWidgetConfig(**data)
 
 
+class MainUIDockTabConfigSchema(Schema):
+    """Вкладка-группа: несколько виджетов в splitter; строка = один виджет.
+
+    Обратная совместимость: старый формат ``tabs: ["beat_info", ...]``
+    (список типов) нормализуется в группы по одному виджету.
+    """
+
+    title = fields.String(allow_none=True, load_default=None)
+    widgets = fields.List(
+        fields.Enum(MainUIWidgetType, by_value=True),
+        required=True,
+        validate=lambda widgets: bool(widgets)
+        or {"widgets": ["Tab must contain at least one widget"]},
+    )
+
+    @pre_load
+    def _normalize_legacy(self, data: Any, **kwargs: Any) -> Any:
+        if isinstance(data, str):
+            return {"widgets": [data]}
+        return data
+
+    @post_load
+    def _to_obj(self, data: dict[str, Any], **kwargs: Any) -> MainUIDockTabConfig:
+        return MainUIDockTabConfig(**data)
+
+
 class MainUIDockPanelConfigSchema(Schema):
     id = fields.String(required=True)
     title = fields.String(allow_none=True, load_default=None)
@@ -240,7 +267,7 @@ class MainUIDockPanelConfigSchema(Schema):
     tab_with = fields.String(allow_none=True, load_default=None)
     floating = fields.Boolean(allow_none=True)
     size = fields.Integer(allow_none=True)
-    tabs = fields.List(fields.Enum(MainUIWidgetType, by_value=True), required=True)
+    tabs = fields.List(fields.Nested(MainUIDockTabConfigSchema), required=True)
 
     @post_load
     def _to_obj(self, data: dict[str, Any], **kwargs: Any) -> MainUIDockPanelConfig:
@@ -260,7 +287,7 @@ def _migrate_legacy_widgets(docks: MainUIDocksConfig) -> None:
     docks.panels = [
         MainUIDockPanelConfig(
             id=widget.type.value,
-            tabs=[widget.type],
+            tabs=[MainUIDockTabConfig(widgets=[widget.type])],
             area=widget.area,
             tab_with=widget.tab_with,
             floating=widget.floating,
@@ -282,16 +309,17 @@ def _validate_panels(docks: MainUIDocksConfig) -> None:
         if panel.id in seen_ids:
             errors[f"{prefix}.id"] = f"Duplicate panel id: {panel.id}"
         seen_ids.add(panel.id)
-        if not panel.tabs:
+        if not any(group.widgets for group in panel.tabs):
             errors[f"{prefix}.tabs"] = "Panel must contain at least one widget"
-        for tab_type in panel.tabs:
-            if tab_type in type_owner:
-                errors[f"{prefix}.tabs"] = (
-                    f"Widget type {tab_type.value} is already "
-                    f"in panel {type_owner[tab_type]!r}"
-                )
-            else:
-                type_owner[tab_type] = panel.id
+        for gi, group in enumerate(panel.tabs):
+            for tab_type in group.widgets:
+                if tab_type in type_owner:
+                    errors[f"{prefix}.tabs.{gi}"] = (
+                        f"Widget type {tab_type.value} is already "
+                        f"in panel {type_owner[tab_type]!r}"
+                    )
+                else:
+                    type_owner[tab_type] = panel.id
     if errors:
         raise ValidationError(errors)
 

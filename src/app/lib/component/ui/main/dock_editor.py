@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any, Optional
 from app.lib.dto.component.ui.main.config import (
     MainUIDockArea,
     MainUIDockPanelConfig,
+    MainUIDockTabConfig,
     MainUIDocksConfig,
     MainUIWidgetType,
 )
@@ -106,27 +107,72 @@ class DocksEditorModel:
 
     # ------------------------------ вкладки ------------------------------
 
+    def _type_owner(self, widget_type: MainUIWidgetType) -> str | None:
+        """Id панели, у которой тип уже в какой-то вкладке (None — нет)."""
+        for panel in self.docks.panels:
+            if any(widget_type in group.widgets for group in panel.tabs):
+                return panel.id
+        return None
+
     def add_tab(self, panel_id: str, widget_type: MainUIWidgetType) -> None:
-        """Добавить виджет-вкладку (тип максимум в одном месте, кроме spacer)."""
+        """Добавить вкладку с одним виджетом (тип максимум в одном месте)."""
         if widget_type is not MainUIWidgetType.SPACER:
-            for panel in self.docks.panels:
-                if widget_type in panel.tabs:
-                    raise ExceptionDockEditor(
-                        f"widget already in panel {panel.id}: {widget_type}"
-                    )
+            owner = self._type_owner(widget_type)
+            if owner is not None:
+                raise ExceptionDockEditor(
+                    f"widget already in panel {owner}: {widget_type}"
+                )
             if self._overlay is not None:
                 if self._overlay.find_widget(widget_type) is not None:
                     raise ExceptionDockEditor(
                         f"widget already placed in overlay: {widget_type}"
                     )
-        self._panel(panel_id).tabs.append(widget_type)
+        self._panel(panel_id).tabs.append(MainUIDockTabConfig(widgets=[widget_type]))
+
+    def add_to_tab(
+        self, panel_id: str, tab_index: int, widget_type: MainUIWidgetType
+    ) -> None:
+        """Добавить виджет в существующую вкладку-группу (splitter).
+
+        Уникальность экземпляра: тип максимум в одном месте, кроме spacer.
+        """
+        if widget_type is not MainUIWidgetType.SPACER:
+            owner = self._type_owner(widget_type)
+            if owner is not None:
+                raise ExceptionDockEditor(
+                    f"widget already in panel {owner}: {widget_type}"
+                )
+            if self._overlay is not None:
+                if self._overlay.find_widget(widget_type) is not None:
+                    raise ExceptionDockEditor(
+                        f"widget already placed in overlay: {widget_type}"
+                    )
+        panel = self._panel(panel_id)
+        try:
+            group = panel.tabs[tab_index]
+        except IndexError as error:
+            raise ExceptionDockEditor(
+                f"panel {panel_id} has no tab #{tab_index}"
+            ) from error
+        if widget_type in group.widgets:
+            raise ExceptionDockEditor(
+                f"tab #{tab_index} already contains {widget_type}"
+            )
+        group.widgets.append(widget_type)
 
     def remove_tab(self, panel_id: str, widget_type: MainUIWidgetType) -> None:
-        """Убрать виджет-вкладку из панели."""
+        """Убрать виджет из вкладки; опустевшая вкладка удаляется.
+
+        Пустая панель (все вкладки опустели) не блокируется моделью:
+        гейт «панель без вкладок» стоит в UI (apply) и схеме.
+        """
         panel = self._panel(panel_id)
-        if widget_type not in panel.tabs:
+        if not any(widget_type in group.widgets for group in panel.tabs):
             raise ExceptionDockEditor(f"panel {panel_id} has no tab: {widget_type}")
-        panel.tabs.remove(widget_type)
+        for group in panel.tabs:
+            if widget_type in group.widgets:
+                group.widgets.remove(widget_type)
+        panel.tabs = [group for group in panel.tabs if group.widgets]
 
     # ------------------------------ tab_with ------------------------------
 

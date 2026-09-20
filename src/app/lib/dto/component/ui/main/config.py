@@ -215,18 +215,31 @@ class MainUIDockWidgetConfig:
 
 
 @dataclass(kw_only=True)
+class MainUIDockTabConfig:
+    """Вкладка панели: один или несколько виджетов в splitter.
+
+    widgets — типы виджетов вкладки; один виджет рендерится напрямую,
+    несколько — вертикальным QSplitter. title — заголовок вкладки
+    (None — заголовок первого виджета группы).
+    """
+
+    widgets: list[MainUIWidgetType] = field(default_factory=list)
+    title: str | None = None
+
+
+@dataclass(kw_only=True)
 class MainUIDockPanelConfig:
     """Панель-контейнер: QDockWidget со вкладками (QTabWidget) из виджетов.
 
     id — уникальное имя панели (objectName = ``dock/<id>``, ключ dock_state);
-    tabs — типы виджетов-вкладок (каждый тип максимум в одной панели или
+    tabs — вкладки-группы (каждый тип виджета максимум в одной панели или
     секции оверлея — уникальность экземпляра); tab_with — id панели, с
     которой панель стартует dock-вкладкой (tabifyDockWidget, старый
     механизм Qt между ПАНЕЛЯМИ — не путать с вкладками внутри панели).
     """
 
     id: str
-    tabs: list[MainUIWidgetType] = field(default_factory=list)
+    tabs: list[MainUIDockTabConfig] = field(default_factory=list)
     title: str | None = None
     area: MainUIDockArea = MainUIDockArea.RIGHT
     tab_with: str | None = None
