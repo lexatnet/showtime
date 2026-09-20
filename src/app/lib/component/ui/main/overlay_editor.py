@@ -39,6 +39,7 @@ from app.lib.dto.component.ui.main.config import (
     MainUIWidgetConfig,
     MainUIWidgetType,
 )
+from app.lib.i18n import _
 
 if TYPE_CHECKING:
     from .main_window import MainWindow
@@ -97,7 +98,9 @@ class OverlayEditorModel:
     def area_names(self) -> List[str]:
         """Имена всех секций (включая вложенные)."""
         return [
-            area.name for _, area in iter_area_refs(self.overlay.layout) if area.name
+            area.name
+            for _unused, area in iter_area_refs(self.overlay.layout)
+            if area.name
         ]
 
     def move_widget(self, widget_type: MainUIWidgetType, target_area: str) -> None:
@@ -483,7 +486,7 @@ class OverlayEditorModel:
         """
         from app.lib.dto.component.ui.main.config import MainUIGridLayoutConfig
 
-        for _, area in iter_area_refs(self.overlay.layout):
+        for _unused, area in iter_area_refs(self.overlay.layout):
             if area.layout is None:
                 area.layout = MainUIVBoxLayoutConfig(areas=[])
             elif isinstance(area.layout, MainUIGridLayoutConfig):
@@ -552,7 +555,7 @@ class OverlayEditorModel:
             area.name = self._unique_name(area.name)
             old_to_new[old_root] = area.name
         if area.layout is not None:
-            for _, nested in iter_area_refs(area.layout):
+            for _unused, nested in iter_area_refs(area.layout):
                 if nested.name and nested.name in existing:
                     old = nested.name
                     nested.name = self._unique_name(nested.name)
@@ -928,32 +931,32 @@ class OverlayEditorController(QObject):
         from functools import partial
 
         window = self._window
-        menu.addAction("Применить", partial(window.finish_overlay_edit, True))
-        menu.addAction("Отмена", partial(window.finish_overlay_edit, False))
+        menu.addAction(_("Apply"), partial(window.finish_overlay_edit, True))
+        menu.addAction(_("Cancel"), partial(window.finish_overlay_edit, False))
         menu.addSeparator()
         menu.addAction(
-            "Разделить горизонтально",
+            _("Split horizontally"),
             partial(self.split_zone, area_name, "horizontal"),
         )
         menu.addAction(
-            "Разделить вертикально",
+            _("Split vertically"),
             partial(self.split_zone, area_name, "vertical"),
         )
         menu.addAction(
-            "Разделить как таблицу",
+            _("Split as table"),
             partial(self.split_zone, area_name, "table"),
         )
         menu.addSeparator()
         menu.addAction(
-            "Добавить секцию до", partial(self.insert_zone, area_name, "before")
+            _("Insert section before"), partial(self.insert_zone, area_name, "before")
         )
         menu.addAction(
-            "Добавить секцию после", partial(self.insert_zone, area_name, "after")
+            _("Insert section after"), partial(self.insert_zone, area_name, "after")
         )
         menu.addSeparator()
-        menu.addAction("Переименовать…", partial(self._rename_dialog, area_name))
+        menu.addAction(_("Rename…"), partial(self._rename_dialog, area_name))
         menu.addAction(
-            "Удалить со всеми дочерними",
+            _("Delete with all children"),
             partial(self._remove_zone_confirmed, area_name),
         )
         menu.addSeparator()
@@ -969,7 +972,7 @@ class OverlayEditorController(QObject):
 
         assert self.model is not None
         placed = {w.type for w in self.model.overlay.widgets}
-        add_menu = menu.addMenu("Добавить виджет")
+        add_menu = menu.addMenu(_("Add widget"))
         assert add_menu is not None
         for widget_type in MainUIWidgetType:
             if widget_type in placed:
@@ -986,9 +989,9 @@ class OverlayEditorController(QObject):
         assert self.model is not None
         display_zone = self.model.display_area()
         if display_zone is None:
-            menu.addAction("Добавить дисплей", partial(self.place_display, area_name))
+            menu.addAction(_("Add display"), partial(self.place_display, area_name))
         elif display_zone == area_name:
-            menu.addAction("Убрать дисплей", partial(self.clear_display))
+            menu.addAction(_("Remove display"), partial(self.clear_display))
 
     def _rename_dialog(self, area_name: str) -> None:
         """Диалог переименования зоны (модальный)."""
@@ -996,7 +999,7 @@ class OverlayEditorController(QObject):
         from PySide6.QtWidgets import QInputDialog
 
         new_name, ok = QInputDialog.getText(
-            self._window, "Переименовать зону", "Имя:", text=area_name
+            self._window, _("Rename zone"), _("Name:"), text=area_name
         )
         if ok and new_name and new_name != area_name:
             self.rename_zone(area_name, new_name)
@@ -1009,8 +1012,8 @@ class OverlayEditorController(QObject):
 
             answer = QMessageBox.question(
                 self._window,
-                "Удалить зону",
-                f"Удалить зону «{area_name}» со всеми дочерними?",
+                _("Delete zone"),
+                _("Delete zone «{}» with all children?").format(area_name),
             )
             if answer != QMessageBox.StandardButton.Yes:
                 return

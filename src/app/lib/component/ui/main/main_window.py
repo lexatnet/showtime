@@ -40,6 +40,7 @@ from app.lib.dto.component.ui.main.config import (
     MainUIMainWindowConfig,
     MainUIWidgetType,
 )
+from app.lib.i18n import _
 
 from .beat_info import BeatInfo
 from .bpm_info import BpmInfo
@@ -376,7 +377,7 @@ class MainWindow(QMainWindow):
     def toggle_overlay(self) -> None:
         """Показать/скрыть оверлей над дисплеем (Display не затрагивается)."""
         if self._overlay is None:
-            self.logger.debug("toggle_overlay: overlay не задан в конфиге")
+            self.logger.debug("toggle_overlay: no overlay in config")
             return
         self._overlay.setVisible(not self._overlay.isVisible())
         self.overlay_visible = self._overlay.isVisible()
@@ -384,7 +385,7 @@ class MainWindow(QMainWindow):
     def start_overlay_edit(self) -> None:
         """Войти в режим редактирования оверлея (рамки + drag виджетов)."""
         if self._overlay is None:
-            self.logger.debug("overlay edit: overlay не задан в конфиге")
+            self.logger.debug("overlay edit: no overlay in config")
             return
         self._overlay_editor.enter()
         self.logger.info("overlay edit mode entered")
@@ -458,7 +459,7 @@ class MainWindow(QMainWindow):
                     error,
                 )
         editor = ConfigEditorWindow(model)
-        editor.setWindowTitle("Редактор схемы (запущено приложение)")
+        editor.setWindowTitle(_("Schema editor (application running)"))
         editor.default_save_path = config_path
         # типизируем динамические атрибуты редактора (см. A8-питфолл mypy)
         editor.apply_to_window = self.apply_config  # type: ignore[assignment]
@@ -535,7 +536,7 @@ class MainWindow(QMainWindow):
         """
         if self.config is None:
             return
-        menu = self.menuBar().addMenu("&Панели")
+        menu = self.menuBar().addMenu(_("&Panels"))
         menu.setObjectName("docks_menu")
         menu.aboutToShow.connect(lambda: fill_panels_menu(self, menu))
 
@@ -552,7 +553,7 @@ class MainWindow(QMainWindow):
             (сохранять панели некуда, вызов становится no-op).
         """
         if self.config is None:
-            self.logger.debug("toggle_dock: main_window-конфиг не задан")
+            self.logger.debug("toggle_dock: no main_window config")
             return None
         if self.config.docks is None:
             self.config.docks = MainUIDocksConfig(overlay_visible=self.overlay_visible)

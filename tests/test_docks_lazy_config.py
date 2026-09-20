@@ -72,7 +72,7 @@ class TestDocksWithoutSection:
         """Меню-бар «Панели» есть и на конфиге без секции docks."""
         from PySide6.QtWidgets import QMenu
 
-        menus = [a for a in bare_window.menuBar().actions() if a.text() == "&Панели"]
+        menus = [a for a in bare_window.menuBar().actions() if a.text() == "&Panels"]
         assert len(menus) == 1
         menu = menus[0].menu()
         assert isinstance(menu, QMenu)
@@ -96,7 +96,7 @@ class TestDocksWithoutSection:
         from PySide6.QtWidgets import QMenu
 
         menu = next(
-            a for a in bare_window.menuBar().actions() if a.text() == "&Панели"
+            a for a in bare_window.menuBar().actions() if a.text() == "&Panels"
         ).menu()
         assert isinstance(menu, QMenu)
         menu.aboutToShow.emit()
@@ -122,7 +122,7 @@ class TestDocksWithoutSection:
 
         menu = QMenu()
         build_context_menu(bare_window, menu)
-        panels = next(a for a in menu.actions() if a.text() == "&Панели").menu()
+        panels = next(a for a in menu.actions() if a.text() == "&Panels").menu()
         assert panels is not None
         bpm = next(a for a in panels.actions() if a.text() == "BPM")
         bpm.setChecked(True)

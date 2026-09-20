@@ -152,7 +152,7 @@ def test_new_config_resets_schema_and_title(qapp, model):
     window.new_config()
     assert window.model.components == []
     assert window.default_save_path is None
-    assert window.windowTitle() == "Редактор схемы"
+    assert window.windowTitle() == "Schema editor"
     assert window.scene.node_for("main-ui") is None
 
 

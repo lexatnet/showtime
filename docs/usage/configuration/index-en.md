@@ -18,12 +18,27 @@ The top level contains two sections:
 - `components` — component settings;
 - `connections` — descriptions of links between components.
 
+Optional service sections:
+
+- `editor` — schema editor data (block positions, theme);
+- `ui` — application interface settings (language).
+
 ```json
 {
   "components": [],
-  "connections": []
+  "connections": [],
+  "ui": { "language": "ru" }
 }
 ```
+
+### Interface language
+
+The `ui.language` section sets the language of the application and schema editor UI:
+
+- `"en"` — English, the **default** (no section or empty field); English strings are built into the code;
+- `"ru"` — Russian (translation ships with the application, `locale/ru/...`).
+
+Any other value fails config validation. The language is applied at startup (no live switching — change the config and restart the application).
 
 ### Component settings
 

@@ -11,6 +11,7 @@ from app.lib.expressions.ast_guard import (
     ScriptForbiddenNodeException,
     validate_script_ast,
 )
+from app.lib.i18n import _
 
 
 def _forbidden_line(tree: ast.AST, exception: Exception) -> int:
@@ -40,13 +41,13 @@ def validate_script_source(source: str) -> str | None:
         tree = ast.parse(source)
     except SyntaxError as exc:
         line = exc.lineno or 0
-        return f"Строка {line}: синтаксическая ошибка: {exc.msg}"
+        return _("Line {line}: syntax error: {msg}").format(line=line, msg=exc.msg)
     try:
         validate_script_ast(source)
     except (ScriptForbiddenNodeException, ScriptForbiddenNameException) as exc:
         line = _forbidden_line(tree, exc)
-        where = f"Строка {line}: " if line else ""
-        return f"{where}Запрещено песочницей: {exc}"
+        where = _("Line {}: ").format(line) if line else ""
+        return _("{where}Forbidden by the sandbox: {exc}").format(where=where, exc=exc)
     return None
 
 

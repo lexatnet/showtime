@@ -19,16 +19,17 @@ from PySide6.QtWidgets import (
 )
 
 from app.lib.dto.component.component_type import ComponentType
+from app.lib.i18n import _
 
 # подписи типов для выбора
 _TYPE_LABELS: dict[str, str] = {
-    ComponentType.SLIDES_SOURCE_FOLDER.value: "slides_source_folder — источник слайдов из папки",
-    ComponentType.SLIDES_STREAM.value: "slides_stream — поток слайдов",
-    ComponentType.BEATS_STREAM_TIMELINE.value: "beats_stream_timeline — битстрим с таймлайном",
-    ComponentType.AUDIO_STREAM.value: "audio_stream — битстрим из аудио (aubio)",
-    ComponentType.UI_MAIN.value: "ui_main — главное окно",
-    ComponentType.MONITOR_LOGGER.value: "monitor_logger — монитор-логгер",
-    ComponentType.METADATA_JSON.value: "metadata_json — метаданные из JSON",
+    ComponentType.SLIDES_SOURCE_FOLDER.value: "slides_source_folder — slides source from a folder",
+    ComponentType.SLIDES_STREAM.value: "slides_stream — slides stream",
+    ComponentType.BEATS_STREAM_TIMELINE.value: "beats_stream_timeline — beat stream with timeline",
+    ComponentType.AUDIO_STREAM.value: "audio_stream — beat stream from audio (aubio)",
+    ComponentType.UI_MAIN.value: "ui_main — main window",
+    ComponentType.MONITOR_LOGGER.value: "monitor_logger — monitor logger",
+    ComponentType.METADATA_JSON.value: "metadata_json — JSON metadata",
 }
 
 # поля по умолчанию для нового компонента типа
@@ -64,7 +65,7 @@ class AddComponentDialog(QDialog):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Добавить компонент")
+        self.setWindowTitle(_("Add component"))
         self.component: dict[str, Any] | None = None
 
         layout = QVBoxLayout(self)
@@ -72,9 +73,9 @@ class AddComponentDialog(QDialog):
         self._name_edit = QLineEdit()
         self._type_combo = QComboBox()
         for value, label in _TYPE_LABELS.items():
-            self._type_combo.addItem(label, value)
-        form.addRow("Имя:", self._name_edit)
-        form.addRow("Тип:", self._type_combo)
+            self._type_combo.addItem(_(label), value)
+        form.addRow(_("Name:"), self._name_edit)
+        form.addRow(_("Type:"), self._type_combo)
         layout.addLayout(form)
 
         buttons = QDialogButtonBox(
@@ -104,7 +105,7 @@ class EditComponentDialog(QDialog):
 
     def __init__(self, component: dict, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle(f"Редактировать: {component.get('name', '?')}")
+        self.setWindowTitle(_("Edit: {}").format(component.get("name", "?")))
         self.new_name: str = component.get("name", "")
         self._original_name = self.new_name
 
@@ -113,8 +114,8 @@ class EditComponentDialog(QDialog):
         self._name_edit = QLineEdit(self.new_name)
         type_edit = QLineEdit(str(component.get("type", "")))
         type_edit.setReadOnly(True)
-        form.addRow("Имя:", self._name_edit)
-        form.addRow("Тип:", type_edit)
+        form.addRow(_("Name:"), self._name_edit)
+        form.addRow(_("Type:"), type_edit)
         layout.addLayout(form)
         self._info = None
 

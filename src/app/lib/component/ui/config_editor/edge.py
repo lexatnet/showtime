@@ -9,6 +9,7 @@ from PySide6.QtGui import QBrush, QColor, QPainterPath, QPen, QPolygonF
 # pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import QGraphicsPathItem, QMenu, QStyleOptionGraphicsItem
 
+from app.lib.i18n import _
 from app.ui import tokens as design_tokens
 
 from .node import HEIGHT, WIDTH, ComponentNode
@@ -106,11 +107,11 @@ class ConnectionEdge(QGraphicsPathItem):
             return
         menu = QMenu()
         menu.addAction(
-            "Изменить протоколы…",
+            _("Edit protocols…"),
             lambda: self._emit(view, event.pos(), action="edit"),
         )
         menu.addAction(
-            "Удалить связь",
+            _("Remove link"),
             lambda: self._emit(view, event.pos(), action="remove"),
         )
         menu.exec(event.screenPos())

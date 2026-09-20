@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (  # pylint: disable=no-name-in-module
 
 from app.lib.component.ui.main.areas_layout import AreasLayout
 from app.lib.dto.component.ui.main.config import MainUIWidgetType
+from app.lib.i18n import _
 
 from .layout_panel import _WIDGET_MIME
 
@@ -143,7 +144,7 @@ class LayoutField(QGraphicsView):
                 rect_item = QGraphicsRectItem(rect)
                 self._style(rect_item, _COLOR_ZONE, dashed=True)
                 self._scene.addItem(rect_item)
-                self._label(rect, "(без имени)")
+                self._label(rect, _("(unnamed)"))
             self._walk(child, root)
 
     def _add_zone_item(self, rect: QRectF, name: str) -> None:

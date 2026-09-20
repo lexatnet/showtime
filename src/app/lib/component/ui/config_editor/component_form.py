@@ -30,6 +30,7 @@ from app.lib.config.component.base.schema import SLIDES_STREAM_HOOK_NAMES
 from app.lib.config.component.slides_source.base.schema import (
     SLIDES_SOURCE_HOOK_NAMES,
 )
+from app.lib.i18n import _
 
 from .display_editor import DisplayEditor
 from .hooks_editor import HooksEditor
@@ -54,20 +55,18 @@ class FieldSpec:
 # Поля, редактируемые формой (остальное уходит в JSON-секции).
 FIELD_SPECS: dict[str, list[FieldSpec]] = {
     "slides_source_folder": [
-        FieldSpec("path", "path", "Папка со слайдами", path_mode="dir"),
-        FieldSpec("slides_extensions", "strlist", "Расширения (через пробел)"),
+        FieldSpec("path", "path", "Slides folder", path_mode="dir"),
+        FieldSpec("slides_extensions", "strlist", "Extensions (space-separated)"),
     ],
     "slides_stream": [],
     "beats_stream_timeline": [
         FieldSpec("bpm", "float", "BPM", default=120.0),
-        FieldSpec("ticks_in_beat", "int", "Тиков на бит", default=10),
+        FieldSpec("ticks_in_beat", "int", "Ticks per beat", default=10),
     ],
     "ui_main": [],
     "monitor_logger": [],
     "metadata_json": [
-        FieldSpec(
-            "path", "path", "Путь к JSON метаданных", path_filter="JSON (*.json)"
-        ),
+        FieldSpec("path", "path", "Metadata JSON path", path_filter="JSON (*.json)"),
     ],
 }
 
@@ -96,7 +95,7 @@ class ComponentEditDialog(QDialog):
         super().__init__(parent)
         self._component = component
         self._ctype = str(component.get("type", ""))
-        self.setWindowTitle(f"Компонент: {component.get('name', '?')}")
+        self.setWindowTitle(_("Component: {}").format(component.get("name", "?")))
         self.new_name: str = component.get("name", "")
         self._json_error: str | None = None
         self._patterns_error: str | None = None
@@ -111,15 +110,15 @@ class ComponentEditDialog(QDialog):
         self._name_edit = QLineEdit(self.new_name)
         type_edit = QLineEdit(self._ctype)
         type_edit.setReadOnly(True)
-        form.addRow("Имя:", self._name_edit)
-        form.addRow("Тип:", type_edit)
+        form.addRow(_("Name:"), self._name_edit)
+        form.addRow(_("Type:"), type_edit)
 
         specs = FIELD_SPECS.get(self._ctype, [])
         edited_keys = {"name", "type"} | {spec.key for spec in specs}
         for spec in specs:
             editor = self._make_editor(spec, component.get(spec.key))
             self._editor_widgets[spec.key] = editor
-            form.addRow(f"{spec.label}:", editor)
+            form.addRow(f"{_(spec.label)}:", editor)
 
         # сложные секции — JSON, кроме специализированных редакторов
         json_sections = {
@@ -180,7 +179,7 @@ class ComponentEditDialog(QDialog):
                 else:
                     del json_sections["main_window"]
         if json_sections:
-            form.addRow(QLabel("Сложные секции (JSON):"))
+            form.addRow(QLabel(_("Complex sections (JSON):")))
             self._json_edit = QPlainTextEdit()
             self._json_edit.setPlainText(
                 json.dumps(json_sections, indent=2, ensure_ascii=False)

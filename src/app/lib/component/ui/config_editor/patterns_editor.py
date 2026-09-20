@@ -24,6 +24,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.lib.i18n import _
+
 
 class PatternsFlowEditor(QWidget):
     """Таблица паттернов + упорядоченный список flow."""
@@ -42,19 +44,19 @@ class PatternsFlowEditor(QWidget):
         layout = QVBoxLayout(self)
 
         # ------------------------- паттерны -------------------------
-        patterns_box = QGroupBox("Паттерны")
+        patterns_box = QGroupBox(_("Patterns"))
         patterns_layout = QVBoxLayout(patterns_box)
         self._table = QTableWidget(0, 2)
-        self._table.setHorizontalHeaderLabels(["Имя", "Структура (биты)"])
+        self._table.setHorizontalHeaderLabels([_("Name"), _("Structure (beats)")])
         self._table.horizontalHeader().setSectionResizeMode(
             1, QHeaderView.ResizeMode.Stretch
         )
         patterns_layout.addWidget(self._table)
 
         buttons = QHBoxLayout()
-        add_btn = QPushButton("Добавить")
+        add_btn = QPushButton(_("Add"))
         add_btn.clicked.connect(self._add_pattern)
-        remove_btn = QPushButton("Удалить")
+        remove_btn = QPushButton(_("Delete"))
         remove_btn.clicked.connect(self._remove_pattern)
         buttons.addWidget(add_btn)
         buttons.addWidget(remove_btn)
@@ -66,15 +68,15 @@ class PatternsFlowEditor(QWidget):
             self._append_pattern_row(name)
 
         # --------------------------- flow ---------------------------
-        flow_box = QGroupBox("Flow (порядок паттернов)")
+        flow_box = QGroupBox(_("Flow (pattern order)"))
         flow_layout = QVBoxLayout(flow_box)
         self._flow_list = QListWidget()
         self._flow_list.setSelectionMode(QListWidget.SelectionMode.SingleSelection)
         flow_layout.addWidget(self._flow_list)
         flow_buttons = QHBoxLayout()
-        flow_add = QPushButton("Добавить…")
+        flow_add = QPushButton(_("Add…"))
         flow_add.clicked.connect(self._flow_add)
-        flow_remove = QPushButton("Убрать")
+        flow_remove = QPushButton(_("Remove"))
         flow_remove.clicked.connect(self._flow_remove)
         flow_up = QPushButton("↑")
         flow_up.clicked.connect(lambda: self._flow_move(-1))
@@ -101,7 +103,7 @@ class PatternsFlowEditor(QWidget):
         )
 
     def _add_pattern(self) -> None:
-        name, ok = QInputDialog.getText(self, "Новый паттерн", "Имя паттерна:")
+        name, ok = QInputDialog.getText(self, _("New pattern"), _("Pattern name:"))
         name = (name or "").strip()
         if not ok or not name or name in self._patterns:
             return
@@ -130,7 +132,7 @@ class PatternsFlowEditor(QWidget):
         combo = QComboBox()
         combo.addItems(list(self._patterns.keys()))
         dialog = QInputDialog(self)
-        dialog.setWindowTitle("Добавить в flow")
+        dialog.setWindowTitle(_("Add to flow"))
         combo.setParent(dialog)
         layout = QVBoxLayout(dialog)
         layout.addWidget(combo)
@@ -182,11 +184,13 @@ class PatternsFlowEditor(QWidget):
                 try:
                     value = int(token)
                 except ValueError:
-                    error = f"Паттерн «{name}»: «{token}» не является числом"
+                    error = _("Pattern «{}»: «{}» is not a number").format(name, token)
                     values = []
                     break
                 if value < 0:
-                    error = f"Паттерн «{name}»: отрицательные значения недопустимы"
+                    error = _("Pattern «{}»: negative values are not allowed").format(
+                        name
+                    )
                     values = []
                     break
                 values.append(value)
@@ -195,7 +199,7 @@ class PatternsFlowEditor(QWidget):
         flow = list(self._flow)
         unknown = [name for name in flow if name not in patterns]
         if unknown and error is None:
-            error = f"Flow ссылается на несуществующие паттерны: {', '.join(unknown)}"
+            error = _("Flow references unknown patterns: {}").format(", ".join(unknown))
         return {
             "patterns": patterns if error is None else self._patterns,
             "flow": flow if error is None else self._flow,

@@ -171,7 +171,7 @@ class TestDockFactory:
 
         tabs = dock.widget()
         assert isinstance(tabs, QTabWidget)
-        assert [tabs.tabText(i) for i in range(tabs.count())] == ["BPM", "Бит"]
+        assert [tabs.tabText(i) for i in range(tabs.count())] == ["BPM", "Beat"]
         # оба типа размещены (индекс docks) и ссылаются на одну панель
         assert factory_obj.docks["bpm_info"] is dock
         assert factory_obj.docks["beat_info"] is dock

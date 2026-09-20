@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.lib.dto.connection.protocol import Protocol
+from app.lib.i18n import _
 
 
 class LinkProtocolsDialog(QDialog):
@@ -24,11 +25,11 @@ class LinkProtocolsDialog(QDialog):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle(f"Связь: {source} → {target}")
+        self.setWindowTitle(_("Link: {} → {}").format(source, target))
         self.protocols: list[str] | None = None  # None = отмена
 
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel(f"{source} → {target}: протоколы"))
+        layout.addWidget(QLabel(_("{} → {}: protocols").format(source, target)))
         self._checks: list[QCheckBox] = []
         for protocol in Protocol:
             check = QCheckBox(protocol.value)

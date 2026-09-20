@@ -64,9 +64,9 @@ class TestContextMenu:
         menu = QMenu()
         build_context_menu(window, menu)
         texts = [a.text() for a in menu.actions()]
-        assert "&Панели" in texts
-        assert "&Режим показа" in texts
-        assert "Открыть конфигурацию…" in texts
+        assert "&Panels" in texts
+        assert "&Display mode" in texts
+        assert "Open configuration…" in texts
         menu.deleteLater()
 
     def test_panels_submenu_checked(self, window, qapp):
@@ -77,7 +77,7 @@ class TestContextMenu:
 
         menu = QMenu()
         build_context_menu(window, menu)
-        panels = next(a for a in menu.actions() if a.text() == "&Панели").menu()
+        panels = next(a for a in menu.actions() if a.text() == "&Panels").menu()
         sub = next(
             a for a in panels.actions() if a.objectName() == "docks_panel/bpm_info"
         ).menu()
@@ -89,7 +89,7 @@ class TestContextMenu:
                 for a in sub.actions()
                 if a.objectName() == "docks_panel_remove/bpm_info"
             ).text()
-            == "Убрать панель"
+            == "Remove panel"
         )
         # размещённый тип не дублируется плоским чекбоксом верхнего уровня
         assert all(
@@ -104,9 +104,9 @@ class TestContextMenu:
 
         menu = QMenu()
         build_context_menu(window, menu)
-        view = next(a for a in menu.actions() if a.text() == "&Режим показа").menu()
+        view = next(a for a in menu.actions() if a.text() == "&Display mode").menu()
         texts = [a.text() for a in view.actions()]
-        assert "Редактировать оверлей…" in texts
+        assert "Edit overlay…" in texts
         menu.deleteLater()
 
 
@@ -134,7 +134,7 @@ class TestConfigEditorFromApp:
         assert editor.model.components  # модель заполнена из конфига
         # кнопка «Применить» добавлена
         assert any(
-            a.text() == "Применить к приложению" for a in editor._toolbar.actions()
+            a.text() == "Apply to application" for a in editor._toolbar.actions()
         )
         editor.deleteLater()
 
@@ -204,7 +204,7 @@ class TestConfigEditorFromApp:
         editor = ConfigEditorWindow(EditorModel())
         assert editor.apply_to_window is None
         assert not [
-            a for a in editor._toolbar.actions() if a.text() == "Применить к приложению"
+            a for a in editor._toolbar.actions() if a.text() == "Apply to application"
         ]
         editor.deleteLater()
 

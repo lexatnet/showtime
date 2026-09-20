@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 from PySide6.QtWidgets import QMenu
 
 from app.lib.dto.component.ui.main.config import MainUIWidgetType
+from app.lib.i18n import _
 
 from .dock_factory import DOCK_TITLES_BY_TYPE
 
@@ -38,7 +39,7 @@ def fill_panels_menu(window: "MainWindow", menu: QMenu) -> None:
         for widget_type in _all_types():
             _add_type_action(window, sub, widget_type, panel_id)
         sub.addSeparator()
-        remove = sub.addAction("Убрать панель")
+        remove = sub.addAction(_("Remove panel"))
         assert remove is not None
         remove.setObjectName(f"docks_panel_remove/{panel_id}")
         remove.triggered.connect(
@@ -69,7 +70,7 @@ def _add_type_action(
     не должен триггерить добавление/удаление (питфолл Qt-слотов).
     """
     key = widget_type.value
-    action = menu.addAction(DOCK_TITLES_BY_TYPE.get(widget_type, key))
+    action = menu.addAction(_(DOCK_TITLES_BY_TYPE.get(widget_type, key)))
     assert action is not None
     action.setCheckable(True)
     action.setObjectName(f"docks_menu/{key}")

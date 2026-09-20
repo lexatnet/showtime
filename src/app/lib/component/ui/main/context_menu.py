@@ -11,6 +11,8 @@ from typing import TYPE_CHECKING
 # pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import QMenu
 
+from app.lib.i18n import _
+
 from .docks_menu import fill_panels_menu
 
 if TYPE_CHECKING:
@@ -30,14 +32,14 @@ def build_context_menu(window: "MainWindow", parent_menu: QMenu) -> None:
         parent_menu.addSeparator()
     _fill_view(window, parent_menu)
     parent_menu.addSeparator()
-    config_action = parent_menu.addAction("Открыть конфигурацию…")
+    config_action = parent_menu.addAction(_("Open configuration…"))
     assert config_action is not None
     config_action.triggered.connect(window.open_config_editor)
 
 
 def _fill_panels(window: "MainWindow", menu: QMenu) -> None:
     """Вложенное меню «Панели»: подменю панелей + ленивое создание (A10)."""
-    panels = menu.addMenu("&Панели")
+    panels = menu.addMenu(_("&Panels"))
     assert panels is not None
     panels.setObjectName("docks_menu")
     fill_panels_menu(window, panels)
@@ -45,38 +47,38 @@ def _fill_panels(window: "MainWindow", menu: QMenu) -> None:
 
 def _fill_view(window: "MainWindow", menu: QMenu) -> None:
     """Подменю «Режим показа» и чекбокс оверлея + редактор оверлея."""
-    view_menu = menu.addMenu("&Режим показа")
+    view_menu = menu.addMenu(_("&Display mode"))
     assert view_menu is not None
     controller = window._fullscreen_controller
     assert controller is not None
 
-    clean = view_menu.addAction("Полный экран: чистый показ")
+    clean = view_menu.addAction(_("Fullscreen: clean view"))
     assert clean is not None
     clean.triggered.connect(window.enter_fullscreen_clean)
 
-    panels = view_menu.addAction("Полный экран: с панелями")
+    panels = view_menu.addAction(_("Fullscreen: with panels"))
     assert panels is not None
     panels.triggered.connect(window.enter_fullscreen_panels)
 
     view_menu.addSeparator()
     if controller.is_fullscreen:
-        exit_action = view_menu.addAction("Выйти из полного экрана")
+        exit_action = view_menu.addAction(_("Exit fullscreen"))
         assert exit_action is not None
         exit_action.triggered.connect(window.exit_fullscreen)
     else:
-        maximized = view_menu.addAction("Развернуть окно")
+        maximized = view_menu.addAction(_("Maximize window"))
         assert maximized is not None
         maximized.triggered.connect(window.showMaximized)
 
     view_menu.addSeparator()
-    overlay_action = view_menu.addAction("Показывать оверлей")
+    overlay_action = view_menu.addAction(_("Show overlay"))
     assert overlay_action is not None
     overlay_action.setCheckable(True)
     overlay_action.setChecked(window.overlay_visible)
     overlay_action.toggled.connect(lambda checked: _set_overlay(window, checked))
 
     if window.overlay is not None:
-        edit_action = view_menu.addAction("Редактировать оверлей…")
+        edit_action = view_menu.addAction(_("Edit overlay…"))
         assert edit_action is not None
         edit_action.setEnabled(not window._overlay_editor.is_editing)
         edit_action.triggered.connect(window.start_overlay_edit)

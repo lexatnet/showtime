@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.lib.dto.component.ui.main.config import MainUIDisplayScaleMode
+from app.lib.i18n import _
 
 _SCALE_MODES = [mode.value for mode in MainUIDisplayScaleMode]
 
@@ -36,7 +37,7 @@ class DisplayEditor(QWidget):
             if key not in ("scale_mode", "background_color", "blur_radius")
         }
 
-        box = QGroupBox("Отображение (display)")
+        box = QGroupBox(_("Display"))
         form = QFormLayout(box)
 
         self._scale_combo = QComboBox()
@@ -45,17 +46,17 @@ class DisplayEditor(QWidget):
         current = str(display.get("scale_mode", ""))
         if current in _SCALE_MODES:
             self._scale_combo.setCurrentText(current)
-        form.addRow("Масштабирование:", self._scale_combo)
+        form.addRow(_("Scaling:"), self._scale_combo)
 
         self._color_edit = QLineEdit(str(display.get("background_color", "")))
         self._color_edit.setPlaceholderText("#000000")
-        form.addRow("Цвет фона:", self._color_edit)
+        form.addRow(_("Background color:"), self._color_edit)
 
         self._blur_spin = QDoubleSpinBox()
         self._blur_spin.setRange(0.0, 1000.0)
         self._blur_spin.setDecimals(1)
         self._blur_spin.setValue(float(display.get("blur_radius", 0.0) or 0.0))
-        form.addRow("Радиус размытия:", self._blur_spin)
+        form.addRow(_("Blur radius:"), self._blur_spin)
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)

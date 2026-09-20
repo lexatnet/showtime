@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (  # pylint: disable=no-name-in-module
 from app.lib.component.ui.config_editor.model import EditorModel
 from app.lib.component.ui.main.overlay_editor import OverlayEditorModel
 from app.lib.dto.component.ui.main.config import MainUIWidgetType
+from app.lib.i18n import _
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +43,7 @@ class _LayoutTree(QTreeWidget):
     def __init__(self, panel: "LayoutPanel") -> None:
         super().__init__()
         self._panel = panel
-        self.setHeaderLabels(["Зона / виджет", "Тип"])
+        self.setHeaderLabels([_("Zone / widget"), _("Type")])
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.setDragDropMode(QTreeWidget.DragDropMode.DragDrop)
         self.setDefaultDropAction(Qt.DropAction.MoveAction)
@@ -85,7 +86,7 @@ class LayoutPanel(QDockWidget):
     """Панель дерева зон раскладки main-ui компонента."""
 
     def __init__(self, model: EditorModel, parent=None) -> None:
-        super().__init__("Раскладка", parent)
+        super().__init__(_("Layout"), parent)
         self.model = model
         self.setObjectName("layout_panel")
         self.confirm_removals = True
@@ -125,12 +126,12 @@ class LayoutPanel(QDockWidget):
 
         switcher = QHBoxLayout()
         self._tree_button = QToolButton()
-        self._tree_button.setText("Дерево")
+        self._tree_button.setText(_("Tree"))
         self._tree_button.setCheckable(True)
         self._tree_button.setChecked(True)
         self._tree_button.clicked.connect(self.show_tree)  # pylint: disable=no-member
         self._field_button = QToolButton()
-        self._field_button.setText("Поле")
+        self._field_button.setText(_("Field"))
         self._field_button.setCheckable(True)
         self._field_button.clicked.connect(self.show_field)  # pylint: disable=no-member
         switcher.addWidget(self._tree_button)
@@ -139,7 +140,7 @@ class LayoutPanel(QDockWidget):
         root.addLayout(switcher)
 
         buttons = QHBoxLayout()
-        self._apply_button = QPushButton("Применить")
+        self._apply_button = QPushButton(_("Apply"))
         self._apply_button.setEnabled(False)
         self._apply_button.clicked.connect(self.apply)  # pylint: disable=no-member
         buttons.addWidget(self._apply_button)
@@ -182,7 +183,7 @@ class LayoutPanel(QDockWidget):
 
     @staticmethod
     def _area_label(area: Any) -> str:
-        return area.name if area.name else "(без имени)"
+        return area.name if area.name else _("(unnamed)")
 
     def populate(self) -> None:
         self._tree.clear()
@@ -202,7 +203,7 @@ class LayoutPanel(QDockWidget):
         else:
             parent.addChild(item)
         for widget in self._widgets_in(area.name):
-            child = QTreeWidgetItem([widget.type.value, "виджет"])
+            child = QTreeWidgetItem([widget.type.value, _("widget")])
             child.setData(0, _ROLE_AREA, area.name)
             child.setData(0, _ROLE_WIDGET, widget.type.value)
             item.addChild(child)
@@ -318,9 +319,11 @@ class LayoutPanel(QDockWidget):
         if placed and self.confirm_removals:
             answer = QMessageBox.question(
                 self,
-                "Удалить зону",
-                f"В зонах {', '.join(subtree)} есть виджеты: "
-                f"{', '.join(placed)}. Удалить их вместе с зонами?",
+                _("Delete zone"),
+                _(
+                    "Zones {} contain widgets: {}. Delete them together with "
+                    "the zones?"
+                ).format(", ".join(subtree), ", ".join(placed)),
             )
             if answer != QMessageBox.StandardButton.Yes:
                 return []
@@ -370,13 +373,13 @@ class LayoutPanel(QDockWidget):
 
         props = self.node_props(name)
         dialog = QDialog(self)
-        dialog.setWindowTitle(f"Свойства зоны «{name}»")
+        dialog.setWindowTitle(_("Zone properties «{}»").format(name))
         form = QFormLayout(dialog)
 
         name_edit = QComboBox()
         name_edit.setEditable(True)
         name_edit.setCurrentText(name)
-        form.addRow("Имя:", name_edit)
+        form.addRow(_("Name:"), name_edit)
 
         alignment_edit = QComboBox()
         alignment_edit.setEditable(True)
@@ -419,7 +422,7 @@ class LayoutPanel(QDockWidget):
                 ]
                 self.set_node_alignment(name, values)
         except Exception as error:  # pylint: disable=broad-exception-caught
-            QMessageBox.warning(self, "Ошибка раскладки", str(error))
+            QMessageBox.warning(self, _("Layout error"), str(error))
 
     # --------------------------- DnD / буфер (UC11, UC12) ---------------------------
 
@@ -532,39 +535,41 @@ class LayoutPanel(QDockWidget):
     def fill_zone_menu(self, menu, name: str) -> None:
         """Пункты меню зоны (дерево и поле); публично для LayoutField."""
         menu.addAction(
-            "Разделить горизонтально",
+            _("Split horizontally"),
             partial(self._guarded, self.split_area, name, "horizontal"),
         )
         menu.addAction(
-            "Разделить вертикально",
+            _("Split vertically"),
             partial(self._guarded, self.split_area, name, "vertical"),
         )
         menu.addAction(
-            "Разделить как таблицу",
+            _("Split as table"),
             partial(self._guarded, self.split_area, name, "table"),
         )
         menu.addSeparator()
         menu.addAction(
-            "Добавить секцию до",
+            _("Insert section before"),
             partial(self._guarded, self.insert_area, name, "before"),
         )
         menu.addAction(
-            "Добавить секцию после",
+            _("Insert section after"),
             partial(self._guarded, self.insert_area, name, "after"),
         )
         menu.addSeparator()
-        menu.addAction("Переименовать…", lambda: self._rename_dialog(name))
+        menu.addAction(_("Rename…"), lambda: self._rename_dialog(name))
         menu.addAction(
-            "Удалить со всеми дочерними",
+            _("Delete with all children"),
             partial(self._guarded, self.remove_area, name),
         )
         menu.addSeparator()
-        menu.addAction("Свойства…", lambda: self._guarded(self.open_props_dialog, name))
-        menu.addAction("Вырезать", partial(self._guarded, self.cut_subtree, name))
+        menu.addAction(
+            _("Properties…"), lambda: self._guarded(self.open_props_dialog, name)
+        )
+        menu.addAction(_("Cut"), partial(self._guarded, self.cut_subtree, name))
         if self._clipboard_area is not None:
-            menu.addAction("Вставить", partial(self._guarded, self.paste_subtree, name))
+            menu.addAction(_("Paste"), partial(self._guarded, self.paste_subtree, name))
         menu.addSeparator()
-        add_menu = menu.addMenu("Добавить виджет")
+        add_menu = menu.addMenu(_("Add widget"))
         placed = set(self.widget_places())
         for widget_type in MainUIWidgetType:
             if widget_type in placed:
@@ -577,16 +582,16 @@ class LayoutPanel(QDockWidget):
             display_zone = self.overlay_model.display_area()
             if display_zone is None:
                 menu.addAction(
-                    "Добавить дисплей", partial(self._guarded, self.place_display, name)
+                    _("Add display"), partial(self._guarded, self.place_display, name)
                 )
             elif display_zone == name:
                 menu.addAction(
-                    "Убрать дисплей", partial(self._guarded, self.remove_display)
+                    _("Remove display"), partial(self._guarded, self.remove_display)
                 )
 
     def _rename_dialog(self, name: str) -> None:
         new_name, ok = QInputDialog.getText(
-            self, "Переименовать зону", "Имя:", text=name
+            self, _("Rename zone"), _("Name:"), text=name
         )
         if ok and new_name and new_name != name:
             self._guarded(self.rename_area, name, new_name)
@@ -596,7 +601,7 @@ class LayoutPanel(QDockWidget):
         try:
             func(*args)
         except Exception as error:  # pylint: disable=broad-exception-caught
-            QMessageBox.warning(self, "Ошибка раскладки", str(error))
+            QMessageBox.warning(self, _("Layout error"), str(error))
 
 
 __all__ = ["LayoutPanel"]

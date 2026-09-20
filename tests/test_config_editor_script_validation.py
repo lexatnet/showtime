@@ -20,20 +20,20 @@ def test_valid_script():
 def test_syntax_error_reports_line():
     error = validate_script_source("var_x = 1\nvar_y = = 2\n")
     assert error is not None
-    assert "Строка 2" in error
-    assert "синтаксическая ошибка" in error
+    assert "Line 2" in error
+    assert "syntax error" in error
 
 
 def test_forbidden_import():
     error = validate_script_source("import os\n")
     assert error is not None
-    assert "Запрещено песочницей" in error
+    assert "Forbidden by the sandbox" in error
 
 
 def test_forbidden_attribute():
     error = validate_script_source("var_x = 1\nvar_y = var_x.real\n")
     assert error is not None
-    assert "Запрещено песочницей" in error
+    assert "Forbidden by the sandbox" in error
 
 
 def test_editor_runs_validation_on_change(qapp):
@@ -50,7 +50,7 @@ def test_editor_runs_validation_on_change(qapp):
     while not results:
         qapp.processEvents()
     assert results[0] is not None
-    assert "import" in results[0] or "Запрещено" in results[0]
+    assert "import" in results[0] or "Forbidden" in results[0]
 
 
 def test_editor_clears_error_after_fix(qapp):

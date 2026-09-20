@@ -26,6 +26,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.lib.i18n import _
+
 from .script_context_names import context_names_for
 from .script_edit_dialog import ScriptEditDialog, looks_like_script_file
 from .script_validation import validate_script_source
@@ -48,10 +50,10 @@ class HooksEditor(QWidget):
             name: str((hooks or {}).get(name, "")) for name in self._hook_names
         }
 
-        box = QGroupBox("Hooks (скрипты на события)")
+        box = QGroupBox(_("Hooks (event scripts)"))
         layout = QVBoxLayout(box)
         self._table = QTableWidget(len(self._hook_names), 2)
-        self._table.setHorizontalHeaderLabels(["Событие", "Скрипт / путь"])
+        self._table.setHorizontalHeaderLabels([_("Event"), _("Script / path")])
         self._table.horizontalHeader().setSectionResizeMode(
             1, QHeaderView.ResizeMode.Stretch
         )
@@ -65,10 +67,10 @@ class HooksEditor(QWidget):
         table_layout.addWidget(self._table)
         buttons_layout = QVBoxLayout()
         edit_button = QPushButton("…")
-        edit_button.setToolTip("Редактировать скрипт события")
+        edit_button.setToolTip(_("Edit event script"))
         edit_button.clicked.connect(self._edit_current)
         buttons_layout.addWidget(edit_button)
-        clear_button = QPushButton("Очистить")
+        clear_button = QPushButton(_("Clear"))
         clear_button.clicked.connect(self._clear_current)
         buttons_layout.addWidget(clear_button)
         buttons_layout.addStretch()

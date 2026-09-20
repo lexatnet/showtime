@@ -214,9 +214,9 @@ class TestCommitCancel:
         menu = QMenu()
         editor.fill_zone_menu(menu, "top")
         texts = [a.text() for a in menu.actions() if a.text()]
-        assert "Применить" in texts and "Отмена" in texts
+        assert "Apply" in texts and "Cancel" in texts
         for action in menu.actions():
-            if action.text() == "Применить":
+            if action.text() == "Apply":
                 action.trigger()
         assert calls == [True]
 

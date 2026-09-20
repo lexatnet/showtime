@@ -32,6 +32,7 @@ from app.lib.component.ui.main.dock_editor import (
     ExceptionDockEditor,
 )
 from app.lib.dto.component.ui.main.config import MainUIDocksConfig, MainUIWidgetType
+from app.lib.i18n import _
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +44,7 @@ class DockPanelEditor(QDockWidget):
     """Панель редактирования dock-панелей main-ui компонента."""
 
     def __init__(self, model: EditorModel, parent=None) -> None:
-        super().__init__("Dock-панели", parent)
+        super().__init__(_("Dock panels"), parent)
         self.model = model
         self.setObjectName("dock_panel_editor")
         self.docks_model: Optional[DocksEditorModel] = None
@@ -71,33 +72,33 @@ class DockPanelEditor(QDockWidget):
         self._title_edit.editingFinished.connect(
             self._on_title_changed  # pylint: disable=no-member
         )
-        form.addRow("Заголовок", self._title_edit)
+        form.addRow(_("Title"), self._title_edit)
         self._area_combo = QComboBox()
         self._area_combo.addItems(["LEFT", "RIGHT", "TOP", "BOTTOM"])
         self._area_combo.currentTextChanged.connect(
             self._on_area_changed  # pylint: disable=no-member
         )
-        form.addRow("Зона", self._area_combo)
+        form.addRow(_("Area"), self._area_combo)
         self._size_spin = QSpinBox()
         self._size_spin.setRange(0, 9999)
-        self._size_spin.setSpecialValueText("по умолчанию")
+        self._size_spin.setSpecialValueText(_("default"))
         self._size_spin.valueChanged.connect(
             self._on_size_changed  # pylint: disable=no-member
         )
-        form.addRow("Размер зоны", self._size_spin)
+        form.addRow(_("Area size"), self._size_spin)
         self._floating_combo = QComboBox()
-        self._floating_combo.addItems(["по умолчанию", "да", "нет"])
+        self._floating_combo.addItems([_("default"), _("yes"), _("no")])
         self._floating_combo.currentIndexChanged.connect(
             self._on_floating_changed  # pylint: disable=no-member
         )
-        form.addRow("Плавающая", self._floating_combo)
+        form.addRow(_("Floating"), self._floating_combo)
         self._tab_with_combo = QComboBox()
         self._tab_with_combo.currentIndexChanged.connect(
             self._on_tab_with_changed  # pylint: disable=no-member
         )
-        form.addRow("Старт вкладкой панели", self._tab_with_combo)
+        form.addRow(_("Start as tab of panel"), self._tab_with_combo)
         self._tabs_list = QListWidget()
-        form.addRow("Вкладки", self._tabs_list)
+        form.addRow(_("Tabs"), self._tabs_list)
         root.addLayout(form)
 
         tabs_buttons = QHBoxLayout()
@@ -105,20 +106,20 @@ class DockPanelEditor(QDockWidget):
         for widget_type in MainUIWidgetType:
             self._tab_combo.addItem(widget_type.value, widget_type)
         tabs_buttons.addWidget(self._tab_combo)
-        add_tab_button = QPushButton("Добавить вкладку")
+        add_tab_button = QPushButton(_("Add tab"))
         add_tab_button.clicked.connect(self.add_tab)  # pylint: disable=no-member
-        remove_tab_button = QPushButton("Убрать вкладку")
+        remove_tab_button = QPushButton(_("Remove tab"))
         remove_tab_button.clicked.connect(self.remove_tab)  # pylint: disable=no-member
         tabs_buttons.addWidget(add_tab_button)
         tabs_buttons.addWidget(remove_tab_button)
         root.addLayout(tabs_buttons)
 
         buttons = QHBoxLayout()
-        create_button = QPushButton("Создать панель…")
+        create_button = QPushButton(_("Create panel…"))
         create_button.clicked.connect(self.create_panel)  # pylint: disable=no-member
-        delete_button = QPushButton("Удалить панель")
+        delete_button = QPushButton(_("Delete panel"))
         delete_button.clicked.connect(self.delete_panel)  # pylint: disable=no-member
-        self._apply_button = QPushButton("Применить")
+        self._apply_button = QPushButton(_("Apply"))
         self._apply_button.setEnabled(False)
         self._apply_button.clicked.connect(self.apply)  # pylint: disable=no-member
         buttons.addWidget(create_button)
@@ -206,7 +207,7 @@ class DockPanelEditor(QDockWidget):
         panel = self._selected_panel()
         self._tab_with_combo.blockSignals(True)
         self._tab_with_combo.clear()
-        self._tab_with_combo.addItem("(нет)", None)
+        self._tab_with_combo.addItem(_("(none)"), None)
         for panel_id in self.panel_ids():
             if panel is not None and panel_id == panel.id:
                 continue
@@ -267,7 +268,7 @@ class DockPanelEditor(QDockWidget):
         except ExceptionDockEditor as error:
             self.last_error = str(error)
             if self.confirm_errors:
-                QMessageBox.warning(self, "Ошибка dock-панелей", str(error))
+                QMessageBox.warning(self, _("Dock panels error"), str(error))
 
     def _changed(self) -> None:
         if not self._filling:
@@ -277,7 +278,7 @@ class DockPanelEditor(QDockWidget):
         """Создать панель с уникальным id (UC19)."""
         if self.docks_model is None:
             return
-        panel_id, ok = QInputDialog.getText(self, "Создать панель", "id:")
+        panel_id, ok = QInputDialog.getText(self, _("Create panel"), _("id:"))
         if not ok or not panel_id:
             return
         self._guard(self.docks_model.create_panel, panel_id)
@@ -312,11 +313,11 @@ class DockPanelEditor(QDockWidget):
         if panel_id is None or widget_type is None or self.docks_model is None:
             return
         if panel is not None and panel.tabs == [widget_type]:
-            self.last_error = "Нельзя убрать последнюю вкладку панели"
+            self.last_error = _("Cannot remove the last tab of a panel")
             if self.confirm_errors:
                 QMessageBox.warning(
                     self,
-                    "Ошибка dock-панелей",
+                    _("Dock panels error"),
                     self.last_error,
                 )
             return
@@ -391,9 +392,9 @@ class DockPanelEditor(QDockWidget):
             return
         empty = [panel.id for panel in self.docks_model.docks.panels if not panel.tabs]
         if empty:
-            self.last_error = f"Панели без вкладок: {', '.join(empty)}"
+            self.last_error = _("Panels without tabs: {}").format(", ".join(empty))
             if self.confirm_errors:
-                QMessageBox.warning(self, "Ошибка dock-панелей", self.last_error)
+                QMessageBox.warning(self, _("Dock panels error"), self.last_error)
             return
         from app.lib.config.component.ui.main.schema import (
             MainUIDocksConfigSchema,

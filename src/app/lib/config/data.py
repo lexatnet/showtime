@@ -19,6 +19,22 @@ class ConfigData:
     connections: list[ConnectionConfig]
     # настройки раскладки блоков редактора (None — не сохранялись)
     editor: dict | None = None
+    # настройки UI: язык интерфейса (None — секции нет, дефолт en)
+    ui: dict | None = None
+
+
+class UiSectionSchema(Schema):
+    """Секция настроек UI приложения: язык интерфейса.
+
+    Служебная: рантайм читает только language. 'en' — язык исходных
+    строк (дефолт), 'ru' — русский каталог переводов.
+    """
+
+    language = fields.String(
+        load_default="en",
+        dump_default="en",
+        validate=validate.OneOf(["en", "ru"]),
+    )
 
 
 class EditorSectionSchema(Schema):
@@ -52,6 +68,10 @@ class ConfigDataSchema(Schema):
     editor = fields.Method(
         "dump_editor", deserialize="load_editor", dump_default=None, load_default=None
     )
+    # настройки UI (опционально; None — секции нет, при dump не сериализуется)
+    ui = fields.Method(
+        "dump_ui", deserialize="load_ui", dump_default=None, load_default=None
+    )
 
     # --------------------------------------------
 
@@ -72,6 +92,17 @@ class ConfigDataSchema(Schema):
             return None
         EditorSectionSchema().load(value)  # валидация структуры
         return value
+
+    def load_ui(self, value: dict | None) -> dict | None:
+        # секция ui необязательна; структуру валидирует UiSectionSchema
+        if value is None:
+            return None
+        UiSectionSchema().load(value)  # валидация структуры
+        return value
+
+    def dump_ui(self, obj: ConfigData) -> dict[str, Any] | None:
+        # None не сериализуем: load с ui=None падает (Field may not be null)
+        return obj.ui if obj.ui is not None else None
 
     def dump_connections(self, obj: ConfigData) -> list[dict[str, Any]]:
         return [

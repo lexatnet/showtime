@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QMenu,
 )
 
+from app.lib.i18n import _
 from app.ui import tokens as design_tokens
 
 WIDTH = 170
@@ -139,12 +140,12 @@ class ComponentNode(QGraphicsObject):
     def _open_menu(self, screen_pos) -> None:
         """Открыть меню компонента в экранных координатах клика."""
         menu = QMenu()
+        menu.addAction(_("Edit…"), lambda: self.menu_edit_requested.emit(self._name))
         menu.addAction(
-            "Редактировать…", lambda: self.menu_edit_requested.emit(self._name)
+            _("Link with…"), lambda: self.menu_link_requested.emit(self._name)
         )
-        menu.addAction("Связать с…", lambda: self.menu_link_requested.emit(self._name))
         menu.addSeparator()
-        menu.addAction("Удалить", lambda: self.menu_remove_requested.emit(self._name))
+        menu.addAction(_("Delete"), lambda: self.menu_remove_requested.emit(self._name))
         menu.exec(screen_pos)
 
     def mousePressEvent(self, event) -> None:

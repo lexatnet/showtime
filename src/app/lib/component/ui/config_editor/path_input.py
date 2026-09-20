@@ -19,6 +19,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.lib.i18n import _
+
 PATH_MODE_DIR = "dir"
 PATH_MODE_FILE = "file"
 
@@ -44,7 +46,7 @@ class PathInput(QWidget):
         self._edit = QLineEdit(value)
         layout.addWidget(self._edit)
         button = QPushButton("…")
-        button.setToolTip("Выбрать с диска")
+        button.setToolTip(_("Choose from disk"))
         button.clicked.connect(self._browse)
         layout.addWidget(button)
 
@@ -59,11 +61,11 @@ class PathInput(QWidget):
     def _browse(self) -> None:
         if self._mode == PATH_MODE_DIR:
             selected = QFileDialog.getExistingDirectory(
-                self, "Выберите папку", self._edit.text()
+                self, _("Choose a folder"), self._edit.text()
             )
         else:
-            selected, _ = QFileDialog.getOpenFileName(
-                self, "Выберите файл", self._edit.text(), self._name_filter
+            selected, _unused = QFileDialog.getOpenFileName(
+                self, _("Choose a file"), self._edit.text(), self._name_filter
             )
         if selected:
             self._edit.setText(selected)

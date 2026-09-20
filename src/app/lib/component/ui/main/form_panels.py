@@ -19,6 +19,7 @@ from PySide6.QtWidgets import QComboBox, QHBoxLayout, QPushButton, QVBoxLayout
 
 from app.lib.component.ui.main.base_layout_widget import BaseLayoutWidget
 from app.lib.dto.component.metadata.metadata import Metadata
+from app.lib.i18n import _
 from app.ui import tokens as design_tokens
 
 if TYPE_CHECKING:
@@ -52,7 +53,7 @@ class SlideMetadataForm(BaseLayoutWidget):
         layout.addWidget(self._rate_combo)
 
         buttons = QHBoxLayout()
-        apply_button = QPushButton("Сохранить", self)
+        apply_button = QPushButton(_("Save"), self)
         apply_button.clicked.connect(self._on_apply)
         buttons.addWidget(apply_button)
         layout.addLayout(buttons)
@@ -104,9 +105,9 @@ FORM_PANEL_TYPES: Dict[str, Callable[[Any], BaseLayoutWidget]] = {
     "slide_metadata_form": lambda parent: SlideMetadataForm(parent),
 }
 
-#: Русские заголовки форм (для dock-панелей и меню).
+#: Заголовки форм (msgid, перевод через _(); для dock-панелей и меню).
 FORM_TITLES: Dict[str, str] = {
-    "slide_metadata_form": "Метаданные слайда",
+    "slide_metadata_form": "Slide metadata",
 }
 
 

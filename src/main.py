@@ -32,6 +32,25 @@ def create_app(gui: bool = True):
     return QCoreApplication()
 
 
+def _apply_ui_language(config_file_path: str) -> None:
+    """Прочитать ui.language из файла конфига (мягко) и применить к i18n.
+
+    Вызывается ДО создания окон: переводы берутся при построении строк.
+    Ошибки чтения/валидации не прерывают запуск — дефолтный язык.
+    """
+    import json
+
+    from app.lib.i18n import set_language
+
+    try:
+        with open(config_file_path, encoding="utf-8") as f:
+            data = json.load(f)
+        language = (data.get("ui") or {}).get("language")
+        set_language(language if language is None else str(language))
+    except (OSError, ValueError, AttributeError):
+        pass  # нет файла/битый json — остаётся дефолтный язык
+
+
 def run_config_editor(args: ArgNamespace, logger) -> None:
     """Открыть редактор схемы конфигурации и выйти после его закрытия.
 
@@ -52,6 +71,7 @@ def run_config_editor(args: ArgNamespace, logger) -> None:
     from app.lib.component.ui.config_editor.model import EditorModel
     from app.lib.config.data import ConfigDataSchema
 
+    _apply_ui_language(args.config_file_path)
     app = create_app(gui=True)
     # Ctrl+C в терминале завершает редактор так же, как обычный запуск.
     # Python-обработчик сигнала получает управление только когда Qt-цикл
@@ -119,6 +139,8 @@ def main(args: ArgNamespace) -> None:
     setup_logger(level=args.logging_level.to_logging_level())
     save_pid()
     logger = logging.getLogger(__name__)
+
+    _apply_ui_language(args.config_file_path)
 
     if getattr(args, "edit", False):
         run_config_editor(args, logger)

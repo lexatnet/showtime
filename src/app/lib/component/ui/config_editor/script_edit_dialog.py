@@ -23,6 +23,8 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from app.lib.i18n import _
+
 from .script_editor import ScriptEditorWidget
 
 
@@ -42,14 +44,14 @@ class ScriptEditDialog(QDialog):
         parent=None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle(f"Скрипт: {hook_name}")
+        self.setWindowTitle(_("Script: {}").format(hook_name))
         self._file_mode = looks_like_script_file(value or "")
 
         layout = QVBoxLayout(self)
 
         mode_row = QHBoxLayout()
-        self._inline_radio = QRadioButton("Inline-скрипт")
-        self._file_radio = QRadioButton("Файл .py")
+        self._inline_radio = QRadioButton(_("Inline script"))
+        self._file_radio = QRadioButton(_(".py file"))
         (self._file_radio if self._file_mode else self._inline_radio).setChecked(True)
         self._inline_radio.toggled.connect(self._on_mode_change)
         mode_row.addWidget(self._inline_radio)
@@ -67,13 +69,13 @@ class ScriptEditDialog(QDialog):
 
         # file: путь + выбор
         file_row = QHBoxLayout()
-        file_row.addWidget(QLabel("Путь:"))
+        file_row.addWidget(QLabel(_("Path:")))
         self._path_edit = QLineEdit(value if self._file_mode else "")
         file_row.addWidget(self._path_edit, stretch=1)
         browse = QPushButton("…")
         browse.clicked.connect(self._browse)
         file_row.addWidget(browse)
-        load_btn = QPushButton("Загрузить в редактор")
+        load_btn = QPushButton(_("Load into editor"))
         load_btn.clicked.connect(self._load_file)
         file_row.addWidget(load_btn)
         layout.addLayout(file_row)
@@ -102,8 +104,8 @@ class ScriptEditDialog(QDialog):
             self._status_label.clear()
 
     def _browse(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(
-            self, "Скрипт", "", "Python (*.py);;Все файлы (*)"
+        path, _unused = QFileDialog.getOpenFileName(
+            self, _("Script"), "", "Python (*.py);;All files (*)"
         )
         if path:
             self._path_edit.setText(path)
@@ -114,7 +116,7 @@ class ScriptEditDialog(QDialog):
     def _load_file(self) -> None:
         path = self._path_edit.text().strip()
         if not path or not os.path.exists(path):
-            self._status_label.setText(f"Файл не найден: {path}")
+            self._status_label.setText(_("File not found: {}").format(path))
             return
         with open(path, encoding="utf-8") as handle:
             self._editor.setPlainText(handle.read())

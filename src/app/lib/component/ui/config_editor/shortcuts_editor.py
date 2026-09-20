@@ -19,9 +19,10 @@ from PySide6.QtWidgets import (
 )
 
 from app.lib.component.ui.main.shortcut_engine import ShortcutEngine
+from app.lib.i18n import _
 
 # конец списка действий — после него можно задать свой скрипт
-_CUSTOM_ACTION = "(свой скрипт)"
+_CUSTOM_ACTION = _("(custom script)")
 
 
 class ShortcutsEditor(QWidget):
@@ -34,23 +35,23 @@ class ShortcutsEditor(QWidget):
             for item in (shortcuts or [])
         ]
 
-        box = QGroupBox("Горячие клавиши")
+        box = QGroupBox(_("Hotkeys"))
         layout = QVBoxLayout(box)
         self._table = QTableWidget(0, 2)
-        self._table.setHorizontalHeaderLabels(["Клавиша", "Действие"])
+        self._table.setHorizontalHeaderLabels([_("Key"), _("Action")])
         self._table.horizontalHeader().setSectionResizeMode(
             1, QHeaderView.ResizeMode.Stretch
         )
         layout.addWidget(self._table)
 
         buttons = QHBoxLayout()
-        add_button = QPushButton("Добавить")
+        add_button = QPushButton(_("Add"))
         add_button.clicked.connect(self._add_row)
-        remove_button = QPushButton("Удалить")
+        remove_button = QPushButton(_("Delete"))
         remove_button.clicked.connect(self._remove_row)
-        script_button = QPushButton("Скрипт с диска…")
+        script_button = QPushButton(_("Script from disk…"))
         script_button.setToolTip(
-            "Выбрать путь к .py-скрипту для «(свой скрипт)» на выделенной строке"
+            _("Choose a .py script path for «(custom script)» on the selected row")
         )
         script_button.clicked.connect(self._pick_script)
         buttons.addWidget(add_button)
@@ -122,8 +123,8 @@ class ShortcutsEditor(QWidget):
         # pylint: disable-next=no-name-in-module
         from PySide6.QtWidgets import QFileDialog
 
-        path, _ = QFileDialog.getOpenFileName(
-            self, "Скрипт действия", "", "Python (*.py);;Все файлы (*)"
+        path, _unused = QFileDialog.getOpenFileName(
+            self, _("Action script"), "", "Python (*.py);;All files (*)"
         )
         if not path:
             return

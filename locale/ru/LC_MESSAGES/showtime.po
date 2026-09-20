@@ -1,0 +1,464 @@
+# Русский перевод интерфейса showtime.
+# Компиляция: python scripts/build-translations.py
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Project-Id-Version: showtime\n"
+"Language: ru\n"
+
+# --- главное окно: контекстное меню (context_menu.py) ---
+msgid "Open configuration…"
+msgstr "Открыть конфигурацию…"
+
+msgid "&Panels"
+msgstr "&Панели"
+
+msgid "&Display mode"
+msgstr "&Режим показа"
+
+msgid "Fullscreen: clean view"
+msgstr "Полный экран: чистый показ"
+
+msgid "Fullscreen: with panels"
+msgstr "Полный экран: с панелями"
+
+msgid "Exit fullscreen"
+msgstr "Выйти из полного экрана"
+
+msgid "Maximize window"
+msgstr "Развернуть окно"
+
+msgid "Show overlay"
+msgstr "Показывать оверлей"
+
+msgid "Edit overlay…"
+msgstr "Редактировать оверлей…"
+
+# --- меню панелей (docks_menu.py) ---
+msgid "Remove panel"
+msgstr "Убрать панель"
+
+# --- заголовки dock-виджетов (dock_factory.py / form_panels.py) ---
+msgid "Beat"
+msgstr "Бит"
+
+msgid "Slide stream"
+msgstr "Слайдстрим"
+
+msgid "Audio"
+msgstr "Аудио"
+
+msgid "Spacer"
+msgstr "Разделитель"
+
+msgid "Slide metadata"
+msgstr "Метаданные слайда"
+
+msgid "Save"
+msgstr "Сохранить"
+
+# --- редактор оверлея runtime (overlay_editor.py) ---
+msgid "Apply"
+msgstr "Применить"
+
+msgid "Cancel"
+msgstr "Отмена"
+
+msgid "Split horizontally"
+msgstr "Разделить горизонтально"
+
+msgid "Split vertically"
+msgstr "Разделить вертикально"
+
+msgid "Split as table"
+msgstr "Разделить как таблицу"
+
+msgid "Insert section before"
+msgstr "Добавить секцию до"
+
+msgid "Insert section after"
+msgstr "Добавить секцию после"
+
+msgid "Rename…"
+msgstr "Переименовать…"
+
+msgid "Delete with all children"
+msgstr "Удалить со всеми дочерними"
+
+msgid "Add widget"
+msgstr "Добавить виджет"
+
+msgid "Add display"
+msgstr "Добавить дисплей"
+
+msgid "Remove display"
+msgstr "Убрать дисплей"
+
+msgid "Rename zone"
+msgstr "Переименовать зону"
+
+msgid "Name:"
+msgstr "Имя:"
+
+msgid "Delete zone"
+msgstr "Удалить зону"
+
+msgid "Delete zone «{}» with all children?"
+msgstr "Удалить зону «{}» со всеми дочерними?"
+
+# --- главное окно: заголовок редактора (main_window.py) ---
+msgid "Schema editor (application running)"
+msgstr "Редактор схемы (запущено приложение)"
+
+# --- config_editor ---
+msgid "Schema editor"
+msgstr "Редактор схемы"
+
+msgid "Open…"
+msgstr "Открыть…"
+
+msgid "Arrange"
+msgstr "Упорядочить"
+
+msgid "Fit"
+msgstr "Вписать"
+
+msgid "Add component"
+msgstr "Добавить компонент"
+
+msgid "Save…"
+msgstr "Сохранить…"
+
+msgid "New"
+msgstr "Новый"
+
+msgid "Panels"
+msgstr "Панели"
+
+msgid "Layout"
+msgstr "Раскладка"
+
+msgid "Dock panels"
+msgstr "Dock-панели"
+
+msgid "Apply to application"
+msgstr "Применить к приложению"
+
+msgid "Open configuration"
+msgstr "Открыть конфигурацию"
+
+msgid "Loading error"
+msgstr "Ошибка загрузки"
+
+msgid "New configuration"
+msgstr "Новая конфигурация"
+
+msgid "Create a new configuration? Unsaved changes to the current schema will be lost."
+msgstr "Создать новую конфигурацию? Несохранённые изменения текущей схемы будут потеряны."
+
+msgid "Schema editor — {}"
+msgstr "Редактор схемы — {}"
+
+msgid "Delete component"
+msgstr "Удалить компонент"
+
+msgid "Delete component «{}» and all its links?"
+msgstr "Удалить компонент «{}» и все его связи?"
+
+msgid "Save configuration"
+msgstr "Сохранить конфигурацию"
+
+msgid "Validation errors"
+msgstr "Ошибки валидации"
+
+msgid "Edit: {}"
+msgstr "Редактировать: {}"
+
+msgid "Name:"
+msgstr "Имя:"
+
+msgid "Type:"
+msgstr "Тип:"
+
+msgid "Edit…"
+msgstr "Редактировать…"
+
+msgid "Link with…"
+msgstr "Связать с…"
+
+msgid "Delete"
+msgstr "Удалить"
+
+msgid "Edit protocols…"
+msgstr "Изменить протоколы…"
+
+msgid "Remove link"
+msgstr "Удалить связь"
+
+msgid "Choose from disk"
+msgstr "Выбрать с диска"
+
+msgid "Choose a folder"
+msgstr "Выберите папку"
+
+msgid "Choose a file"
+msgstr "Выберите файл"
+
+msgid "Link: {} → {}"
+msgstr "Связь: {} → {}"
+
+msgid "{} → {}: protocols"
+msgstr "{} → {}: протоколы"
+
+msgid "Slides folder"
+msgstr "Папка со слайдами"
+
+msgid "Extensions (space-separated)"
+msgstr "Расширения (через пробел)"
+
+msgid "Ticks per beat"
+msgstr "Тиков на бит"
+
+msgid "Metadata JSON path"
+msgstr "Путь к JSON метаданных"
+
+msgid "Component: {}"
+msgstr "Компонент: {}"
+
+msgid "Complex sections (JSON):"
+msgstr "Сложные секции (JSON):"
+
+msgid "Zone / widget"
+msgstr "Зона / виджет"
+
+msgid "Tree"
+msgstr "Дерево"
+
+msgid "Field"
+msgstr "Поле"
+
+msgid "widget"
+msgstr "виджет"
+
+msgid "Delete zone"
+msgstr "Удалить зону"
+
+msgid "Zones {} contain widgets: {}. Delete them together with the zones?"
+msgstr "В зонах {} есть виджеты: {}. Удалить их вместе с зонами?"
+
+msgid "Zone properties «{}»"
+msgstr "Свойства зоны «{}»"
+
+msgid "Layout error"
+msgstr "Ошибка раскладки"
+
+msgid "Properties…"
+msgstr "Свойства…"
+
+msgid "Cut"
+msgstr "Вырезать"
+
+msgid "Paste"
+msgstr "Вставить"
+
+msgid "Rename zone"
+msgstr "Переименовать зону"
+
+msgid "Rename…"
+msgstr "Переименовать…"
+
+msgid "Title"
+msgstr "Заголовок"
+
+msgid "Area"
+msgstr "Зона"
+
+msgid "default"
+msgstr "по умолчанию"
+
+msgid "Area size"
+msgstr "Размер зоны"
+
+msgid "yes"
+msgstr "да"
+
+msgid "no"
+msgstr "нет"
+
+msgid "Floating"
+msgstr "Плавающая"
+
+msgid "Start as tab of panel"
+msgstr "Старт вкладкой панели"
+
+msgid "Tabs"
+msgstr "Вкладки"
+
+msgid "Add tab"
+msgstr "Добавить вкладку"
+
+msgid "Remove tab"
+msgstr "Убрать вкладку"
+
+msgid "Create panel…"
+msgstr "Создать панель…"
+
+msgid "Delete panel"
+msgstr "Удалить панель"
+
+msgid "Dock panels error"
+msgstr "Ошибка dock-панелей"
+
+msgid "Create panel"
+msgstr "Создать панель"
+
+msgid "id:"
+msgstr "id:"
+
+msgid "Cannot remove the last tab of a panel"
+msgstr "Нельзя убрать последнюю вкладку панели"
+
+msgid "Panels without tabs: {}"
+msgstr "Панели без вкладок: {}"
+
+msgid "Patterns"
+msgstr "Паттерны"
+
+msgid "Structure (beats)"
+msgstr "Структура (биты)"
+
+msgid "Add"
+msgstr "Добавить"
+
+msgid "Add…"
+msgstr "Добавить…"
+
+msgid "Remove"
+msgstr "Убрать"
+
+msgid "New pattern"
+msgstr "Новый паттерн"
+
+msgid "Pattern name:"
+msgstr "Имя паттерна:"
+
+msgid "Add to flow"
+msgstr "Добавить в flow"
+
+msgid "Pattern «{}»: «{}» is not a number"
+msgstr "Паттерн «{}»: «{}» не является числом"
+
+msgid "Pattern «{}»: negative values are not allowed"
+msgstr "Паттерн «{}»: отрицательные значения недопустимы"
+
+msgid "Flow references unknown patterns: {}"
+msgstr "Flow ссылается на несуществующие паттерны: {}"
+
+msgid "Hotkeys"
+msgstr "Горячие клавиши"
+
+msgid "Key"
+msgstr "Клавиша"
+
+msgid "Action"
+msgstr "Действие"
+
+msgid "Script from disk…"
+msgstr "Скрипт с диска…"
+
+msgid "Choose a .py script path for «(custom script)» on the selected row"
+msgstr "Выбрать путь к .py-скрипту для «(свой скрипт)» на выделенной строке"
+
+msgid "Action script"
+msgstr "Скрипт действия"
+
+msgid "Script: {}"
+msgstr "Скрипт: {}"
+
+msgid ".py file"
+msgstr "Файл .py"
+
+msgid "Path:"
+msgstr "Путь:"
+
+msgid "Load into editor"
+msgstr "Загрузить в редактор"
+
+msgid "Script"
+msgstr "Скрипт"
+
+msgid "File not found: {}"
+msgstr "Файл не найден: {}"
+
+msgid "Event"
+msgstr "Событие"
+
+msgid "Script / path"
+msgstr "Скрипт / путь"
+
+msgid "Edit event script"
+msgstr "Редактировать скрипт события"
+
+msgid "Clear"
+msgstr "Очистить"
+
+msgid "Display"
+msgstr "Отображение (display)"
+
+msgid "Scaling:"
+msgstr "Масштабирование:"
+
+msgid "Background color:"
+msgstr "Цвет фона:"
+
+msgid "Blur radius:"
+msgstr "Радиус размытия:"
+
+msgid "Line {line}: syntax error: {msg}"
+msgstr "Строка {line}: синтаксическая ошибка: {msg}"
+
+msgid "Line {}: "
+msgstr "Строка {}: "
+
+msgid "{where}Forbidden by the sandbox: {exc}"
+msgstr "{where}Запрещено песочницей: {exc}"
+
+# --- этап I3 (остатки config_editor) ---
+msgid "slides_source_folder — slides source from a folder"
+msgstr "slides_source_folder — источник слайдов из папки"
+
+msgid "slides_stream — slides stream"
+msgstr "slides_stream — поток слайдов"
+
+msgid "beats_stream_timeline — beat stream with timeline"
+msgstr "beats_stream_timeline — битстрим с таймлайном"
+
+msgid "audio_stream — beat stream from audio (aubio)"
+msgstr "audio_stream — битстрим из аудио (aubio)"
+
+msgid "ui_main — main window"
+msgstr "ui_main — главное окно"
+
+msgid "monitor_logger — monitor logger"
+msgstr "monitor_logger — монитор-логгер"
+
+msgid "metadata_json — JSON metadata"
+msgstr "metadata_json — метаданные из JSON"
+
+msgid "(none)"
+msgstr "(нет)"
+
+msgid "Hooks (event scripts)"
+msgstr "Hooks (скрипты на события)"
+
+msgid "(unnamed)"
+msgstr "(без имени)"
+
+msgid "Flow (pattern order)"
+msgstr "Flow (порядок паттернов)"
+
+msgid "Inline script"
+msgstr "Inline-скрипт"
+
+msgid "(custom script)"
+msgstr "(свой скрипт)"

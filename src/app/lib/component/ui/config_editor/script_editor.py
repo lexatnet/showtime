@@ -51,6 +51,7 @@ from app.lib.component.ui.config_editor.script_completion import (
 from app.lib.component.ui.config_editor.script_validation import (
     validate_script_source,
 )
+from app.lib.i18n import _
 from app.ui import tokens as design_tokens
 
 # Палитра подсветки — из дизайн-токенов (тёмная тема): производные от
@@ -170,7 +171,7 @@ class ScriptEditorWidget(QPlainTextEdit):
         self._error = error
         self._error_line = -1
         if error is not None:
-            match = re.match(r"Строка (\d+):", error)
+            match = re.match(r"^\D*(\d+)", error)
             if match:
                 self._error_line = int(match.group(1))
         if old_error != self._error:

@@ -32,7 +32,7 @@ def _panels_menu(window: MainWindow):
     from PySide6.QtWidgets import QMenu
 
     menu = next(
-        a for a in window.menuBar().actions() if a.text() == "&Панели"
+        a for a in window.menuBar().actions() if a.text() == "&Panels"
     ).menu()
     assert isinstance(menu, QMenu)
     menu.aboutToShow.emit()
@@ -79,10 +79,10 @@ class TestPanelsMenu:
         ).isChecked()
         assert next(
             a for a in sub.actions() if a.objectName() == "docks_menu/waveform_info"
-        ).text() == "Аудио"
+        ).text() == "Audio"
         assert next(
             a for a in sub.actions() if a.objectName() == "docks_panel_remove/mix"
-        ).text() == "Убрать панель"
+        ).text() == "Remove panel"
 
     def test_add_tab_via_menu_checkbox(self, window, qapp):
         """Чекбокс типа в подменю панели добавляет вкладку в панель и конфиг."""
@@ -183,7 +183,7 @@ class TestPanelsMenu:
 
         menu = QMenu()
         build_context_menu(window, menu)
-        panels = next(a for a in menu.actions() if a.text() == "&Панели").menu()
+        panels = next(a for a in menu.actions() if a.text() == "&Panels").menu()
         assert panels is not None
         assert any(
             a.objectName() == "docks_panel/mix" for a in panels.actions()

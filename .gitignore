@@ -13,6 +13,7 @@ __pycache__
 pidfile.pid
 tmp.md
 showtime-config.pics.json
+locale/*/LC_MESSAGES/*.mo
 
 # pytest-cov
 .coverage

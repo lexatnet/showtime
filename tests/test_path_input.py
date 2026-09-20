@@ -175,7 +175,7 @@ def test_shortcuts_editor_pick_script(qapp, monkeypatch):
     item = editor._table.item(0, 1)
     assert item.text() == "/scripts/jump.py"
     combo = editor._table.cellWidget(0, 1)
-    assert combo.currentData() == "(свой скрипт)"
+    assert combo.currentData() == "(custom script)"
     assert editor.collect() == [{"trigger": "F5", "action": "/scripts/jump.py"}]
 
 

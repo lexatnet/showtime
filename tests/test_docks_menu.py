@@ -48,7 +48,7 @@ class TestDocksMenu:
         from PySide6.QtWidgets import QMenu
 
         menu = next(
-            a for a in window.menuBar().actions() if a.text() == "&Панели"
+            a for a in window.menuBar().actions() if a.text() == "&Panels"
         ).menu()
         assert isinstance(menu, QMenu)
         menu.aboutToShow.emit()

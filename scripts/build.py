@@ -44,6 +44,24 @@ WINE_PREFIX = os.environ.get("SHOWTIME_WINE_PREFIX", str(Path.home() / ".showtim
 WINE_PYTHON = r"C:\Python313\python.exe"
 
 
+def _compile_translations() -> None:
+    """Собрать locale/*/LC_MESSAGES/*.mo из .po (если есть что собирать).
+
+    Переводы попадают в артефакт через --add-data locale; .mo в git
+    не хранятся. Отсутствие каталога/ошибка компиляции не роняет сборку
+    только если каталога нет вовсе; битый .po — ошибка (SystemExit).
+    """
+    locale_dir = PROJECT_DIR / "locale"
+    if not locale_dir.exists():
+        return
+    script = PROJECT_DIR / "scripts" / "build-translations.py"
+    subprocess.run(
+        [sys.executable, str(script), "--root", str(locale_dir)],
+        cwd=PROJECT_DIR,
+        check=True,
+    )
+
+
 def current_os() -> str:
     """ОС хоста: 'linux' | 'windows'."""
     system = platform.system().lower()
@@ -95,6 +113,15 @@ def pyinstaller_command(target: str) -> list[str]:
             f"{SRC_DIR / 'app' / 'ui' / 'showtime.qss'}{os.pathsep}app/ui",
             "--add-data",
             f"{SRC_DIR / 'app' / 'ui' / 'showtime-light.qss'}{os.pathsep}app/ui",
+            # переводы UI (locale/ru/LC_MESSAGES/showtime.mo), если собраны
+            *(
+                (
+                    "--add-data",
+                    f"{PROJECT_DIR / 'locale'}{os.pathsep}locale",
+                )
+                if (PROJECT_DIR / "locale").exists()
+                else []
+            ),
             "src/main.py",
         ]
     if target == "windows" and current_os() == "linux":
@@ -114,6 +141,8 @@ def pyinstaller_command(target: str) -> list[str]:
             "app\\ui\\showtime.qss;app/ui",
             "--add-data",
             "app\\ui\\showtime-light.qss;app/ui",
+            "--add-data",
+            "locale;locale",
             "src\\main.py",
         ]
     raise SystemExit(f"Cannot build for {target!r} on {current_os()!r}")
@@ -121,6 +150,7 @@ def pyinstaller_command(target: str) -> list[str]:
 
 def build(target: str) -> Path:
     """Собирает проект и возвращает путь к версионированному артефакту."""
+    _compile_translations()
     command = pyinstaller_command(target)
     print(f"[build] {target}:", " ".join(command))
 

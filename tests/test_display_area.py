@@ -268,15 +268,15 @@ class TestPanelMenu:
         panel.fill_zone_menu(menu, name)
         labels = [a.text() for a in menu.actions() if a.text()]
         # дисплей ещё не размещён: на любой зоне доступен «Добавить дисплей»
-        assert any(t == "Добавить дисплей" for t in labels)
+        assert any(t == "Add display" for t in labels)
         panel.place_display(name)
         menu2 = QMenu()
         panel.fill_zone_menu(menu2, name)
         labels2 = [a.text() for a in menu2.actions() if a.text()]
-        assert any("Убрать дисплей" in t for t in labels2)
-        assert not any(t == "Добавить дисплей" for t in labels2)
+        assert any("Remove display" in t for t in labels2)
+        assert not any(t == "Add display" for t in labels2)
         menu3 = QMenu()
         panel.fill_zone_menu(menu3, model.area_names()[1])
         labels3 = [a.text() for a in menu3.actions() if a.text()]
         # второй экземпляр блокируется: ни добавить, ни убрать нельзя
-        assert not any("дисплей" in t.lower() for t in labels3)
+        assert not any("display" in t.lower() for t in labels3)

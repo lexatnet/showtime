@@ -22,6 +22,7 @@ from app.lib.component.ui.common.geometry_memo import GeometryMemo
 from app.lib.component.ui.config_editor.model import EditorModel
 from app.lib.config.config import format_validation_error
 from app.lib.config.data import ConfigDataSchema
+from app.lib.i18n import _
 
 from .scene import EditorScene
 from .zoomable_view import ZoomableView
@@ -38,7 +39,7 @@ class ConfigEditorWindow(QMainWindow):
     def __init__(self, model: EditorModel, parent=None) -> None:
         super().__init__(parent)
         self.model = model
-        self.setWindowTitle("Редактор схемы")
+        self.setWindowTitle(_("Schema editor"))
         self.resize(1000, 640)
         self.default_save_path: str | None = None
         # колбэк «Применить» живого приложения (MainWindow.apply_config);
@@ -62,33 +63,33 @@ class ConfigEditorWindow(QMainWindow):
         self._toolbar = QToolBar()
         self.addToolBar(self._toolbar)
 
-        open_action = QAction("Открыть…", self)
+        open_action = QAction(_("Open…"), self)
         open_action.triggered.connect(self.open_config)
         self._toolbar.addAction(open_action)
 
-        layout_action = QAction("Упорядочить", self)
+        layout_action = QAction(_("Arrange"), self)
         layout_action.triggered.connect(self.auto_layout)
         self._toolbar.addAction(layout_action)
 
-        fit_action = QAction("Вписать", self)
+        fit_action = QAction(_("Fit"), self)
         fit_action.triggered.connect(self.fit_scene)
         self._toolbar.addAction(fit_action)
 
-        add_action = QAction("Добавить компонент", self)
+        add_action = QAction(_("Add component"), self)
         add_action.triggered.connect(self.add_component_dialog)
         self._toolbar.addAction(add_action)
 
-        save_action = QAction("Сохранить…", self)
+        save_action = QAction(_("Save…"), self)
         save_action.triggered.connect(self.save_as)
         self._toolbar.addAction(save_action)
 
-        new_action = QAction("Новый", self)
+        new_action = QAction(_("New"), self)
         new_action.triggered.connect(self.new_config)
         self._toolbar.addAction(new_action)
 
-        panels_menu = self.menuBar().addMenu("Панели")
-        panels_menu.addAction("Раскладка", self.toggle_layout_panel)
-        panels_menu.addAction("Dock-панели", self.toggle_dock_panel)
+        panels_menu = self.menuBar().addMenu(_("Panels"))
+        panels_menu.addAction(_("Layout"), self.toggle_layout_panel)
+        panels_menu.addAction(_("Dock panels"), self.toggle_dock_panel)
 
     def toggle_layout_panel(self) -> None:
         """Показать/скрыть док-панель «Раскладка» (ленивое создание)."""
@@ -122,9 +123,9 @@ class ConfigEditorWindow(QMainWindow):
         """
         if self.apply_to_window is None:
             return
-        if any(a.text() == "Применить к приложению" for a in self._toolbar.actions()):
+        if any(a.text() == _("Apply to application") for a in self._toolbar.actions()):
             return
-        apply_action = QAction("Применить к приложению", self)
+        apply_action = QAction(_("Apply to application"), self)
         apply_action.triggered.connect(self.apply_to_running_app)
         self._toolbar.addAction(apply_action)
 
@@ -182,8 +183,8 @@ class ConfigEditorWindow(QMainWindow):
         """Загрузить конфигурацию из выбранного JSON-файла."""
         from marshmallow import ValidationError
 
-        path, _ = QFileDialog.getOpenFileName(
-            self, "Открыть конфигурацию", "", "JSON (*.json)"
+        path, _unused = QFileDialog.getOpenFileName(
+            self, _("Open configuration"), "", "JSON (*.json)"
         )
         if not path:
             return
@@ -193,7 +194,7 @@ class ConfigEditorWindow(QMainWindow):
             ConfigDataSchema().load(data)
             self.model = EditorModel.from_config_data(data)
         except (OSError, json.JSONDecodeError, ValidationError) as error:
-            QMessageBox.warning(self, "Ошибка загрузки", str(error))
+            QMessageBox.warning(self, _("Loading error"), str(error))
             return
         self.default_save_path = path
         self._reload_scene()
@@ -206,9 +207,11 @@ class ConfigEditorWindow(QMainWindow):
         if self.confirm_new and self.model.components:
             answer = QMessageBox.question(
                 self,
-                "Новая конфигурация",
-                "Создать новую конфигурацию? Несохранённые изменения "
-                "текущей схемы будут потеряны.",
+                _("New configuration"),
+                _(
+                    "Create a new configuration? Unsaved changes to the current "
+                    "schema will be lost."
+                ),
             )
             if answer != QMessageBox.StandardButton.Yes:
                 return
@@ -234,9 +237,9 @@ class ConfigEditorWindow(QMainWindow):
     def _update_title(self) -> None:
         """Заголовок окна: имя редактируемого конфига."""
         if self.default_save_path:
-            self.setWindowTitle(f"Редактор схемы — {self.default_save_path}")
+            self.setWindowTitle(_("Schema editor — {}").format(self.default_save_path))
         else:
-            self.setWindowTitle("Редактор схемы")
+            self.setWindowTitle(_("Schema editor"))
 
     def add_component_dialog(self) -> None:
         from .dialogs import AddComponentDialog
@@ -266,8 +269,8 @@ class ConfigEditorWindow(QMainWindow):
     def remove_component(self, name: str) -> None:
         answer = QMessageBox.question(
             self,
-            "Удалить компонент",
-            f"Удалить компонент «{name}» и все его связи?",
+            _("Delete component"),
+            _("Delete component «{}» and all its links?").format(name),
         )
         if answer == QMessageBox.StandardButton.Yes:
             self.model.remove_component(name)
@@ -279,8 +282,8 @@ class ConfigEditorWindow(QMainWindow):
         if self.default_save_path:
             self.save_to(self.default_save_path)
             return
-        path, _ = QFileDialog.getSaveFileName(
-            self, "Сохранить конфигурацию", "", "JSON (*.json)"
+        path, _unused = QFileDialog.getSaveFileName(
+            self, _("Save configuration"), "", "JSON (*.json)"
         )
         if not path:
             return
@@ -290,7 +293,7 @@ class ConfigEditorWindow(QMainWindow):
         """Сохранить конфиг; вернуть список ошибок валидации (пуст — ок)."""
         errors = self.validate()
         if errors:
-            QMessageBox.warning(self, "Ошибки валидации", "\n".join(errors))
+            QMessageBox.warning(self, _("Validation errors"), "\n".join(errors))
             return errors
         with open(path, "w", encoding="utf-8") as f:
             json.dump(self.model.to_config_data(), f, indent=2, ensure_ascii=False)

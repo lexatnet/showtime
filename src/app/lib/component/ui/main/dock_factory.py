@@ -20,15 +20,16 @@ from app.lib.dto.component.ui.main.config import (
     MainUIDocksConfig,
     MainUIWidgetType,
 )
+from app.lib.i18n import _
 
-#: Русские заголовки вкладок/панелей по типу виджета (реестр панелей).
+#: Заголовки вкладок/панелей по типу виджета (msgid, перевод через _()).
 DOCK_TITLES_BY_TYPE: dict[MainUIWidgetType, str] = {
-    MainUIWidgetType.BEAT_INFO: "Бит",
+    MainUIWidgetType.BEAT_INFO: "Beat",
     MainUIWidgetType.BPM_INFO: "BPM",
-    MainUIWidgetType.SLIDES_STREAM_INFO: "Слайдстрим",
-    MainUIWidgetType.WAVEFORM_INFO: "Аудио",
-    MainUIWidgetType.SPACER: "Разделитель",
-    MainUIWidgetType.SLIDE_METADATA_FORM: "Метаданные слайда",
+    MainUIWidgetType.SLIDES_STREAM_INFO: "Slide stream",
+    MainUIWidgetType.WAVEFORM_INFO: "Audio",
+    MainUIWidgetType.SPACER: "Spacer",
+    MainUIWidgetType.SLIDE_METADATA_FORM: "Slide metadata",
 }
 
 #: Зона док-панели -> Qt-зона прикрепления.
@@ -102,7 +103,7 @@ class DockFactory:
             widget = self._overlay_factory.get_or_create_widget(tab_type)
             if widget is None:
                 continue
-            tabs.addTab(widget, DOCK_TITLES_BY_TYPE.get(tab_type, tab_type.value))
+            tabs.addTab(widget, _(DOCK_TITLES_BY_TYPE.get(tab_type, tab_type.value)))
         if tabs.count() == 0:
             return None
 
@@ -188,7 +189,7 @@ class DockFactory:
         widget = self._overlay_factory.get_or_create_widget(widget_type)
         if not isinstance(tabs, QTabWidget) or widget is None:
             return False
-        tabs.addTab(widget, DOCK_TITLES_BY_TYPE.get(widget_type, key))
+        tabs.addTab(widget, _(DOCK_TITLES_BY_TYPE.get(widget_type, key)))
         self.docks[key] = dock
         return True
 
