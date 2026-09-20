@@ -8,7 +8,7 @@
 Привязки клавиш настраиваются в файле конфигурации в секции [`main_window.shortcuts`](../configuration/components/ui/main/index-ru.md) компонента `ui_main`.
 
 Каждый ярлык задается объектом с полями:
-- `trigger` - клавиша или комбинация (в формате `QKeySequence`, например `"Ctrl+F"`, `"Right"`), либо стандартная клавиша вида `"StandardKey.Cancel"`;
+- `trigger` - клавиша или комбинация (в формате `QKeySequence`, например `"Ctrl+F"`, `"Right"`, `"Esc"`), либо стандартная клавиша вида `"StandardKey.Cancel"` (это Esc);
 - `action` - имя встроенного действия, либо
 - `script` - путь к скрипту `.py`, который будет выполнен.
 
@@ -134,7 +134,7 @@ flowchart LR
 ```json
 "shortcuts": [
   { "trigger": "Ctrl+F", "action": "toggle_fullscreen" },
-  { "trigger": "StandardKey.Cancel", "action": "cancel_action" },
+  { "trigger": "Esc", "action": "cancel_action" },
   { "trigger": "Right", "action": "display_next_slide" },
   { "trigger": "Left", "action": "display_previous_slide" },
   { "trigger": "T", "action": "show_tags_dialog" },

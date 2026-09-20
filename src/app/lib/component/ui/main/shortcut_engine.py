@@ -251,7 +251,9 @@ class ShortcutEngine(QObject):
             extend_layout_map(self._config.layout_map)
 
         standard_keys_map: dict[str, Qt.Key] = {
-            "StandardKey.Cancel": Qt.Key.Key_Cancel,
+            # QKeySequence.Cancel — Escape (Key_Cancel — отдельная
+            # мультимедийная клавиша, не Esc!)
+            "StandardKey.Cancel": Qt.Key.Key_Escape,
             "StandardKey.MoveToNextChar": Qt.Key.Key_Right,
             "StandardKey.MoveToPreviousChar": Qt.Key.Key_Left,
         }

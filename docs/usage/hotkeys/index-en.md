@@ -8,7 +8,7 @@
 Hotkeys are configured in the configuration file in the [`main_window.shortcuts`](../configuration/components/ui/main/index-en.md) section of the `ui_main` component.
 
 Each shortcut is an object with fields:
-- `trigger` - a key or combination (in `QKeySequence` format, e.g. `"Ctrl+F"`, `"Right"`), or a standard key like `"StandardKey.Cancel"`;
+- `trigger` - a key or combination (in `QKeySequence` format, e.g. `"Ctrl+F"`, `"Right"`, `"Esc"`), or a standard key like `"StandardKey.Cancel"` (that is Esc);
 - `action` - the name of a built-in action, or
 - `script` - a path to a `.py` script to run.
 
@@ -121,7 +121,7 @@ Example script bindings (the current example config's `shortcuts` section contai
 ```json
 "shortcuts": [
   { "trigger": "Ctrl+F", "action": "toggle_fullscreen" },
-  { "trigger": "StandardKey.Cancel", "action": "cancel_action" },
+  { "trigger": "Esc", "action": "cancel_action" },
   { "trigger": "Right", "action": "display_next_slide" },
   { "trigger": "Left", "action": "display_previous_slide" },
   { "trigger": "T", "action": "show_tags_dialog" },

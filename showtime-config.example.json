@@ -57,7 +57,7 @@
             "action": "toggle_fullscreen"
           },
           {
-            "trigger": "StandardKey.Cancel",
+            "trigger": "Esc",
             "action": "cancel_action"
           },
           {

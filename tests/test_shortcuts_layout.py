@@ -27,6 +27,9 @@ class _Window:
     def display_next_slide(self) -> None:
         self._calls.append("next")
 
+    def cancel_action(self) -> None:
+        self._calls.append("cancel")
+
 
 class _Shortcut:
     def __init__(self, trigger: str, action: str) -> None:
@@ -63,6 +66,40 @@ def test_shortcut_fires_on_cyrillic_layout():
     engine.create_shortcuts()
     engine.eventFilter(None, _key(_cyrillic_key("и")))
     assert calls == ["pause"]
+
+
+def test_standard_key_cancel_is_escape():
+    """StandardKey.Cancel = Esc: нажатие Escape срабатывает (регрессия:
+    маппинг на Key_Cancel — мультимедийную клавишу — ломал Esc)."""
+    calls: list[str] = []
+    window = _Window(calls)
+    config = type(
+        "Cfg",
+        (),
+        {
+            "shortcuts": [_Shortcut("StandardKey.Cancel", "cancel_action")],
+            "layout_map": {},
+        },
+    )()
+    engine = ShortcutEngine(window, window, config)
+    engine.create_shortcuts()
+    engine.eventFilter(None, _key(int(Qt.Key.Key_Escape)))
+    assert calls == ["cancel"]
+
+
+def test_esc_trigger_fires():
+    """Явный триггер Esc срабатывает на Escape."""
+    calls: list[str] = []
+    window = _Window(calls)
+    config = type(
+        "Cfg",
+        (),
+        {"shortcuts": [_Shortcut("Esc", "display_next_slide")], "layout_map": {}},
+    )()
+    engine = ShortcutEngine(window, window, config)
+    engine.create_shortcuts()
+    engine.eventFilter(None, _key(int(Qt.Key.Key_Escape)))
+    assert calls == ["next"]
 
 
 def test_multiple_modifiers_exact_match():
