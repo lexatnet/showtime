@@ -336,6 +336,8 @@ class MainUIDocksConfigSchema(Schema):
         load_default=MainUIDockFullscreenDefault.CLEAN,
     )
     overlay_visible = fields.Boolean(load_default=True)
+    # False = плавающие панели отсоединены при старте (G4, UC-W9)
+    single_window = fields.Boolean(load_default=True)
 
     @post_load
     def _to_obj(self, data: dict[str, Any], **kwargs: Any) -> MainUIDocksConfig:

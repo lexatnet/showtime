@@ -263,6 +263,8 @@ class MainUIDocksConfig:
     fullscreen_default: MainUIDockFullscreenDefault = MainUIDockFullscreenDefault.CLEAN
     # оверлей показан при старте (toggle_overlay переключает во время работы)
     overlay_visible: bool = True
+    # однооконный режим (G4, UC-W9): False — плавающие панели отсоединены
+    single_window: bool = True
 
 
 @dataclass(kw_only=True)

@@ -170,6 +170,9 @@ class MainWindow(QMainWindow):
         if self.config and self.config.docks is not None:
             self.docks = self._dock_factory.create_docks(self.config.docks)
             self.overlay_visible = self.config.docks.overlay_visible
+            # однооконный режим (G4, UC-W9): False — панели стартуют плавающими
+            if not self.config.docks.single_window:
+                self.float_all_panels()
             # сохранённая раскладка (base64 saveState) восстанавливается
             # СТРОГО после создания всех доков — иначе панели теряются
             self._restore_dock_state()
@@ -740,6 +743,25 @@ class MainWindow(QMainWindow):
             return
         docks_config.dock_state = None
         self.dock_all_panels()
+
+    def set_single_window_mode(self, single: bool) -> None:
+        """Чекбокс «Однооконный режим»: переключить и записать в конфиг (UC-W9).
+
+        False — все панели отсоединяются (многооконный режим, дисплей
+        свободен); True — притапливаются. Режим переживает перезапуск:
+        пишется в docks.single_window.
+
+        Args:
+            single: True — однооконный режим, False — многооконный.
+        """
+        docks_config = self.ensure_docks_config()
+        if docks_config is None:
+            return
+        docks_config.single_window = single
+        if single:
+            self.dock_all_panels()
+        else:
+            self.float_all_panels()
 
     def _sync_registry_fields(self) -> None:
         """Обновить cast-поля проброса после изменения набора доков.

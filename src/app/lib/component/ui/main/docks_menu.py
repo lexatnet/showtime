@@ -125,6 +125,21 @@ def fill_windows_menu(window: "MainWindow", menu: QMenu) -> None:
         lambda _checked=False: window.float_all_panels()  # pylint: disable=no-member
     )
     menu.addSeparator()
+    # чекбокс «Однооконный режим» (UC-W9): отражает docks.single_window;
+    # состояние ставится ДО подключения toggled — программный setChecked
+    # не должен триггерить переключение (питфолл Qt-слотов)
+    docks_config = window.config.docks if window.config is not None else None
+    single = menu.addAction(_("Single window mode"))
+    assert single is not None
+    single.setObjectName("windows_menu/single_window")
+    single.setCheckable(True)
+    single.setChecked(docks_config is None or docks_config.single_window)
+    single.toggled.connect(
+        lambda checked: window.set_single_window_mode(
+            checked
+        )  # pylint: disable=no-member
+    )
+    menu.addSeparator()
     reset = menu.addAction(_("Reset layout"))
     assert reset is not None
     reset.setObjectName("windows_menu/reset_layout")

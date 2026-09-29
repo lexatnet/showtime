@@ -66,6 +66,7 @@ class TestWindowsMenu:
         assert names == [
             "windows_menu/dock_all",
             "windows_menu/float_all",
+            "windows_menu/single_window",
             "windows_menu/reset_layout",
         ]
 
@@ -121,6 +122,72 @@ class TestWindowsMenu:
         state = window.collect_dock_state()
         assert state
         assert window.restoreState(base64.b64decode(state))
+        assert all(
+            not dock.isFloating()
+            for dock in window._dock_factory.panels.values()
+        )
+
+
+class TestSingleWindowMode:
+    def test_schema_default_true(self):
+        """Схема: single_window отсутствует -> True (дефолт)."""
+        from app.lib.config.component.ui.main.schema import MainUIDocksConfigSchema
+
+        docks = MainUIDocksConfigSchema().load({})
+        assert docks.single_window is True
+
+    def test_schema_explicit_false(self):
+        """Схема: single_window=false загружается и dump сохраняет поле."""
+        from app.lib.config.component.ui.main.schema import MainUIDocksConfigSchema
+
+        schema = MainUIDocksConfigSchema()
+        docks = schema.load({"single_window": False})
+        assert docks.single_window is False
+        assert schema.dump(docks)["single_window"] is False
+
+    def test_startup_single_window_false_floats_panels(self, qapp):
+        """UC-W9: single_window=false — панели стартуют плавающими."""
+        w = _load_window(
+            {
+                "overlay": _OVERLAY,
+                "docks": {
+                    "single_window": False,
+                    "widgets": [{"type": "bpm_info", "area": "left"}],
+                },
+            }
+        )
+        try:
+            w.show()
+            qapp.processEvents()
+            docks = list(w._dock_factory.panels.values())
+            assert docks
+            assert all(dock.isFloating() for dock in docks)
+        finally:
+            w.deleteLater()
+
+    def test_menu_checkbox_roundtrip(self, window):
+        """UC-W9: чекбокс переключает режим и пишет в конфиг; переживает dump."""
+        menu = _open_windows_menu(window)
+        checkbox = next(
+            a for a in menu.actions() if a.objectName() == "windows_menu/single_window"
+        )
+        assert checkbox.isChecked()  # дефолт True
+
+        checkbox.setChecked(False)  # программный setChecked триггерит toggled
+        assert window.config.docks.single_window is False
+        assert all(
+            dock.isFloating() for dock in window._dock_factory.panels.values()
+        )
+
+        # dump/load конфига сохраняет выбранный режим
+        from app.lib.config.component.ui.main.schema import MainUIDocksConfigSchema
+
+        dumped = MainUIDocksConfigSchema().dump(window.config.docks)
+        reloaded = MainUIDocksConfigSchema().load(dumped)
+        assert reloaded.single_window is False
+
+        checkbox.setChecked(True)
+        assert window.config.docks.single_window is True
         assert all(
             not dock.isFloating()
             for dock in window._dock_factory.panels.values()

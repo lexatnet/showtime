@@ -336,6 +336,15 @@
 - **G4. Режим среды в конфиге.** Schema: docks.single_window (bool,
   дефолт true); применение при старте (UC-W9); пункт меню-чекбокс.
   Приёмка: тесты схемы + поведение старта.
+  Статус: ВЫПОЛНЕН 2026-09-29. DTO MainUIDocksConfig.single_window
+  (дефолт True) + схема (load_default=True, dump сохраняет);
+  MainWindow: float_all_panels при старте если single_window=False,
+  set_single_window_mode() пишет в конфиг-объект; меню «Окна» — чекбокс
+  «Single window mode» (windows_menu/single_window, состояние ДО
+  toggled — питфолл Qt-слотов); перевод ru. Тесты
+  TestSingleWindowMode в tests/test_windows_menu.py: дефолт схемы,
+  explicit false + dump roundtrip, старт плавающими, чекбокс
+  (переключение + dump/load). .mo 152 записи.
 - **G5. Пресеты раскладок.** docks.layouts (имя -> dock_state) или
   файлы; меню «Окна» → пресеты (UC-W11). Приёмка: тесты roundtrip
   пресетов, переключение.

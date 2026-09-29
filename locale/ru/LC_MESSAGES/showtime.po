@@ -48,6 +48,9 @@ msgstr "Вернуть все панели"
 msgid "Float all panels"
 msgstr "Отсоединить все панели"
 
+msgid "Single window mode"
+msgstr "Однооконный режим"
+
 msgid "Reset layout"
 msgstr "Сбросить раскладку"
 
