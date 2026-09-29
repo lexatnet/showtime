@@ -42,13 +42,16 @@ DOCK_TITLES_BY_TYPE: dict[MainUIWidgetType, str] = {
     MainUIWidgetType.SLIDE_METADATA_FORM: "Slide metadata",
 }
 
-#: Зона док-панели -> Qt-зона прикрепления.
-_DOCK_AREA_TO_QT = {
+#: Зона док-панели -> Qt-зона прикрепления (используется и окном — G2).
+DOCK_AREA_TO_QT = {
     MainUIDockArea.LEFT: Qt.DockWidgetArea.LeftDockWidgetArea,
     MainUIDockArea.RIGHT: Qt.DockWidgetArea.RightDockWidgetArea,
     MainUIDockArea.TOP: Qt.DockWidgetArea.TopDockWidgetArea,
     MainUIDockArea.BOTTOM: Qt.DockWidgetArea.BottomDockWidgetArea,
 }
+
+# внутрипакетное имя сохранено (исторические ссылки ниже)
+_DOCK_AREA_TO_QT = DOCK_AREA_TO_QT
 
 #: Зона док-панели -> ориентация для resizeDocks (ширина или высота зоны).
 _DOCK_AREA_TO_ORIENTATION = {

@@ -46,8 +46,8 @@ from app.lib.i18n import _
 from .beat_info import BeatInfo
 from .bpm_info import BpmInfo
 from .display import Display
-from .dock_factory import DockFactory
-from .docks_menu import fill_panels_menu
+from .dock_factory import DOCK_AREA_TO_QT, DockFactory
+from .docks_menu import fill_panels_menu, fill_windows_menu
 from .form_panels import SlideMetadataForm
 from .fullscreen_controller import FullscreenController
 from .overlay import Overlay
@@ -135,6 +135,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(self.main_window_title)
         self.init_main_view()
         self.build_docks_menu()
+        self.build_windows_menu()
 
         self._shortcut_engine.create_shortcuts()
         self.showMaximized()
@@ -560,6 +561,19 @@ class MainWindow(QMainWindow):
         menu.setObjectName("docks_menu")
         menu.aboutToShow.connect(lambda: fill_panels_menu(self, menu))
 
+    def build_windows_menu(self) -> None:
+        """Меню «Окна» (G2): макро-операции док-панелей, только main-окно.
+
+        Действия применяются к docks_state окна (UC-W5: вернуть все,
+        UC-W6: отсоединить все, UC-W7: сбросить раскладку); раскладка
+        переживает перезапуск через dock_state (пишется при закрытии).
+        """
+        if self.config is None:
+            return
+        menu = self.menuBar().addMenu(_("&Windows"))
+        menu.setObjectName("windows_menu")
+        menu.aboutToShow.connect(lambda: fill_windows_menu(self, menu))
+
     def ensure_docks_config(self) -> MainUIDocksConfig | None:
         """Секция docks текущего конфига, создавая её при отсутствии.
 
@@ -683,6 +697,49 @@ class MainWindow(QMainWindow):
         if docks_config is not None:
             docks_config.panels = [p for p in docks_config.panels if p.id != panel_id]
         self._sync_registry_fields()
+
+    # --------------------- макро-операции окон (G2, UC-W5..W7) ---------------------
+
+    def _default_panel_area(self, panel_id: str) -> Qt.DockWidgetArea:
+        """Дефолтная зона панели из конфига (None — правая, как в toggle_dock)."""
+        docks_config = self.config.docks if self.config is not None else None
+        if docks_config is not None:
+            for panel in docks_config.panels:
+                if panel.id == panel_id:
+                    return DOCK_AREA_TO_QT[panel.area]
+        return Qt.DockWidgetArea.RightDockWidgetArea
+
+    def dock_all_panels(self) -> None:
+        """«Вернуть все панели»: все плавающие панели притапливаются (UC-W5).
+
+        Панели возвращаются в дефолтные зоны конфига; dock-вкладки между
+        панелями при этом распадаются (каждая панель — сама по себе).
+        """
+        for panel_id, dock in self._dock_factory.panels.items():
+            dock.setFloating(False)
+            self.addDockWidget(self._default_panel_area(panel_id), dock)
+
+    def float_all_panels(self) -> None:
+        """«Отсоединить все панели»: все доки становятся плавающими (UC-W6).
+
+        Позиции плавающих окон сохраняются через dock_state (saveState
+        хранит floating-геометрию; см. также G3).
+        """
+        for dock in self._dock_factory.panels.values():
+            dock.setFloating(True)
+
+    def reset_dock_layout(self) -> None:
+        """«Сбросить раскладку»: dock_state очищается, панели — в дефолт (UC-W7).
+
+        Конфиг перестаёт содержать dock_state (при закрытии окна новый
+        перезапишется от дефолтной раскладки); панели перестраиваются
+        в дефолтные зоны из docks.panels, плавание снимается.
+        """
+        docks_config = self.ensure_docks_config()
+        if docks_config is None:
+            return
+        docks_config.dock_state = None
+        self.dock_all_panels()
 
     def _sync_registry_fields(self) -> None:
         """Обновить cast-поля проброса после изменения набора доков.

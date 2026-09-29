@@ -314,6 +314,13 @@
   «Отсоединить все панели», «Сбросить раскладку» (UC-W5–W7) над
   docks_state; только для main-окна. Приёмка: offscreen-тесты
   (плавающие -> притоплены, dock_state согласован), визуальный смок.
+  Статус: ВЫПОЛНЕН 2026-09-29. MainWindow: dock_all_panels (в дефолтные
+  зоны из docks.panels, DOCK_AREA_TO_QT стал публичным),
+  float_all_panels, reset_dock_layout (dock_state=None + возврат зон);
+  меню «&Windows» (build_windows_menu, только main-окно, actions
+  windows_menu/dock_all|float_all|reset_layout). Триггеры проверены
+  через action.trigger(). tests/test_windows_menu.py 5 passed,
+  визуальный смок (offscreen grab): панели в зонах, рендер чисто.
 - **G3. Multi-Window: геометрия и второй монитор.** Пробой floating
   геометрии в saveState (UC-W10); при необходимости отдельное хранение
   геометрии плавающих доков; перенос на второй монитор (UC-W8).

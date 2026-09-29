@@ -38,6 +38,19 @@ msgstr "Редактировать оверлей…"
 msgid "Remove panel"
 msgstr "Убрать панель"
 
+# --- меню окон (docks_menu.py, G2) ---
+msgid "&Windows"
+msgstr "&Окна"
+
+msgid "Dock all panels"
+msgstr "Вернуть все панели"
+
+msgid "Float all panels"
+msgstr "Отсоединить все панели"
+
+msgid "Reset layout"
+msgstr "Сбросить раскладку"
+
 # --- заголовки dock-виджетов (dock_factory.py / form_panels.py) ---
 msgid "Beat"
 msgstr "Бит"

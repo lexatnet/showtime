@@ -104,4 +104,33 @@ def _toggle_in_panel(
         window.toggle_dock(False, widget_type)
 
 
-__all__ = ["fill_panels_menu"]
+def fill_windows_menu(window: "MainWindow", menu: QMenu) -> None:
+    """Наполнить меню «Окна»: макро-операции над dock-панелями (G2, UC-W5..W7).
+
+    Args:
+        window: главное окно.
+        menu: пустое QMenu для наполнения (пересобирается с нуля).
+    """
+    menu.clear()
+    dock_all = menu.addAction(_("Dock all panels"))
+    assert dock_all is not None
+    dock_all.setObjectName("windows_menu/dock_all")
+    dock_all.triggered.connect(
+        lambda _checked=False: window.dock_all_panels()  # pylint: disable=no-member
+    )
+    float_all = menu.addAction(_("Float all panels"))
+    assert float_all is not None
+    float_all.setObjectName("windows_menu/float_all")
+    float_all.triggered.connect(
+        lambda _checked=False: window.float_all_panels()  # pylint: disable=no-member
+    )
+    menu.addSeparator()
+    reset = menu.addAction(_("Reset layout"))
+    assert reset is not None
+    reset.setObjectName("windows_menu/reset_layout")
+    reset.triggered.connect(
+        lambda _checked=False: window.reset_dock_layout()  # pylint: disable=no-member
+    )
+
+
+__all__ = ["fill_panels_menu", "fill_windows_menu"]

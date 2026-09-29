@@ -1,0 +1,127 @@
+"""Тесты этапа G2: меню «Окна» — макро-операции над dock-панелями (UC-W5..W7)."""
+
+import base64
+
+import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QDockWidget, QMenu
+
+from app.lib.component.ui.main.main_window import MainWindow
+from app.lib.config.component.ui.main.schema import MainUIComponentConfigSchema
+
+_OVERLAY = {
+    "layout": {
+        "type": "grid",
+        "rows": [{"stretch_factor": 1, "row": 0}],
+        "columns": [{"stretch_factor": 1, "column": 0}],
+        "areas": [
+            {"name": "corner", "row": 0, "column": 0, "layout": {"type": "vbox"}}
+        ],
+    },
+    "widgets": [{"type": "slides_stream_info", "area": "corner"}],
+}
+
+
+def _load_window(main_window: dict) -> MainWindow:
+    component: dict = {"name": "ui", "type": "ui_main", "main_window": main_window}
+    config = MainUIComponentConfigSchema().load(component)
+    assert config.main_window is not None
+    return MainWindow(config=config.main_window)
+
+
+@pytest.fixture()
+def window(qapp):
+    """Окно с двумя dock-панелями в разных зонах."""
+    w = _load_window(
+        {
+            "overlay": _OVERLAY,
+            "docks": {
+                "widgets": [
+                    {"type": "bpm_info", "area": "left"},
+                    {"type": "beat_info", "area": "right"},
+                ]
+            },
+        }
+    )
+    w.show()
+    qapp.processEvents()
+    yield w
+    w.deleteLater()
+
+
+def _open_windows_menu(window: MainWindow) -> QMenu:
+    menu = next(
+        a for a in window.menuBar().actions() if a.text() == "&Windows"
+    ).menu()
+    assert isinstance(menu, QMenu)
+    menu.aboutToShow.emit()
+    return menu
+
+
+class TestWindowsMenu:
+    def test_menu_built(self, window):
+        """Меню «Окна»: три действия с ожидаемыми objectName."""
+        menu = _open_windows_menu(window)
+        names = [a.objectName() for a in menu.actions() if a.objectName()]
+        assert names == [
+            "windows_menu/dock_all",
+            "windows_menu/float_all",
+            "windows_menu/reset_layout",
+        ]
+
+    def test_float_all_panels(self, window):
+        """UC-W6: все панели становятся плавающими."""
+        window.float_all_panels()
+        docks = list(window._dock_factory.panels.values())
+        assert docks
+        assert all(dock.isFloating() for dock in docks)
+
+    def test_dock_all_panels(self, window):
+        """UC-W5: после отсоединения все панели возвращаются в дефолтные зоны."""
+        window.float_all_panels()
+        window.dock_all_panels()
+        docks = list(window._dock_factory.panels.values())
+        assert docks
+        assert all(not dock.isFloating() for dock in docks)
+        assert not any(
+            dock.isFloating()
+            for dock in window._dock_factory.panels.values()
+        )
+        # зоны из конфига: bpm — слева, beat — справа
+        bpm = window._dock_factory.panels["bpm_info"]
+        beat = window._dock_factory.panels["beat_info"]
+        assert window.dockWidgetArea(bpm) == Qt.DockWidgetArea.LeftDockWidgetArea
+        assert window.dockWidgetArea(beat) == Qt.DockWidgetArea.RightDockWidgetArea
+
+    def test_reset_dock_layout_clears_state(self, window):
+        """UC-W7: сброс чистит dock_state и гасит плавание панелей."""
+        window.float_all_panels()
+        state = window.collect_dock_state()
+        assert state
+        window.config.docks.dock_state = state
+        window.reset_dock_layout()
+        assert window.config.docks.dock_state is None
+        assert all(
+            not dock.isFloating()
+            for dock in window._dock_factory.panels.values()
+        )
+
+    def test_layout_survives_roundtrip(self, window):
+        """UC-W5/W6: раскладка после макро-операций переживает restoreState."""
+        window.float_all_panels()
+        state = window.collect_dock_state()
+        assert state
+        raw = base64.b64decode(state)
+        assert window.restoreState(raw)
+        assert all(
+            dock.isFloating()
+            for dock in window._dock_factory.panels.values()
+        )
+        window.dock_all_panels()
+        state = window.collect_dock_state()
+        assert state
+        assert window.restoreState(base64.b64decode(state))
+        assert all(
+            not dock.isFloating()
+            for dock in window._dock_factory.panels.values()
+        )
