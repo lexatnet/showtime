@@ -184,4 +184,6 @@ class AreasLayout(BaseLayoutWidget):
         if area:
             if self.config.debug:
                 widget.debug = True
-            area._addWidget(widget=widget)
+            # намеренно: AreasLayout._addWidget — внутренний API с check
+            # на двойное добавление, публичный addWidget() их не делает
+            area._addWidget(widget=widget)  # pylint: disable=protected-access

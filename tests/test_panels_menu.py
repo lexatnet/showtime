@@ -5,8 +5,8 @@ import pytest
 from app.lib.component.ui.main.main_window import MainWindow
 from app.lib.config.component.ui.main.schema import MainUIComponentConfigSchema
 from app.lib.dto.component.ui.main.config import (
-    MainUIWidgetType,
     MainUIDockTabConfig,
+    MainUIWidgetType,
 )
 
 _OVERLAY = {

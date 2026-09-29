@@ -1,9 +1,9 @@
 import os
 
 
-def get_files(path, extensions_filter=[]):
+def get_files(path, extensions_filter=None):
     result = []
-    ext_filter = [f".{ext}" for ext in extensions_filter]
+    ext_filter = [f".{ext}" for ext in (extensions_filter or [])]
     # pylint: disable-next=unused-variable
     for folder, sub_folders, filenames in os.walk(path):
         for filename in filenames:

@@ -1,5 +1,4 @@
 import logging
-from typing import Any
 
 from app.lib.channel.slides_source import (
     SlidesData,

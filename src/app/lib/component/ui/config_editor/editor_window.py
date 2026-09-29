@@ -24,6 +24,7 @@ from app.lib.config.config import format_validation_error
 from app.lib.config.data import ConfigDataSchema
 from app.lib.i18n import _
 
+from .dock_panel import DockPanelEditor
 from .scene import EditorScene
 from .zoomable_view import ZoomableView
 
@@ -49,7 +50,7 @@ class ConfigEditorWindow(QMainWindow):
         self.confirm_new = True
         self._component_dialog_geometry = GeometryMemo()
         self._layout_panel: Optional["LayoutPanel"] = None
-        self._dock_panel = None
+        self._dock_panel: DockPanelEditor | None = None
         self._update_title()
 
         self.scene = EditorScene(model, self)
@@ -109,8 +110,6 @@ class ConfigEditorWindow(QMainWindow):
 
     def toggle_dock_panel(self) -> None:
         """Показать/скрыть док-панель «Dock-панели» (ленивое создание)."""
-        from .dock_panel import DockPanelEditor
-
         if self._dock_panel is None:
             self._dock_panel = DockPanelEditor(self.model, self)
             self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self._dock_panel)

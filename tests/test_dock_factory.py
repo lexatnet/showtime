@@ -10,8 +10,8 @@ from app.lib.dto.component.ui.main.config import (
     MainUIComponentConfig,
     MainUIDockArea,
     MainUIDockPanelConfig,
-    MainUIDockTabConfig,
     MainUIDocksConfig,
+    MainUIDockTabConfig,
     MainUIDockWidgetConfig,
     MainUIWidgetType,
 )
@@ -349,7 +349,7 @@ class TestDockFactory:
         )
         dock = factory_obj.panels["mix"]
         # pylint: disable-next=no-name-in-module
-        from PySide6.QtWidgets import QTabWidget, QSplitter
+        from PySide6.QtWidgets import QSplitter, QTabWidget
 
         tabs = dock.widget()
         assert isinstance(tabs, QTabWidget) and tabs.count() == 1

@@ -43,7 +43,7 @@ def set_language(language: Optional[str]) -> str:
     None/пустое/неизвестное значение — дефолт (en, без каталога).
     Отсутствующий .mo не ошибка: остаётся исходный (английский) текст.
     """
-    global _current, _language
+    global _current, _language  # pylint: disable=global-statement
     if language not in SUPPORTED_LANGUAGES or language == DEFAULT_LANGUAGE:
         _current = gettext.NullTranslations()
         _language = DEFAULT_LANGUAGE

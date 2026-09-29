@@ -12,15 +12,13 @@ from app.lib.channel.beats_stream_control import (
 )
 from app.lib.channel.connection_role import ConnectionRole
 from app.lib.component.base import BaseComponent
-from app.lib.dto.component.beats_stream.timeline.config import (
-    TimelineBeatsStreamComponentConfig,
-)
+from app.lib.dto.component.base import BaseComponentConfig
 from app.lib.dto.connection.protocol import Protocol
 
 T = TypeVar("T")
 
 
-class BaseBeatsStreamComponent[T: TimelineBeatsStreamComponentConfig](BaseComponent[T]):
+class BaseBeatsStreamComponent[T: BaseComponentConfig](BaseComponent[T]):
     def __init__(self, /, parent=..., *, config=...) -> None:
         super().__init__(parent, config=config)
         self._beats_stream_channel: BeatsStreamChannel | None = None

@@ -21,12 +21,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.lib.component.ui.main.base_layout_widget import BaseLayoutWidget
 from app.lib.component.ui.main.overlay_factory import OverlayFactory
 from app.lib.dto.component.ui.main.config import (
     MainUIDockArea,
     MainUIDockPanelConfig,
-    MainUIDockTabConfig,
     MainUIDocksConfig,
+    MainUIDockTabConfig,
     MainUIWidgetType,
 )
 from app.lib.i18n import _
@@ -148,11 +149,11 @@ class DockFactory:
 
     def _build_tab_content(self, group: MainUIDockTabConfig) -> QWidget | None:
         """Содержимое вкладки: один виджет или splitter из нескольких."""
-        widgets = [
-            self._overlay_factory.get_or_create_widget(tab_type)
-            for tab_type in group.widgets
-        ]
-        widgets = [w for w in widgets if w is not None]
+        widgets: list[BaseLayoutWidget] = []
+        for tab_type in group.widgets:
+            widget = self._overlay_factory.get_or_create_widget(tab_type)
+            if widget is not None:
+                widgets.append(widget)
         if not widgets:
             return None
         if len(widgets) == 1:

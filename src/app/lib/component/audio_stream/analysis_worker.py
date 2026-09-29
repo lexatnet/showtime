@@ -12,7 +12,6 @@ chunk_size=512, поэтому троттлинг не нужен: ~86 точе�
 """
 
 import logging
-import time
 
 import numpy as np
 

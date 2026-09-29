@@ -51,7 +51,6 @@ from app.lib.component.ui.config_editor.script_completion import (
 from app.lib.component.ui.config_editor.script_validation import (
     validate_script_source,
 )
-from app.lib.i18n import _
 from app.ui import tokens as design_tokens
 
 # Палитра подсветки — из дизайн-токенов (тёмная тема): производные от
@@ -212,7 +211,8 @@ class ScriptEditorWidget(QPlainTextEdit):
     ) -> None:
         """Колбэк со статусом валидации (текст ошибки или None)."""
         self._status_callback = callback
-        callback(self._error)
+        if callback is not None:
+            callback(self._error)
 
     def validate_now(self) -> str | None:
         """Принудительная валидация без debounce; возвращает статус."""
@@ -267,14 +267,18 @@ class ScriptEditorWidget(QPlainTextEdit):
         if not candidates:
             return False
         model = completer.model()
-        model.setStringList(candidates)
+        if isinstance(model, QStringListModel):
+            model.setStringList(candidates)
         completer.setCompletionPrefix(prefix)
-        popup_rect = self.cursorRect()
-        popup_rect.setWidth(
-            completer.popup().sizeHintForColumn(0)
-            + completer.popup().verticalScrollBar().sizeHint().width()
-        )
-        completer.complete(popup_rect)
+        popup = completer.popup()
+        if popup is not None:
+            popup_rect = self.cursorRect()
+            scroll_bar = popup.verticalScrollBar()
+            popup_rect.setWidth(
+                popup.sizeHintForColumn(0)
+                + (scroll_bar.sizeHint().width() if scroll_bar is not None else 0)
+            )
+            completer.complete(popup_rect)
         return True
 
     def completer(self) -> QCompleter | None:
@@ -282,7 +286,8 @@ class ScriptEditorWidget(QPlainTextEdit):
 
     def keyPressEvent(self, event) -> None:  # noqa: N802 (Qt API)
         completer = self._completer
-        if completer is not None and completer.popup().isVisible():
+        popup = completer.popup() if completer is not None else None
+        if popup is not None and popup.isVisible():
             # навигация по popup: отдаём клавиши комплишену
             if event.key() in (
                 Qt.Key.Key_Enter,

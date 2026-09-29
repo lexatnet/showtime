@@ -11,7 +11,6 @@
 метаданные слайда и эмитящий их сохранение через callback окна.
 """
 
-from fractions import Fraction
 from typing import TYPE_CHECKING, Any, Callable, Dict, Optional
 
 # pylint: disable-next=no-name-in-module
@@ -20,7 +19,6 @@ from PySide6.QtWidgets import QComboBox, QHBoxLayout, QPushButton, QVBoxLayout
 from app.lib.component.ui.main.base_layout_widget import BaseLayoutWidget
 from app.lib.dto.component.metadata.metadata import Metadata
 from app.lib.i18n import _
-from app.ui import tokens as design_tokens
 
 if TYPE_CHECKING:
     from .main_window import MainWindow
@@ -102,7 +100,7 @@ class SlideMetadataForm(BaseLayoutWidget):
 
 #: Реестр форм: type.value -> фабрика виджета (расширяется новой формой).
 FORM_PANEL_TYPES: Dict[str, Callable[[Any], BaseLayoutWidget]] = {
-    "slide_metadata_form": lambda parent: SlideMetadataForm(parent),
+    "slide_metadata_form": SlideMetadataForm,
 }
 
 #: Заголовки форм (msgid, перевод через _(); для dock-панелей и меню).

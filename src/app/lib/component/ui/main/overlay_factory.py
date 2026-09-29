@@ -7,7 +7,7 @@ from app.lib.component.ui.main.base_layout_widget import BaseLayoutWidget
 from app.lib.component.ui.main.beat_info import BeatInfo
 from app.lib.component.ui.main.bpm_info import BpmInfo
 from app.lib.component.ui.main.display import Display
-from app.lib.component.ui.main.form_panels import FORM_PANEL_TYPES, SlideMetadataForm
+from app.lib.component.ui.main.form_panels import SlideMetadataForm
 from app.lib.component.ui.main.overlay import Overlay
 from app.lib.component.ui.main.slides_stream_info import SlidesStreamInfo
 from app.lib.component.ui.main.spacer import Spacer

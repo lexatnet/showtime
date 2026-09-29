@@ -48,7 +48,7 @@ class _LayoutTree(QTreeWidget):
         self.setDragDropMode(QTreeWidget.DragDropMode.DragDrop)
         self.setDefaultDropAction(Qt.DropAction.MoveAction)
 
-    def mimeData(self, items):  # noqa: N802  pylint: disable=no-self-use
+    def mimeData(self, items):  # noqa: N802
         data = QMimeData()
         for item in items:
             widget_type = item.data(0, _ROLE_WIDGET)
@@ -367,7 +367,6 @@ class LayoutPanel(QDockWidget):
 
     def open_props_dialog(self, name: str) -> None:
         """Модальная форма свойств узла (UC8): имя/alignment/direction."""
-        # pylint: disable-next=no-name-in-module
         # pylint: disable-next=no-name-in-module
         from PySide6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QFormLayout
 

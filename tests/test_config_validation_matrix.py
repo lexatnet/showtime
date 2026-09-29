@@ -61,6 +61,7 @@ def test_mutation_rejected_with_path(name, mutation, fragment, implemented):
     assert fragment in str(excinfo.value.messages)
 
 
+@pytest.mark.env_dependent  # читает живой showtime-config.json, состав зависит от машины
 def test_valid_config_passes():
     with open(CONFIG_PATH, "r", encoding="utf-8") as f:
         data = json.load(f)

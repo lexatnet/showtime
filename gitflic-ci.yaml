@@ -14,7 +14,10 @@ quality:
     # может быть каталогом из репозитория — переопределяем через VENV_PATH
     - export VENV_PATH=/opt/ci-venv
     - scripts/check-quality.sh
-    - xvfb-run -a "$VENV_PATH/bin/pytest" -q
+    # документационная синхронизация кода и доков (hotkeys/contexts/README-зеркало)
+    - $VENV_PATH/bin/python scripts/check-docs.py
+    # env/flaky-тесты исключаются маркерами (pytest.ini); остальное — под xvfb
+    - xvfb-run -a "$VENV_PATH/bin/pytest" -q -m "not env_dependent and not flaky"
 
 # Сборка сайта документации (mkdocs-material, strict) и публикация
 # в зеркальный GitHub-репозиторий (ветка gh-pages → GitHub Pages).

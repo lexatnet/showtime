@@ -20,7 +20,8 @@ _THEME = "dark"
 
 def set_theme(theme: str) -> None:
     """Установить активную тему ('dark'|'light'); вызывает load_theme."""
-    global _THEME  # noqa: PLW0603 — тема меняется один раз на старте
+    global _THEME  # noqa: PLW0603  pylint: disable=global-statement
+    # тема меняется один раз на старте
     _THEME = theme if theme in ("dark", "light") else "dark"
     _tokens_for.cache_clear()  # type: ignore[attr-defined]
 

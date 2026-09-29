@@ -103,10 +103,18 @@ class SlidePixmapCache(QObject):
             if self._cache_peek(path) is not None:
                 continue
             logger.debug("Preload slide %s", path)
-            task = AsyncTask(lambda p=path: self._decode(p)).on_finished(
-                lambda image, p=path: self._store(path=p, image=image)
-            )
-            task.run(pool=default_pool())
+            self._preload_one(path)
+
+    def _preload_one(self, path: str) -> None:
+        """Фоновый декод одного слайда: результат в кеш (GUI-поток)."""
+
+        def decode() -> QImage | None:
+            return self._decode(path)
+
+        def on_decoded(image: QImage | None) -> None:
+            self._store(path=path, image=image)
+
+        AsyncTask(decode).on_finished(on_decoded).run(pool=default_pool())
 
     def clear(self) -> None:
         """Сбросить кеш и отменить ожидание текущей загрузки (смена плейлиста)."""

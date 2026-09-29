@@ -12,8 +12,8 @@ from app.lib.dto.component.ui.main.config import (
     MainUIDockArea,
     MainUIDockFullscreenDefault,
     MainUIDockPanelConfig,
-    MainUIDockTabConfig,
     MainUIDocksConfig,
+    MainUIDockTabConfig,
     MainUIDockWidgetConfig,
     MainUIGridAreaConfig,
     MainUIGridLayoutColumnConfig,
@@ -299,8 +299,6 @@ def _migrate_legacy_widgets(docks: MainUIDocksConfig) -> None:
 
 def _validate_panels(docks: MainUIDocksConfig) -> None:
     """Валидация панелей: уникальность id, tabs не пуст, тип не дублируется."""
-    from marshmallow import ValidationError
-
     errors: dict[str, str] = {}
     seen_ids: set[str] = set()
     type_owner: dict[MainUIWidgetType, str] = {}

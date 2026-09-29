@@ -24,7 +24,7 @@ class AutoCompleteTagsWidget(QWidget):
 
     def __init__(
         self,
-        tags_list: List[str] = [],
+        tags_list: List[str] | None = None,
         suggestions: List[str] | None = None,
         parent: QWidget | None = None,
     ) -> None:

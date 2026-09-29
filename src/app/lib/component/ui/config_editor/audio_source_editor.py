@@ -38,6 +38,7 @@ class AudioDeviceInput(QWidget):
         super().__init__(parent)
         self._value: Optional[str] = value
         self._task: Optional[AsyncTask] = None
+        self._probe_task: Optional[AsyncTask] = None
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -169,7 +170,6 @@ class AudioDeviceInput(QWidget):
         else:
             self._hint.setVisible(False)
 
-    # pylint: disable-next=no-self-use
     def _on_index_changed(self, _index: int) -> None:
         pass  # значение читается value() при применении формы
 

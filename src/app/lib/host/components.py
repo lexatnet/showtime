@@ -45,8 +45,10 @@ class Components:
         # ui_main: проброс пути и Config-объекта для записи dock-раскладки
         # (этап A5) — проверка duck-typing'ом (hasattr), не по типу
         if hasattr(component, "config_path"):
-            component.config_path = self.host.config.config_file_path  # type: ignore[attr-defined]
-            component._layout_save_config = self.host.config  # type: ignore[attr-defined]
+            # осознанная инъекция duck-typing'ом: config_path/_layout_save_config
+            # живут не на всех компонентах, публичного API для этого нет
+            component.config_path = self.host.config.config_file_path  # type: ignore[attr-defined]  # pylint: disable=protected-access
+            component._layout_save_config = self.host.config  # type: ignore[attr-defined]  # pylint: disable=protected-access
             # окно уже создано в __init__ (ui_main_window.show()) — проброс
             # пути и в окно: контекстное меню/окно конфигурации читают файл
             window = getattr(component, "_ui_main_window", None)

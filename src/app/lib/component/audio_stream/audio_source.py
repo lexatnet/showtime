@@ -10,7 +10,7 @@
 """
 
 import logging
-import subprocess  # noqa: F401  (используется в stop() для TimeoutExpired)
+import subprocess
 import time
 from collections.abc import Iterator
 
@@ -95,7 +95,7 @@ class PulseAudioMonitorSource(AudioSource):
     ) -> None:
         super().__init__(sample_rate=sample_rate, chunk_size=chunk_size)
         self.device = device
-        self._process = None
+        self._process: subprocess.Popen[bytes] | None = None
 
     def _warn_unknown_device(self) -> None:
         """Диагностика старта (AS4): device нет среди источников pactl.
@@ -104,7 +104,7 @@ class PulseAudioMonitorSource(AudioSource):
         сам (worker залогирует «exited»), здесь — понятный warning со
         списком доступных мониторов. pactl недоступен — warning один раз.
         """
-        global _PACTL_PROBLEM_WARNED
+        global _PACTL_PROBLEM_WARNED  # pylint: disable=global-statement
 
         from .audio_sources import list_pulse_sources
 
@@ -129,8 +129,6 @@ class PulseAudioMonitorSource(AudioSource):
             )
 
     def start(self) -> None:
-        import subprocess
-
         # AS4: device задан и не найден среди источников — понятный warning
         if self.device:
             self._warn_unknown_device()

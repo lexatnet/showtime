@@ -187,7 +187,6 @@ class OverlayEditorModel:
                 f"area {name} holds widgets: {', '.join(placed)}"
             )
         ref = self._find_area(name)
-        # pylint: disable-next=union-attr
         assert ref.container.areas is not None
         ref.container.areas.remove(ref.area)  # type: ignore[arg-type]
 
@@ -484,8 +483,6 @@ class OverlayEditorModel:
         rows/columns grid -> записи с явным индексом и stretch_factor=0
         (schema не принимает null, а load без stretch_factor падает).
         """
-        from app.lib.dto.component.ui.main.config import MainUIGridLayoutConfig
-
         for _unused, area in iter_area_refs(self.overlay.layout):
             if area.layout is None:
                 area.layout = MainUIVBoxLayoutConfig(areas=[])
@@ -735,7 +732,7 @@ class OverlayEditorController(QObject):
         targets: List[QObject] = []
         for area in areas.values():
             targets.extend(child for child in area.children() if child.isWidgetType())
-        display = self._window._display
+        display = self._window._display  # pylint: disable=protected-access
         if display is not None:
             targets.append(display.view)
         for target in targets:
@@ -768,7 +765,9 @@ class OverlayEditorController(QObject):
         )
 
         raw: Any = MainUIMainWindowOverlayConfigSchema().dump(overlay)
-        dropped: Any = ComponentConfigSchema._drop_none(raw)
+        dropped: Any = ComponentConfigSchema._drop_none(
+            raw
+        )  # pylint: disable=protected-access
         dumped: Dict[str, Any] = dict(dropped)  # type: ignore[arg-type]
         return dumped
 
@@ -887,7 +886,7 @@ class OverlayEditorController(QObject):
 
     def _display_view(self) -> Optional[QObject]:
         """View дисплея (для гашения мыши в режиме правки)."""
-        display = self._window._display
+        display = self._window._display  # pylint: disable=protected-access
         if display is None:
             return None
         return display.view
@@ -966,9 +965,6 @@ class OverlayEditorController(QObject):
     def _fill_add_widget_menu(self, menu, area_name: str) -> None:
         """Подменю «Добавить виджет»: только ещё не размещённые типы."""
         from functools import partial
-
-        # pylint: disable-next=no-name-in-module,import-outside-toplevel
-        from PySide6.QtWidgets import QMenu
 
         assert self.model is not None
         placed = {w.type for w in self.model.overlay.widgets}

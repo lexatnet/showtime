@@ -2,6 +2,7 @@
 [Home](../index-en.md)
 
 
+* [Use cases](use-cases/index-en.md)
 * [Configuration](configuration/index-en.md)
 * [Schema editor](config-editor/index-en.md)
 * [Hotkeys](hotkeys/index-en.md)

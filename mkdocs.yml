@@ -40,6 +40,26 @@ nav:
           - usage/cmd-args/index.md
           - Русский: usage/cmd-args/index-ru.md
           - English: usage/cmd-args/index-en.md
+      - Сценарии использования:
+          - usage/use-cases/index.md
+          - Русский: usage/use-cases/index-ru.md
+          - English: usage/use-cases/index-en.md
+          - Быстрый старт:
+              - usage/use-cases/quick-start/index.md
+              - Русский: usage/use-cases/quick-start/index-ru.md
+              - English: usage/use-cases/quick-start/index-en.md
+          - Слайд-шоу под музыку:
+              - usage/use-cases/slides-with-music/index.md
+              - Русский: usage/use-cases/slides-with-music/index-ru.md
+              - English: usage/use-cases/slides-with-music/index-en.md
+          - Скрипты-хуки на биты:
+              - usage/use-cases/beat-hooks/index.md
+              - Русский: usage/use-cases/beat-hooks/index-ru.md
+              - English: usage/use-cases/beat-hooks/index-en.md
+          - Редактор с нуля:
+              - usage/use-cases/editor-from-scratch/index.md
+              - Русский: usage/use-cases/editor-from-scratch/index-ru.md
+              - English: usage/use-cases/editor-from-scratch/index-en.md
       - Редактор конфигурации:
           - usage/config-editor/index.md
           - Русский: usage/config-editor/index-ru.md

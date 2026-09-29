@@ -24,8 +24,8 @@ class TagsInputDialog(QDialog):
         self,
         title: str,
         label_text: str,
-        tags_list: List[str] = [],
-        suggestions: List[str] = [],
+        tags_list: List[str] | None = None,
+        suggestions: List[str] | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)

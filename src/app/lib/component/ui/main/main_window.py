@@ -4,7 +4,7 @@ import base64
 import binascii
 from contextlib import contextmanager
 from logging import Logger, LoggerAdapter, getLogger
-from typing import Iterator, List, cast
+from typing import Any, Iterator, List, cast
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import QByteArray, Qt, Signal, Slot
@@ -36,8 +36,8 @@ from app.lib.dto.component.slides_source.slide import Slide
 from app.lib.dto.component.ui.main.config import (
     MainUIDockArea,
     MainUIDockPanelConfig,
-    MainUIDockTabConfig,
     MainUIDocksConfig,
+    MainUIDockTabConfig,
     MainUIMainWindowConfig,
     MainUIWidgetType,
 )
@@ -302,6 +302,27 @@ class MainWindow(QMainWindow):
         assert self._display is not None
         return self._display
 
+    @property
+    def dock_factory(self) -> DockFactory:
+        """Фабрика док-панелей (меню панелей читают живое размещение)."""
+        return self._dock_factory
+
+    @property
+    def fullscreen_controller(self) -> FullscreenController:
+        """Контроллер полных экранов (меню «Режим показа»)."""
+        return self._fullscreen_controller
+
+    @property
+    def overlay_editing(self) -> bool:
+        """Правка оверлея активна (пункт меню «Редактировать оверлей…»)."""
+        return self._overlay_editor.is_editing
+
+    def display_view(self) -> Any:
+        """View дисплея или None, пока окно ещё не построено."""
+        if self._display is None:
+            return None
+        return self._display.view
+
     def show_tags_dialog(self) -> None:
         """Редактировать теги слайда: панель, если размещена, иначе модально."""
         if self.slide_metadata is None:
@@ -450,11 +471,9 @@ class MainWindow(QMainWindow):
 
                 ConfigDataSchema().load(data)
                 model = EditorModel.from_config_data(data)
-            except (
-                OSError,
-                json.JSONDecodeError,
-                Exception,
-            ) as error:  # pylint: disable=broad-except
+            except Exception as error:  # pylint: disable=broad-exception-caught
+                # падение загрузки конфига для редактора — не причина валить
+                # приложение: открываем с пустой схемой
                 self.logger.warning(
                     "config load for editor: %s — opening with empty schema",
                     error,
@@ -501,7 +520,7 @@ class MainWindow(QMainWindow):
                 main_window.docks = self.config.docks
             self.config = main_window
         # шорткаты пересобираются из обновлённого конфига окна
-        self._shortcut_engine._config = main_window
+        self._shortcut_engine.set_config(main_window)
         self._shortcut_engine.create_shortcuts()
         self.logger.info("config applied to main window")
 

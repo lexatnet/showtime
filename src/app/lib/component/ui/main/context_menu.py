@@ -49,7 +49,7 @@ def _fill_view(window: "MainWindow", menu: QMenu) -> None:
     """Подменю «Режим показа» и чекбокс оверлея + редактор оверлея."""
     view_menu = menu.addMenu(_("&Display mode"))
     assert view_menu is not None
-    controller = window._fullscreen_controller
+    controller = window.fullscreen_controller
     assert controller is not None
 
     clean = view_menu.addAction(_("Fullscreen: clean view"))
@@ -80,7 +80,7 @@ def _fill_view(window: "MainWindow", menu: QMenu) -> None:
     if window.overlay is not None:
         edit_action = view_menu.addAction(_("Edit overlay…"))
         assert edit_action is not None
-        edit_action.setEnabled(not window._overlay_editor.is_editing)
+        edit_action.setEnabled(not window.overlay_editing)
         edit_action.triggered.connect(window.start_overlay_edit)
 
 

@@ -11,8 +11,8 @@ from typing import TYPE_CHECKING, Any, Optional
 from app.lib.dto.component.ui.main.config import (
     MainUIDockArea,
     MainUIDockPanelConfig,
-    MainUIDockTabConfig,
     MainUIDocksConfig,
+    MainUIDockTabConfig,
     MainUIWidgetType,
 )
 

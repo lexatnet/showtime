@@ -28,7 +28,11 @@ class SmartFormatter(argparse.HelpFormatter):
     def _split_lines(self, text, width):  # pylint: disable=unused-argument
         if text.startswith("R|"):
             return text[2:].splitlines()
-        return argparse.HelpFormatter._split_lines(self, text, width)
+        # намеренное обращение к приватному методу стандартного
+        # HelpFormatter — это документированный хук переопределения
+        return argparse.HelpFormatter._split_lines(
+            self, text, width
+        )  # pylint: disable=protected-access
 
 
 class ArgNamespace(Protocol):

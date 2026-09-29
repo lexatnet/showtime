@@ -242,6 +242,10 @@ class ShortcutEngine(QObject):
         self._sequence_timer.setInterval(SEQUENCE_TIMEOUT_MS)
         self._sequence_timer.timeout.connect(self._reset_sequence)
 
+    def set_config(self, config: MainUIMainWindowConfig | None) -> None:
+        """Заменить конфиг шорткатов (для пересборки после apply_config)."""
+        self._config = config
+
     def create_shortcuts(self) -> None:
         """Собрать префиксное дерево и включить перехват нажатий.
 

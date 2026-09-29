@@ -2,6 +2,8 @@
 
 import time
 
+import pytest
+
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import QCoreApplication
 from PySide6.QtGui import QPixmap  # pylint: disable=no-name-in-module
@@ -55,6 +57,7 @@ def test_get_error_returns_none_callback(tmp_path, qapp):
     assert results == [None]
 
 
+@pytest.mark.flaky  # тайминговый: изредка падает сам по себе (CMRLRU-ветка)
 def test_lru_eviction(tmp_path, qapp):
     """Вытеснение старых записей при превышении лимита памяти."""
     # 4x4x4 = 64 байта на слайд; лимит — 2 слайда

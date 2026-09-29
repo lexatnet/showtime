@@ -29,7 +29,7 @@ def fill_panels_menu(window: "MainWindow", menu: QMenu) -> None:
         menu: пустое QMenu для наполнения (пересобирается с нуля).
     """
     menu.clear()
-    factory = window._dock_factory
+    factory = window.dock_factory
     # подменю на каждую живую панель
     for panel_id in list(factory.panels):
         dock = factory.panels[panel_id]
@@ -74,7 +74,7 @@ def _add_type_action(
     assert action is not None
     action.setCheckable(True)
     action.setObjectName(f"docks_menu/{key}")
-    factory = window._dock_factory
+    factory = window.dock_factory
     action.setChecked(
         key in window.docks
         and (panel_id is None or factory.panel_id_for_type(widget_type) == panel_id)
