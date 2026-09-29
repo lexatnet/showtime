@@ -114,6 +114,16 @@ Tag suggestions in the dialog:
 
 The dialog position and size are remembered between openings (within a single application run).
 
+![Tags dialog](../../images/screenshot-hotkeys-tags-dialog.png)
+
+The suggestion drop-down list while typing a prefix:
+
+![Tag suggestions](../../images/screenshot-hotkeys-tags-popup.png)
+
+The rating dialog (`vote_slide`):
+
+![Rating dialog](../../images/screenshot-hotkeys-rate-dialog.png)
+
 ## Example configuration
 
 Example script bindings (the current example config's `shortcuts` section contains only built-in actions — scripts can be added following this sample):
