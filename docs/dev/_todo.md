@@ -360,6 +360,10 @@
   dump/load конфига, неизвестное имя no-op. .mo 154 записи.
 - **G6. Документация и гейт.** docs/usage (ru+en): режимы окна, докинг,
   пресеты; check-docs, полный гейт.
+  Статус: ВЫПОЛНЕН 2026-09-29. docs/usage/configuration/components/ui/
+  main (ru+en): поля docks.single_window и docks.layouts, меню «Окна»
+  (макро-операции), геометрия плавающих панелей в dock_state (вкл. второй
+  монитор). check-docs OK, полный гейт чисто. ПЛАН G1–G6 ЗАВЕРШЁН.
 
 Вилки при старте этапов: (1) single_window в docks или в ui — дефолт:
 docks (рядом с dock_state); (2) пресеты — docks.layouts vs файлы —

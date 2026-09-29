@@ -107,7 +107,9 @@ keeps working on top of the display simultaneously with the panels.
       { "id": "audio", "tabs": ["waveform_info"], "area": "bottom", "size": 120 }
     ],
     "fullscreen_default": "clean",
-    "overlay_visible": true
+    "overlay_visible": true,
+    "single_window": true,
+    "layouts": { }
   }
 }
 ```
@@ -137,6 +139,13 @@ Fields:
   Written automatically by the application when the window closes and takes
   priority over `panels` (the layout is restored from it if valid; a garbage
   value is ignored — the layout from `panels` is used);
+- `single_window` - single-window mode (default `true`): `false` detaches
+  all panels into floating windows at startup (the display stays free in
+  the main window). Toggled via "Windows → Single window mode" and written
+  back to the config on window close;
+- `layouts` - layout presets (default empty): name -> base64 `dock_state`.
+  Saved via "Windows → Save layout as…", switched by picking a preset in
+  the "Windows" menu (the active one is check-marked);
 - `fullscreen_default` - fullscreen variant for `enter_fullscreen`/
   `toggle_fullscreen`: `clean` ("clean show": display + overlay, panels
   hidden) or `panels` (panels visible). Default: `clean`;
@@ -149,6 +158,13 @@ context menu): each panel has a submenu with checkboxes for all widget types
 checkbox and creates a new panel with a single tab. The panel set and their
 placement are saved on window close into `dock_state` (the `panels` record
 is updated too) and restored on the next start.
+
+The "Windows" menu holds macro operations over all panels: "Dock all
+panels" (dock floating panels back into their default zones), "Float all
+panels" (turn every panel into a floating window), "Reset layout" (clear
+`dock_state`; panels return to the zones from `panels`). Floating panel
+geometry (size and position, including on a second monitor) is stored in
+`dock_state` and survives a restart.
 
 Hotkey actions: `enter_fullscreen_clean`, `enter_fullscreen_panels`
 (see `shortcuts`) and `toggle_overlay` (hide/show the overlay; the state is
