@@ -2,8 +2,11 @@
 
 [documentation](docs/index.md) | [читать на русском](README-ru.md)
 
-linux kde screenshot example:<br>
-![linux kde screenshot example](docs/images/screenshot-1.png "linux kde screenshot example")
+main window screenshot:<br>
+![main window screenshot](docs/images/screenshot-1.png "main window screenshot")
+
+configuration schema editor:<br>
+![configuration schema editor](docs/images/screenshot-editor-scheme.png "configuration schema editor")
 
 
 # features

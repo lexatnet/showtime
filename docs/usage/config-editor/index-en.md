@@ -13,7 +13,15 @@ The editor opens with `-e` / `--edit` command line argument:
 python src/main.py -e -c path/to/showtime-config.json
 ```
 
-Components are shown as blocks, connections as arrows. Mouse wheel zooms to the cursor (0.2x–3x); the `Вписать` (fit) toolbar button scales the view so the whole schema fits the window — it also runs after `Упорядочить` and on config open. Pan the schema with the middle mouse button (or `Alt` + left button); the cursor shows a "hand" while panning. A minimap icon sits in the bottom-right corner; hovering expands it into the full schema thumbnail with a viewport rectangle — click or drag it to navigate, the wheel over it zooms the main view, and it collapses when the cursor leaves. Each block has a `⋯` menu (edit / link / delete), arrows have a context menu (edit protocols / remove link). The toolbar has `Открыть…` (load another config file) and `Сохранить…` (save to the file opened with `-c`, or ask for a path). The window title shows the currently edited file. Saving runs the same validation as application startup. For beats stream components, `patterns`/`flow`/`hooks` are edited with a dedicated table editor; other complex sections are edited as JSON. Block layout is persisted in the optional top-level `editor.nodes` config section (component name → `{x, y}`); positions are captured while dragging and written on save. The editor window and the component edit dialog also remember their position and size between openings (within a single editor run). See the [Russian page](index-ru.md) for details.
+Components are shown as blocks, connections as arrows.
+
+![Editor window: component blocks and connections](../../images/screenshot-editor-scheme.png)
+
+The component edit form (beats stream: fields, patterns table, flow):
+
+![Component edit form](../../images/screenshot-editor-form.png)
+
+Mouse wheel zooms to the cursor (0.2x–3x); the `Вписать` (fit) toolbar button scales the view so the whole schema fits the window — it also runs after `Упорядочить` and on config open. Pan the schema with the middle mouse button (or `Alt` + left button); the cursor shows a "hand" while panning. A minimap icon sits in the bottom-right corner; hovering expands it into the full schema thumbnail with a viewport rectangle — click or drag it to navigate, the wheel over it zooms the main view, and it collapses when the cursor leaves. Each block has a `⋯` menu (edit / link / delete), arrows have a context menu (edit protocols / remove link). The toolbar has `Открыть…` (load another config file) and `Сохранить…` (save to the file opened with `-c`, or ask for a path). The window title shows the currently edited file. Saving runs the same validation as application startup. For beats stream components, `patterns`/`flow`/`hooks` are edited with a dedicated table editor; other complex sections are edited as JSON. Block layout is persisted in the optional top-level `editor.nodes` config section (component name → `{x, y}`); positions are captured while dragging and written on save. The editor window and the component edit dialog also remember their position and size between openings (within a single editor run). See the [Russian page](index-ru.md) for details.
 
 ## Hook script editor
 
@@ -72,8 +80,17 @@ flowchart TD
 
 The `Панели` (Panels) menu opens two dock panels for the selected `ui_main` component:
 
-- `Раскладка` (Layout) — edits the overlay layout (`main_window.overlay`). Two views: a zone tree (VBox/HBox/Grid with widget leaves) and a visual field with labelled zone rectangles. The zone context menu splits a zone (horizontal / vertical / 2×2 table), inserts sibling sections, renames a zone (widget references follow), deletes a subtree, edits node properties (direction, alignment, stretch), cut/pastes subtrees, adds widget types (each type at most one place, `spacer` excepted) and places the display into a zone. Widgets move by drag-and-drop between zones; hover highlighting is synchronized between the tree and the field. `Применить` (Apply) writes the layout into the component JSON; Save writes the file.
+- `Раскладка` (Layout) — edits the overlay layout (`main_window.overlay`). Two views: a zone tree (VBox/HBox/Grid with widget leaves) and a visual field with labelled zone rectangles.
+
+![Layout panel, tree view](../../images/screenshot-editor-layout-tree.png)
+
+![Layout panel, field view](../../images/screenshot-editor-layout-field.png)
+
+The zone context menu splits a zone (horizontal / vertical / 2×2 table), inserts sibling sections, renames a zone (widget references follow), deletes a subtree, edits node properties (direction, alignment, stretch), cut/pastes subtrees, adds widget types (each type at most one place, `spacer` excepted) and places the display into a zone. Widgets move by drag-and-drop between zones; hover highlighting is synchronized between the tree and the field. `Применить` (Apply) writes the layout into the component JSON; Save writes the file.
+
 - `Dock-панели` (Dock panels) — edits the `main_window.docks` section: create/delete panels (unique id), title, dock area, start size, floating, `tab_with` (cycles blocked), and the widget tabs of a panel (each type at most in one panel or overlay section; a panel must keep at least one tab). `dock_state` (window geometry saved on close) takes priority over `panels` when restoring the layout.
+
+![Dock panels editor](../../images/screenshot-editor-dock-panel.png)
 
 The `Новый` (New) toolbar button resets the editor to an empty schema (with a confirmation if the current schema has components). The save path is cleared — the file is created on the first `Сохранить…` (Save), which asks for a path.
 

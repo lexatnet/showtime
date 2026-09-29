@@ -2,8 +2,11 @@
 
 [документация](docs/index-ru.md) | [read in English](README.md)
 
-пример скриншота в linux kde:<br>
-![пример скриншота в linux kde](docs/images/screenshot-1.png "пример скриншота в linux kde")
+скриншот главного окна:<br>
+![скриншот главного окна](docs/images/screenshot-1.png "скриншот главного окна")
+
+редактор схемы конфигурации:<br>
+![редактор схемы конфигурации](docs/images/screenshot-editor-scheme.png "редактор схемы конфигурации")
 
 
 # возможности
