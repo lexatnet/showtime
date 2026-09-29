@@ -301,6 +301,15 @@
   зафиксировать пробой под xvfb; включить недостающее (например
   DockWidgetVerticalTitleBar — нет, не нужно). Приёмка: Qt-тесты
   dock_factory features + visual smoke -> vision.
+  Статус: ВЫПОЛНЕН 2026-09-29. Аудит: main — Closable|Movable|Floatable,
+  nesting, tabify, dock_state roundtrip уже на месте; config_editor —
+  доки с дефолтными полными features + objectName, nesting включён.
+  Пробой xvfb: tabify, плавание с геометрией, saveState→restoreState
+  OK. Найдено и исправлено: тулбар редактора без objectName
+  («objectName not set for QToolBar» при saveState) —
+  editor_toolbar. tests/test_editor_docking.py 4 passed. Visual smoke
+  (offscreen grab): Dock panels пристыкована справа, рендер чисто;
+  плавающая панель — программно (isFloating+геометрия).
 - **G2. Меню «Окна»: макро-операции.** «Вернуть все панели»,
   «Отсоединить все панели», «Сбросить раскладку» (UC-W5–W7) над
   docks_state; только для main-окна. Приёмка: offscreen-тесты

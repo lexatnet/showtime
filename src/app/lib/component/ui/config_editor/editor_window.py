@@ -65,6 +65,8 @@ class ConfigEditorWindow(QMainWindow):
         self.setDockNestingEnabled(True)
 
         self._toolbar = QToolBar()
+        # objectName обязателен: saveState() включает только именованные тулбары
+        self._toolbar.setObjectName("editor_toolbar")
         self.addToolBar(self._toolbar)
 
         open_action = QAction(_("Open…"), self)
