@@ -118,6 +118,8 @@ class MainWindow(QMainWindow):
         self._tags_controller = TagsController(self, logger)
         self.slide: Slide | None = None
         self._status = Status.IDLE
+        # активный пресет раскладки (G5, UC-W11): метка в меню «Окна»
+        self._active_layout_preset: str | None = None
         # путь конфиг-файла (пробрасывается компонентом при создании окна,
         # этап A5/A8): окно конфигурации читает файл и пишет через Save
         self.config_path: str | None = None
@@ -721,6 +723,7 @@ class MainWindow(QMainWindow):
         for panel_id, dock in self._dock_factory.panels.items():
             dock.setFloating(False)
             self.addDockWidget(self._default_panel_area(panel_id), dock)
+        self._active_layout_preset = None
 
     def float_all_panels(self) -> None:
         """«Отсоединить все панели»: все доки становятся плавающими (UC-W6).
@@ -730,6 +733,7 @@ class MainWindow(QMainWindow):
         """
         for dock in self._dock_factory.panels.values():
             dock.setFloating(True)
+        self._active_layout_preset = None
 
     def reset_dock_layout(self) -> None:
         """«Сбросить раскладку»: dock_state очищается, панели — в дефолт (UC-W7).
@@ -743,6 +747,7 @@ class MainWindow(QMainWindow):
             return
         docks_config.dock_state = None
         self.dock_all_panels()
+        self._active_layout_preset = None
 
     def set_single_window_mode(self, single: bool) -> None:
         """Чекбокс «Однооконный режим»: переключить и записать в конфиг (UC-W9).
@@ -762,6 +767,55 @@ class MainWindow(QMainWindow):
             self.dock_all_panels()
         else:
             self.float_all_panels()
+
+    # --------------------- пресеты раскладок (G5, UC-W11) ---------------------
+
+    def save_layout_preset(self, name: str) -> None:
+        """Сохранить текущую раскладку под именем (docks.layouts).
+
+        Args:
+            name: имя пресета (перезапись существующего — норма).
+        """
+        docks_config = self.ensure_docks_config()
+        if docks_config is None:
+            return
+        state = self.collect_dock_state()
+        if state is None:
+            return
+        docks_config.layouts[name] = state
+        self._active_layout_preset = name
+
+    def apply_layout_preset(self, name: str) -> None:
+        """Переключиться на пресет ``name`` (раскладка из docks.layouts).
+
+        Неизвестное имя / битый base64 — no-op с warning; активный
+        пресет помечается в меню (сброс макро-операциями снимает метку).
+
+        Args:
+            name: имя сохранённого пресета.
+        """
+        docks_config = self.config.docks if self.config is not None else None
+        if docks_config is None:
+            return
+        state = docks_config.layouts.get(name)
+        if not state:
+            self.logger.warning("layout preset %r not found", name)
+            return
+        try:
+            raw = base64.b64decode(state, validate=True)
+        except (ValueError, binascii.Error):
+            self.logger.warning("layout preset %r: not valid base64", name)
+            return
+        if self.restoreState(raw):
+            self._active_layout_preset = name
+        else:
+            self.logger.warning("layout preset %r: restore failed", name)
+            self._active_layout_preset = None
+
+    @property
+    def active_layout_preset(self) -> str | None:
+        """Имя применённого пресета (None — раскладка изменена вне пресета)."""
+        return self._active_layout_preset
 
     def _sync_registry_fields(self) -> None:
         """Обновить cast-поля проброса после изменения набора доков.

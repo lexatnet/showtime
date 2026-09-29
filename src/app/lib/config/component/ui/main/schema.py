@@ -338,6 +338,11 @@ class MainUIDocksConfigSchema(Schema):
     overlay_visible = fields.Boolean(load_default=True)
     # False = плавающие панели отсоединены при старте (G4, UC-W9)
     single_window = fields.Boolean(load_default=True)
+    # пресеты раскладок (G5, UC-W11): имя -> base64 saveState;
+    # мусорное значение безопасности не ломает — restoreState молчит в дефолт
+    layouts = fields.Dict(
+        keys=fields.String(), values=fields.String(), load_default=dict
+    )
 
     @post_load
     def _to_obj(self, data: dict[str, Any], **kwargs: Any) -> MainUIDocksConfig:

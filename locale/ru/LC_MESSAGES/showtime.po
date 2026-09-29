@@ -51,6 +51,12 @@ msgstr "Отсоединить все панели"
 msgid "Single window mode"
 msgstr "Однооконный режим"
 
+msgid "Save layout as…"
+msgstr "Сохранить раскладку как…"
+
+msgid "Preset name"
+msgstr "Имя пресета"
+
 msgid "Reset layout"
 msgstr "Сбросить раскладку"
 

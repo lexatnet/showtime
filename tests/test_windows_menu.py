@@ -67,6 +67,7 @@ class TestWindowsMenu:
             "windows_menu/dock_all",
             "windows_menu/float_all",
             "windows_menu/single_window",
+            "windows_menu/preset_save",
             "windows_menu/reset_layout",
         ]
 
@@ -192,3 +193,81 @@ class TestSingleWindowMode:
             not dock.isFloating()
             for dock in window._dock_factory.panels.values()
         )
+
+
+class TestLayoutPresets:
+    def test_schema_layouts_roundtrip(self):
+        """Схема: layouts отсутствует -> {}; dump сохраняет пресеты."""
+        from app.lib.config.component.ui.main.schema import MainUIDocksConfigSchema
+
+        schema = MainUIDocksConfigSchema()
+        docks = schema.load({})
+        assert docks.layouts == {}
+        docks.layouts["Показ"] = "c3RhdGUK"
+        dumped = schema.dump(docks)
+        reloaded = schema.load(dumped)
+        assert reloaded.layouts == {"Показ": "c3RhdGUK"}
+
+    def test_save_and_apply_preset(self, window):
+        """UC-W11: сохранение раскладки и переключение восстанавливает её."""
+        window.float_all_panels()
+        window.save_layout_preset("floating")
+        assert window.config.docks.layouts["floating"]
+        assert window.active_layout_preset == "floating"
+
+        window.dock_all_panels()
+        assert window.active_layout_preset is None  # макро-операция сняла метку
+
+        window.apply_layout_preset("floating")
+        assert window.active_layout_preset == "floating"
+        assert all(
+            dock.isFloating() for dock in window._dock_factory.panels.values()
+        )
+
+    def test_menu_preset_marked_and_applies(self, window, qapp):
+        """UC-W11: пресет в меню галочкой, выбор через action применяет."""
+        window.float_all_panels()
+        window.save_layout_preset("Показ")  # раскладка плавающая
+        window.dock_all_panels()  # метка снялась
+
+        menu = _open_windows_menu(window)
+        action = next(
+            a
+            for a in menu.actions()
+            if a.objectName() == "windows_menu/preset/Показ"
+        )
+        assert action.isCheckable() and not action.isChecked()
+        action.trigger()
+        qapp.processEvents()
+        assert window.active_layout_preset == "Показ"
+        assert window._dock_factory.panels["bpm_info"].isFloating()
+
+        menu = _open_windows_menu(window)  # пересборка отражает метку
+        action = next(
+            a
+            for a in menu.actions()
+            if a.objectName() == "windows_menu/preset/Показ"
+        )
+        assert action.isChecked()
+
+    def test_preset_survives_config_roundtrip(self, window):
+        """Пресет переживает dump/load конфига и применяется после."""
+        window.float_all_panels()
+        window.save_layout_preset("монтаж")
+        from app.lib.config.component.ui.main.schema import MainUIDocksConfigSchema
+
+        reloaded = MainUIDocksConfigSchema().load(
+            MainUIDocksConfigSchema().dump(window.config.docks)
+        )
+        state = reloaded.layouts["монтаж"]
+        assert state
+        window.dock_all_panels()
+        window.config.docks = reloaded
+        window.apply_layout_preset("монтаж")
+        assert window.active_layout_preset == "монтаж"
+        assert window._dock_factory.panels["bpm_info"].isFloating()
+
+    def test_unknown_preset_is_noop(self, window):
+        """Неизвестное имя — no-op без падения."""
+        window.apply_layout_preset("нет-такого")
+        assert window.active_layout_preset is None

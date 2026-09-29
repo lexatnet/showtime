@@ -265,6 +265,8 @@ class MainUIDocksConfig:
     overlay_visible: bool = True
     # однооконный режим (G4, UC-W9): False — плавающие панели отсоединены
     single_window: bool = True
+    # пресеты раскладок (G5, UC-W11): имя -> base64 saveState
+    layouts: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(kw_only=True)

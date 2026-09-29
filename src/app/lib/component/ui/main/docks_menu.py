@@ -140,12 +140,56 @@ def fill_windows_menu(window: "MainWindow", menu: QMenu) -> None:
         )  # pylint: disable=no-member
     )
     menu.addSeparator()
+    _fill_layout_presets(window, menu)
+    menu.addSeparator()
     reset = menu.addAction(_("Reset layout"))
     assert reset is not None
     reset.setObjectName("windows_menu/reset_layout")
     reset.triggered.connect(
         lambda _checked=False: window.reset_dock_layout()  # pylint: disable=no-member
     )
+
+
+def _fill_layout_presets(window: "MainWindow", menu: QMenu) -> None:
+    """Секция пресетов раскладок (G5, UC-W11): сохранение + переключение.
+
+    Активный пресет помечен галочкой; выбор сохранённого применяет его
+    (restoreState из docks.layouts). Пустого набора панелей не бывает —
+    пункт «Save layout as…» всегда доступен (конфиг создаётся лениво).
+    """
+    docks_config = window.config.docks if window.config is not None else None
+    save_as = menu.addAction(_("Save layout as…"))
+    assert save_as is not None
+    save_as.setObjectName("windows_menu/preset_save")
+    save_as.triggered.connect(
+        lambda _checked=False: _save_layout_dialog(window)  # pylint: disable=no-member
+    )
+    if docks_config is None or not docks_config.layouts:
+        return
+    active = window.active_layout_preset
+    for name in sorted(docks_config.layouts):
+        action = menu.addAction(name)
+        assert action is not None
+        action.setObjectName(f"windows_menu/preset/{name}")
+        action.setCheckable(True)
+        action.setChecked(name == active)
+        action.triggered.connect(
+            lambda _checked=False, n=name: window.apply_layout_preset(
+                n
+            )  # pylint: disable=no-member
+        )
+
+
+def _save_layout_dialog(window: "MainWindow") -> None:
+    """Диалог имени пресета: сохранение по «Save layout as…» (UC-W11)."""
+    # pylint: disable-next=import-outside-toplevel,no-name-in-module
+    from PySide6.QtWidgets import QInputDialog
+
+    name, accepted = QInputDialog.getText(
+        window, _("Save layout as…"), _("Preset name")
+    )
+    if accepted and name.strip():
+        window.save_layout_preset(name.strip())
 
 
 __all__ = ["fill_panels_menu", "fill_windows_menu"]

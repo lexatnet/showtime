@@ -348,6 +348,16 @@
 - **G5. Пресеты раскладок.** docks.layouts (имя -> dock_state) или
   файлы; меню «Окна» → пресеты (UC-W11). Приёмка: тесты roundtrip
   пресетов, переключение.
+  Статус: ВЫПОЛНЕН 2026-09-29. Вилка решена: docks.layouts (имя ->
+  base64 saveState) — хранится в конфиге, файлы не нужны (схема:
+  layouts = Dict(String, String, load_default=dict); мусорный пресет
+  безопасен — restoreState warning). MainWindow: save_layout_preset,
+  apply_layout_preset, active_layout_preset (метка снимается макро-
+  операциями dock_all/float_all/reset). Меню «Окна»: «Save layout as…»
+  (QInputDialog) + чекбоксы пресетов (windows_menu/preset/<имя>),
+  активный отмечен. ru-переводы. TestLayoutPresets: roundtrip схемы,
+  сохранение/переключение, метка в меню + trigger, переживает
+  dump/load конфига, неизвестное имя no-op. .mo 154 записи.
 - **G6. Документация и гейт.** docs/usage (ru+en): режимы окна, докинг,
   пресеты; check-docs, полный гейт.
 
