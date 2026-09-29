@@ -62,8 +62,13 @@ def test_beats_stay_on_grid_despite_slow_tick(qapp):
     """Обработка, систематически опаздывающая на ~30% интервала, не дрейфует.
 
     600 BPM = тик каждые 100 мс. QTimer срабатывает каждые 130 мс
-    (эмулируем задержкой в tick), но биты привязаны к монотонной сетке:
-    за ~2.5 секунды их ~25, а не ~19 (как было бы при накоплении дрейфа).
+    (эмулируем задержкой в tick), но биты привязаны к монотонной сетке.
+
+    Порог самонормирующийся: число битов сравнивается не с константой
+    wall-clock (зависит от загрузки машины), а с фактической
+    длительностью между первым и последним битом. С компенсацией —
+    ~1 бит на 100 мс реальной длительности; чистый дрейф дал бы
+    100/130 ≈ 0.77. Порог 0.85 разделяет их с запасом.
     """
     component, beats = _make_component(qapp)
     original_tick = component.tick
@@ -79,8 +84,12 @@ def test_beats_stay_on_grid_despite_slow_tick(qapp):
     _spin(qapp, 2.5)
     component.stop()
 
-    # чистый дрейф дал бы 2.5с / 0.13с ≈ 19 битов; с компенсацией — ~25
-    assert len(beats) >= 22, f"drift suspected: {len(beats)} beats in 2.5s"
+    duration = beats[-1] - beats[0]
+    expected = duration / 0.1
+    assert len(beats) >= 0.85 * expected, (
+        f"drift suspected: {len(beats)} beats over {duration:.2f}s "
+        f"({len(beats) / expected:.2f} of grid rate)"
+    )
 
 
 def test_start_twice_reanchors(qapp):

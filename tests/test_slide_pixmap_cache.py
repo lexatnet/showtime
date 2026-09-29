@@ -6,7 +6,7 @@ import pytest
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import QCoreApplication
-from PySide6.QtGui import QPixmap  # pylint: disable=no-name-in-module
+from PySide6.QtGui import QImage, QPixmap  # pylint: disable=no-name-in-module
 
 from app.lib.util.slide_pixmap_cache import SlidePixmapCache
 
@@ -57,22 +57,36 @@ def test_get_error_returns_none_callback(tmp_path, qapp):
     assert results == [None]
 
 
-@pytest.mark.flaky  # тайминговый: изредка падает сам по себе (CMRLRU-ветка)
-def test_lru_eviction(tmp_path, qapp):
-    """Вытеснение старых записей при превышении лимита памяти."""
+def test_lru_eviction(qapp):
+    """Вытеснение старых записей при превышении лимита памяти.
+
+    Чистая логика кеша, без асинхронных загрузок: порядок delivery
+    worker'ов пула недетерминирован, поэтому кладём записи через
+    _store() в контролируемом порядке (это тот же путь, что и после
+    реальной загрузки).
+    """
     # 4x4x4 = 64 байта на слайд; лимит — 2 слайда
     cache = SlidePixmapCache(limit_bytes=160)
-    p1 = _make_png(tmp_path, "1.png")
-    p2 = _make_png(tmp_path, "2.png")
-    p3 = _make_png(tmp_path, "3.png")
 
-    for path in (p1, p2, p3):
-        assert cache.get(path, on_ready=lambda _p: None) is None
-    _spin()
+    def image() -> QImage:
+        img = QImage(4, 4, QImage.Format.Format_RGB32)
+        img.fill(0xFF00FF00)
+        assert not img.isNull()
+        return img
+
+    cache._store(path="p1", image=image())
+    cache._store(path="p2", image=image())
+    assert cache._cache_peek("p1") is not None
+    cache._store(path="p3", image=image())
 
     # p1 вытеснен (LRU), p3 и p2 в кеше
-    assert cache.get(p1) is None
-    assert cache.get(p3) is not None
+    assert cache.get("p1") is None
+    assert cache.get("p2") is not None
+    assert cache.get("p3") is not None
+    # get() обновил LRU-порядок: следующий store вытеснит p2, не p3
+    cache._store(path="p4", image=image())
+    assert cache.get("p2") is None
+    assert cache.get("p3") is not None
 
 
 def test_stale_request_dropped(tmp_path, qapp):

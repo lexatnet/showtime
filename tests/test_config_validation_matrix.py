@@ -61,13 +61,17 @@ def test_mutation_rejected_with_path(name, mutation, fragment, implemented):
     assert fragment in str(excinfo.value.messages)
 
 
-@pytest.mark.env_dependent  # читает живой showtime-config.json, состав зависит от машины
+@pytest.mark.env_dependent  # читает живой showtime-config.json (состав свободен)
 def test_valid_config_passes():
+    """Живой конфиг валиден и полный: schema-load проходит, число
+    компонентов/связей совпадает с самим JSON (не с зашитыми числами —
+    состав рабочего конфига меняется от машины к машине).
+    """
     with open(CONFIG_PATH, "r", encoding="utf-8") as f:
         data = json.load(f)
     cfg = ConfigDataSchema().load(data)
-    assert len(cfg.components) == 6
-    assert len(cfg.connections) == 7
+    assert len(cfg.components) == len(data["components"])
+    assert len(cfg.connections) == len(data["connections"])
 
 
 def test_ui_area_layouts_loaded_as_objects():
