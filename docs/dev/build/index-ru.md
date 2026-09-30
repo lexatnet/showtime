@@ -208,6 +208,23 @@ pipenv run python scripts/build.py --target windows
     `i18n.py`, `theme.py`), а `build.py` — класть файл в бандл через
     `--add-data ...;docs/dev/design`. Каждый такой файл добавляйте в
     ОБЕ ветки `pyinstaller_command` (linux и wine).
+13. **Модули, импортируемые лениво или динамическим importlib, не
+    попадают в бандл автоматически.** PyInstaller видит только верхние
+    импорты точки входа. `soundcard` (захват WASAPI loopback в
+    audio_stream) импортируется внутри функции, а его бэкенд
+    (`mediafoundation`/`pulseaudio`) — importlib'ом: без явных
+    `--hidden-import soundcard soundcard.mediafoundation
+    soundcard.pulseaudio aubio` exe падает `ModuleNotFoundError` при
+    выбора реального источника. hiddenimports добавляйте в ОБЕ ветки
+    `pyinstaller_command` И в шаблон `build-win.py`.
+14. **Зависимости wine-префикса ставятся один раз при настройке.**
+    setup-wine.sh ставит в `C:\\Python313` то, что было в Pipfile на
+    момент настройки; новая зависимость из Pipfile в существующий
+    префикс НЕ попадает — hiddenimport даёт
+    `ERROR: Hidden import '...' not found` (некритично, но модуля в
+    бандле не будет). Обход: доустановить руками
+    `WINEPREFIX=~/wine110-prefix wine C:\\Python313\\python.exe -m pip
+    install <pkg>` и пересобрать; свежий префикс получит её сам.
 
 ## smoke-тесты сборки
 

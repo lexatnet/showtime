@@ -113,6 +113,16 @@ def pyinstaller_command(target: str) -> list[str]:
             f"{SRC_DIR / 'app' / 'ui' / 'showtime.qss'}{os.pathsep}app/ui",
             "--add-data",
             f"{SRC_DIR / 'app' / 'ui' / 'showtime-light.qss'}{os.pathsep}app/ui",
+            # звук: soundcard импортируется лениво (WasapiLoopbackSource) и
+            # бэкенд — динамическим importlib, aubio — C-расширение
+            "--hidden-import",
+            "soundcard",
+            "--hidden-import",
+            "soundcard.mediafoundation",
+            "--hidden-import",
+            "soundcard.pulseaudio",
+            "--hidden-import",
+            "aubio",
             # дизайн-токены: app/ui/tokens.py в рантайме читает tokens.json
             "--add-data",
             f"{PROJECT_DIR / 'docs' / 'dev' / 'design' / 'tokens.json'}{os.pathsep}docs/dev/design",
@@ -216,6 +226,12 @@ def _build_windows_via_wine(env: dict[str, str]) -> None:
         f"     '--onefile', '--name', 'showtime.exe',\n"
         f"     '--add-data', r'{project_w}\\src\\app\\ui\\showtime.qss;app/ui',\n"
         f"     '--add-data', r'{project_w}\\src\\app\\ui\\showtime-light.qss;app/ui',\n"
+        # звук: soundcard импортируется лениво, бэкенд — динамическим
+        # importlib; aubio — C-расширение (как у linux-ветки выше)
+        "     '--hidden-import', 'soundcard',\n"
+        "     '--hidden-import', 'soundcard.mediafoundation',\n"
+        "     '--hidden-import', 'soundcard.pulseaudio',\n"
+        "     '--hidden-import', 'aubio',\n"
         # дизайн-токены: app/ui/tokens.py в рантайме читает через sys._MEIPASS
         f"     '--add-data', r'{project_w}\\docs\\dev\\design\\tokens.json;docs/dev/design',\n"
         f"{locale_line}"

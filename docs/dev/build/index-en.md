@@ -209,6 +209,23 @@ behaviour may differ.
     `i18n.py`, `theme.py`), and `build.py` must put the file into the
     bundle via `--add-data ...;docs/dev/design`. Add every such file to
     BOTH branches of `pyinstaller_command` (linux and wine).
+13. **Modules imported lazily or via a dynamic importlib do not get
+    into the bundle automatically.** PyInstaller only sees the top-level
+    imports of the entry point. `soundcard` (WASAPI loopback capture in
+    audio_stream) is imported inside a function, and its backend
+    (`mediafoundation`/`pulseaudio`) via importlib: without explicit
+    `--hidden-import soundcard soundcard.mediafoundation
+    soundcard.pulseaudio aubio` the exe dies with `ModuleNotFoundError`
+    when a real capture source is selected. Add hiddenimports to BOTH
+    branches of `pyinstaller_command` AND to the `build-win.py` template.
+14. **Wine-prefix dependencies are installed once at setup time.**
+    setup-wine.sh installs into `C:\\Python313` whatever the Pipfile had
+    at setup moment; a new Pipfile dependency does NOT reach an existing
+    prefix — the hiddenimport logs `ERROR: Hidden import '...' not found`
+    (non-fatal, but the module is missing from the bundle). Workaround:
+    install manually with `WINEPREFIX=~/wine110-prefix wine
+    C:\\Python313\\python.exe -m pip install <pkg>` and rebuild; a fresh
+    prefix picks it up on its own.
 
 ## Build smoke tests
 
