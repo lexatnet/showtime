@@ -36,6 +36,9 @@ class TagCapsule(QWidget):
         self.close_btn = QPushButton("×")
         self.close_btn.setFixedSize(16, 16)
         self.close_btn.setFlat(True)
+        # уводим крестик из-под глобальных правил QPushButton
+        # (min-width 72px / padding растягивают его в широкий блок)
+        self.close_btn.setProperty("class", "tag-close")
         self.close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.close_btn.clicked.connect(self.on_close_clicked)
 

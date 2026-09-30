@@ -99,6 +99,21 @@ QPushButton[class="primary"]:pressed {
     background-color: #3A73D9;
 }
 
+/* крестик на капсуле тега: крошечная плоская кнопка поверх капсулы,
+   глобальные min-width/min-height/padding к ней неприменимы */
+QPushButton[class="tag-close"] {
+    background-color: transparent;
+    border: none;
+    min-width: 0px;
+    min-height: 0px;
+    padding: 0px;
+    border-radius: 8px;
+    font-size: 10px;
+}
+QPushButton[class="tag-close"]:hover {
+    background-color: rgba(76, 141, 255, 0.30);
+}
+
 /* ---------- выпадающие списки ---------- */
 QComboBox {
     background-color: #101216;
