@@ -99,6 +99,43 @@ def list_pulse_sources() -> PulseSourcesResult:
     return PulseSourcesResult(sources)
 
 
+def list_wasapi_sources() -> PulseSourcesResult:
+    """Опросить WASAPI-устройства захвата (loopback + физические входы).
+
+    Windows-путь для source=wasapi: библиотека soundcard. Loopback
+    (захват выходного микса) помечается is_monitor=True — аналогично
+    pulse-мониторам. Нет soundcard/ошибка — не крах: пустой список
+    и человекочитаемая причина.
+    """
+    try:
+        import soundcard as sc
+    except Exception as error:  # pylint: disable=broad-except
+        logger.warning("soundcard import failed: %s", error)
+        return PulseSourcesResult([], problem=f"soundcard unavailable: {error}")
+    try:
+        microphones = sc.all_microphones(include_loopback=True)
+    except Exception as error:  # pylint: disable=broad-except
+        logger.warning("soundcard enumeration failed: %s", error)
+        return PulseSourcesResult([], problem=f"soundcard failed: {error}")
+    sources = [
+        PulseSource(
+            name=mic.name,
+            description=mic.name,
+            is_monitor=bool(getattr(mic, "isloopback", False)),
+        )
+        for mic in microphones
+    ]
+    sources.sort(key=lambda source: not source.is_monitor)  # loopback первыми
+    return PulseSourcesResult(sources)
+
+
+def list_capture_sources(source: str) -> PulseSourcesResult:
+    """Список устройств захвата по выбору источника: pulse | wasapi."""
+    if source == "wasapi":
+        return list_wasapi_sources()
+    return list_pulse_sources()
+
+
 @dataclass(frozen=True)
 class ProbeResult:
     """Результат пробного захвата (AS3)."""
@@ -110,18 +147,63 @@ class ProbeResult:
     message: str
 
 
+def _probe_wasapi(
+    device: str | None,
+    duration: float,
+    sample_rate: int,
+) -> ProbeResult:
+    """Пробный WASAPI-захват (2 с) через soundcard: сигнал/тишина/ошибка."""
+    import time
+
+    import numpy as np
+
+    from .audio_source import WasapiLoopbackSource
+
+    wasapi = WasapiLoopbackSource(
+        sample_rate=sample_rate, chunk_size=1024, device=device
+    )
+    max_amplitude = 0.0
+    deadline = time.monotonic() + duration
+    got_data = False
+    try:
+        for chunk in wasapi.chunks():
+            got_data = True
+            if chunk.size:
+                max_amplitude = max(max_amplitude, float(np.max(np.abs(chunk))))
+            if time.monotonic() >= deadline:
+                break
+    except Exception as error:  # pylint: disable=broad-except
+        return ProbeResult("error", 0.0, str(error))
+    finally:
+        wasapi.stop()
+    if not got_data:
+        return ProbeResult(
+            "error", 0.0, "no capture data (device not found or blocked)"
+        )
+    if max_amplitude < 0.005:
+        return ProbeResult(
+            "silence",
+            max_amplitude,
+            "no audio; loopback may be suspended — play something",
+        )
+    return ProbeResult("signal", max_amplitude, "")
+
+
 def probe_capture(
     device: str | None,
     duration: float = 2.0,
     sample_rate: int = 44100,
+    source: str = "pulse",
 ) -> ProbeResult:
     """Пробный захват устройства (2 с): есть сигнал / тишина / ошибка.
 
-    Тот же путь, что AudioSource: parec --raw float32le mono, --device
-    (@DEFAULT_MONITOR@ при None), --latency-msec=30. Выполняется в
-    worker-потоке (вызывающий код — AsyncTask), процесс гасится по
-    истечении duration.
+    pulse — тот же путь, что AudioSource: parec --raw float32le mono,
+    --device (@DEFAULT_MONITOR@ при None), --latency-msec=30. wasapi —
+    soundcard recorder loopback-микрофона. Выполняется в worker-потоке
+    (вызывающий код — AsyncTask), захват гасится по истечении duration.
     """
+    if source == "wasapi":
+        return _probe_wasapi(device, duration, sample_rate)
     import time
 
     import numpy as np
@@ -182,6 +264,8 @@ __all__ = [
     "ProbeResult",
     "PulseSource",
     "PulseSourcesResult",
+    "list_capture_sources",
     "list_pulse_sources",
+    "list_wasapi_sources",
     "probe_capture",
 ]

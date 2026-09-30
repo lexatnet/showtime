@@ -58,9 +58,7 @@ class TestAudioDeviceInput:
         editor.refresh()
         qapp.processEvents()
         qapp.processEvents()
-        data = [
-            editor._combo.itemData(i) for i in range(editor._combo.count())
-        ]
+        data = [editor._combo.itemData(i) for i in range(editor._combo.count())]
         assert "alsa_output.test.monitor" in data
         assert "alsa_input.mic" in data
         # мониторы раньше микрофонов
@@ -113,6 +111,18 @@ class TestAudioStreamForm:
         source.setCurrentIndex(source.findData("pulse"))
         qapp.processEvents()
         assert device.isVisibleTo(dialog)
+        dialog.deleteLater()
+        qapp.processEvents()
+
+    def test_device_visible_for_wasapi_and_relabeled(self, qapp):
+        dialog = self._dialog(qapp)
+        device = dialog._editor_widgets["device"]
+        source = dialog._editor_widgets["source"]
+        source.setCurrentIndex(source.findData("wasapi"))
+        qapp.processEvents()
+        assert device.isVisibleTo(dialog)
+        assert device._source == "wasapi"
+        assert "WASAPI" in device._refresh_button.toolTip()
         dialog.deleteLater()
         qapp.processEvents()
 

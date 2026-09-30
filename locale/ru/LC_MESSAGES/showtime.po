@@ -487,3 +487,12 @@ msgstr "Inline-скрипт"
 
 msgid "(custom script)"
 msgstr "(свой скрипт)"
+
+msgid "System audio (WASAPI loopback)"
+msgstr "Системный звук (WASAPI loopback)"
+
+msgid "Reading the WASAPI capture device list…"
+msgstr "Чтение списка устройств захвата WASAPI…"
+
+msgid "Re-read the WASAPI capture device list"
+msgstr "Перечитать список устройств захвата WASAPI"

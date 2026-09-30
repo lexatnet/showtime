@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 from app.lib.component.audio_stream.audio_sources import (
     ProbeResult,
     PulseSourcesResult,
-    list_pulse_sources,
+    list_capture_sources,
     probe_capture,
 )
 from app.lib.i18n import _
@@ -34,9 +34,15 @@ _DEFAULT_DATA = "__default__"  # data пункта «(default)» (None -> data s
 class AudioDeviceInput(QWidget):
     """Выбор устройства захвата: combo (editable) + обновление + подсказка."""
 
-    def __init__(self, value: Optional[str], parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        value: Optional[str],
+        source: str = "pulse",
+        parent: QWidget | None = None,
+    ) -> None:
         super().__init__(parent)
         self._value: Optional[str] = value
+        self._source = source  # pulse | wasapi — путь списка устройств и пробы
         self._task: Optional[AsyncTask] = None
         self._probe_task: Optional[AsyncTask] = None
 
@@ -58,6 +64,7 @@ class AudioDeviceInput(QWidget):
         refresh_button.setText(_("Refresh"))
         refresh_button.setToolTip(_("Re-read the PulseAudio source list"))
         refresh_button.clicked.connect(self.refresh)
+        self._refresh_button = refresh_button
         row.addWidget(refresh_button)
 
         self._probe_button = QToolButton(self)
@@ -93,11 +100,27 @@ class AudioDeviceInput(QWidget):
 
     # --------------------------- обновление ---------------------------
 
+    def set_source(self, source: str) -> None:
+        """Сменить источник захвата (combo source): перечитать список."""
+        if source == self._source:
+            return
+        self._source = source
+        self.refresh()
+
     def refresh(self) -> None:
         """Перечитать список источников в worker-потоке."""
-        self._hint.setText(_("Reading the PulseAudio source list…"))
+        if self._source == "wasapi":
+            self._hint.setText(_("Reading the WASAPI capture device list…"))
+        else:
+            self._hint.setText(_("Reading the PulseAudio source list…"))
         self._hint.setVisible(True)
-        self._task = AsyncTask(list_pulse_sources)
+        current = self._source
+        if current == "wasapi":
+            refresh_tooltip = _("Re-read the WASAPI capture device list")
+        else:
+            refresh_tooltip = _("Re-read the PulseAudio source list")
+        self._refresh_button.setToolTip(refresh_tooltip)
+        self._task = AsyncTask(lambda: list_capture_sources(current))
         self._task.on_finished(self._apply_result)
         self._task.on_failed(self._apply_failure)
         self._task.run()
@@ -139,7 +162,7 @@ class AudioDeviceInput(QWidget):
         self._hint.setText(_("Capturing for 2 seconds…"))
         self._hint.setVisible(True)
         self._probe_task = AsyncTask(
-            lambda: probe_capture(device)
+            lambda: probe_capture(device, source=self._source)
         )  # noqa: B023  device фиксируется локально на вызов
         self._probe_task.on_finished(self._apply_probe_result)
         self._probe_task.on_failed(self._apply_failure)

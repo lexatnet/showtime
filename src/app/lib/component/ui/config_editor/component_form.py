@@ -76,6 +76,7 @@ FIELD_SPECS: dict[str, list[FieldSpec]] = {
             choices=[
                 ("synth", "Synthetic click (test)"),
                 ("pulse", "System audio (PulseAudio)"),
+                ("wasapi", "System audio (WASAPI loopback)"),
             ],
         ),
         FieldSpec("device", "device", "Capture device"),
@@ -142,17 +143,26 @@ class ComponentEditDialog(QDialog):
             self._editor_widgets[spec.key] = editor
             form.addRow(f"{_(spec.label)}:", editor)
 
-        # audio_stream: строка device видима только при source=pulse (AS2)
+        # audio_stream: строка device видима для pulse и wasapi (AS2);
+        # смена source перечитывает список устройств (set_source)
         source_spec = next(
             (s for s in specs if s.kind == "choice" and s.key == "source"), None
         )
         device_editor = self._editor_widgets.get("device")
         if source_spec is not None and device_editor is not None:
+            source_widget = self._editor_widgets["source"]
+            initial_source = source_widget.currentData() or component.get(
+                "source", "pulse"
+            )
+            device_editor.set_source(initial_source)
+            source_widget.currentIndexChanged.connect(
+                lambda _index: device_editor.set_source(source_widget.currentData())
+            )
             apply_visibility = install_source_device_linkage(
                 form,
-                self._editor_widgets["source"],
+                source_widget,
                 device_editor,
-                visible_for={"pulse"},
+                visible_for={"pulse", "wasapi"},
             )
             apply_visibility()
 

@@ -258,8 +258,11 @@ class WasapiLoopbackSource(AudioSource):
                 yield data.mean(axis=1).astype(np.float32)
 
     def stop(self) -> None:
-        """Остановить захват: record() ограничен blocksize (~12 мс) —
-        цикл выйдет по флагу на следующей итерации."""
+        """Остановить захват.
+
+        record() ограничен blocksize (~12 мс) — цикл выйдет по флагу
+        на следующей итерации.
+        """
         self._stop_requested = True
 
 
