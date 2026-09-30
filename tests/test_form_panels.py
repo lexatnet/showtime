@@ -213,6 +213,29 @@ class TestPlacement:
         assert called == []
         window.deleteLater()
 
+    def test_modal_when_dock_closed(self, qapp, monkeypatch):
+        """Форма в панели, панель закрыта: модальный путь возвращается."""
+        window = _load_window(
+            {"docks": {"widgets": [{"type": "slide_metadata_form", "area": "left"}]}}
+        )
+        window.slide_metadata = Metadata(id="s", tags=[], rate=None)
+        dock = window.docks["slide_metadata_form"]
+        dock.close()
+        qapp.processEvents()
+        assert not dock.isVisible()
+        called: list = []
+        monkeypatch.setattr(
+            window._tags_controller,
+            "show_tags_dialog",
+            lambda metadata: called.append(metadata),
+        )
+        window.show_tags_dialog()
+        assert len(called) == 1
+        dock.show()
+        window.show_tags_dialog()
+        assert len(called) == 1  # панель снова видна — модаль не нужна
+        window.deleteLater()
+
     def test_modal_suppressed_when_form_in_overlay(self, qapp, monkeypatch):
         """Форма размещена в оверлее: модальный путь НЕ вызывается."""
         window = _load_window({"overlay": _OVERLAY_WITH_FORM})

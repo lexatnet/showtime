@@ -350,8 +350,10 @@ class MainWindow(QMainWindow):
         form = self.slide_metadata_form_widget
         if form is None:
             return False
-        if "slide_metadata_form" in self.docks:
-            return True
+        dock = self.docks.get("slide_metadata_form")
+        if dock is not None:
+            # панель есть, но закрыта пользователем — модальный диалог нужен
+            return dock.isVisible()
         # форма в оверлее: parent — AreasLayout-секция (или сам оверлей);
         # поднимаемся до совпадения с оверлеем
         parent = form.parentWidget()
