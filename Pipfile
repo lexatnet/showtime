@@ -10,6 +10,7 @@ wakepy = "*"
 marshmallow = "*"
 numpy = "*"
 aubio-ledfx = "*"
+soundcard = "*"
 
 [dev-packages]
 pytest = "*"

@@ -38,7 +38,11 @@ from app.lib.dto.component.beats_stream.timeline.status import Status
 from app.lib.dto.connection.protocol import Protocol
 
 from .analysis_worker import AnalysisWorker
-from .audio_source import PulseAudioMonitorSource, SynthAudioSource
+from .audio_source import (
+    PulseAudioMonitorSource,
+    SynthAudioSource,
+    WasapiLoopbackSource,
+)
 from .beat_analyzer import BeatAnalyzer
 
 logger = logging.getLogger(__name__)
@@ -149,9 +153,14 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
         self.status = Status.PAUSED
 
     def _create_source(self):
-        """Источник по текущему выбору: synth | pulse."""
+        """Источник по текущему выбору: synth | pulse | wasapi."""
         if self._source_name == "pulse":
             return PulseAudioMonitorSource(sample_rate=self.config.sample_rate)
+        if self._source_name == "wasapi":
+            return WasapiLoopbackSource(
+                sample_rate=self.config.sample_rate,
+                device=self.config.device,
+            )
         return SynthAudioSource(bpm=self.config.synth_bpm)
 
     # ------------------------- worker → GUI ------------------------------

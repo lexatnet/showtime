@@ -198,8 +198,74 @@ class PulseAudioMonitorSource(AudioSource):
             self._process = None
 
 
+class WasapiLoopbackSource(AudioSource):
+    """Захват выходного микса через WASAPI loopback (Windows).
+
+    Библиотека soundcard: loopback-микрофон устройства вывода пишет
+    системный микс. device — имя loopback-микрофона (None — дефолтный
+    выход). Формат тот же интерфейс: чанки float32 моно.
+    """
+
+    def __init__(
+        self,
+        sample_rate: int = 44100,
+        chunk_size: int = 512,
+        device: str | None = None,
+    ) -> None:
+        super().__init__(sample_rate=sample_rate, chunk_size=chunk_size)
+        self.device = device
+        self._stop_requested = False
+
+    def _pick_microphone(self):
+        """Loopback-микрофон по device (None — дефолтный выход)."""
+        import soundcard as sc
+
+        loopbacks = sc.all_microphones(include_loopback=True)
+        if self.device:
+            for mic in loopbacks:
+                if mic.name == self.device:
+                    return mic
+            names = [mic.name for mic in loopbacks]
+            logger.warning(
+                "audio_stream: device %r not found among WASAPI loopback "
+                "captures; available: %s (capture may fail)",
+                self.device,
+                names or "<none>",
+            )
+            return None
+        # без device — loopback дефолтного выхода (НЕ микрофон, как у parec)
+        return sc.get_microphone(sc.default_speaker().id, include_loopback=True)
+
+    def start(self) -> None:
+        self._stop_requested = False
+
+    def chunks(self) -> Iterator[np.ndarray]:
+        mic = self._pick_microphone()
+        if mic is None:
+            return
+        channels = min(2, len(mic.channels) or 2)
+        with mic.recorder(
+            samplerate=self.sample_rate,
+            channels=channels,
+            blocksize=self.chunk_size,
+        ) as recorder:
+            while not self._stop_requested:
+                data = recorder.record(numframes=self.chunk_size)
+                if data.size == 0:
+                    time.sleep(0.002)
+                    continue
+                # stereo → моно (усреднение), float32 как у остальных источников
+                yield data.mean(axis=1).astype(np.float32)
+
+    def stop(self) -> None:
+        """Остановить захват: record() ограничен blocksize (~12 мс) —
+        цикл выйдет по флагу на следующей итерации."""
+        self._stop_requested = True
+
+
 __all__ = [
     "AudioSource",
     "PulseAudioMonitorSource",
     "SynthAudioSource",
+    "WasapiLoopbackSource",
 ]

@@ -20,10 +20,10 @@ class AudioStreamComponentConfigSchema(BaseComponentConfigSchema):
     source = fields.String(
         load_default="synth",
         dump_default="synth",
-        validate=OneOf(["synth", "pulse"]),
+        validate=OneOf(["synth", "pulse", "wasapi"]),
     )
-    # устройство захвата (для source=pulse): имя monitor-источника;
-    # None — устройство по умолчанию
+    # устройство захвата: имя monitor-источника (source=pulse) или
+    # loopback-микрофона (source=wasapi); None — устройство по умолчанию
     device = fields.String(load_default=None, dump_default=None, allow_none=True)
     synth_bpm = fields.Float(
         load_default=120.0, dump_default=120.0, validate=Range(min=10, max=400)

@@ -16,9 +16,9 @@ class AudioStreamComponentConfig(BaseComponentConfig):
     sensitivity: float = 1.0
     beats_per_pattern: int = 4
     sample_rate: int = 44100
-    source: str = "synth"  # synth | pulse (реальные устройства — этап 2+)
+    source: str = "synth"  # synth | pulse | wasapi (WASAPI loopback — Windows)
     synth_bpm: float = 120.0
-    device: str | None = None  # имя monitor-источника (source=pulse)
+    device: str | None = None  # имя monitor-источника / loopback-микрофона
     follow_bpm: bool = False  # timeline слушает измеренный BPM (этап 3+)
 
     def __post_init__(self) -> None:
