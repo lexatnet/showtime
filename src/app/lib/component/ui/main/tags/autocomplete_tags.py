@@ -13,6 +13,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.lib.i18n import _
+
 from .flow_layout import FlowLayout
 from .tag_capsule import TagCapsule
 
@@ -48,7 +50,7 @@ class AutoCompleteTagsWidget(QWidget):
         self.container_layout.setContentsMargins(4, 4, 4, 4)
 
         self.line_edit = QLineEdit()
-        self.line_edit.setPlaceholderText("Type a tag...")
+        self.line_edit.setPlaceholderText(_("Type a tag..."))
         self.line_edit.setFrame(False)
         self.line_edit.setMinimumWidth(100)
         self.line_edit.installEventFilter(self)
@@ -208,6 +210,14 @@ class AutoCompleteTagsWidget(QWidget):
         """Cleans internal storage index matrices upon removing elements."""
         if text in self.tags_list:
             self.tags_list.remove(text)
+            # капсула обязана уйти из layout: remove_tag может быть вызван
+            # и вне пути on_close_clicked (например, set_tags/программно)
+            for w in self._get_tag_widgets():
+                if w.text == text:
+                    self.container_layout.removeWidget(w)
+                    w.setParent(None)
+                    w.deleteLater()
+                    break
             self.update_completer()
             self.tags_changed.emit(self.tags_list)
 
@@ -218,6 +228,22 @@ class AutoCompleteTagsWidget(QWidget):
     def trigger_remove_tag(self, text: str) -> None:
         self.remove_tag(text=text)
         self.line_edit.setFocus()
+
+    def set_tags(self, tags: List[str]) -> None:
+        """Заменить весь список тегов (программное заполнение формы).
+
+        В отличие от commit_tag/add_initial_tag не эмитит ``tags_changed``
+        и снимает выделение: используется при смене слайда, когда внешние
+        слушатели не должны считать это правкой пользователя.
+        """
+        for w in self._get_tag_widgets():
+            self.container_layout.removeWidget(w)
+            w.setParent(None)
+            w.deleteLater()
+        self.tags_list = []
+        self._selected_tag_index = -1
+        for tag in tags or []:
+            self.add_initial_tag(tag.strip())
 
     def get_tags(self) -> List[str]:
         """Returns the current list of confirmed tags."""

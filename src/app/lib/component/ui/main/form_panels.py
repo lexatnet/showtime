@@ -11,12 +11,18 @@
 метаданные слайда и эмитящий их сохранение через callback окна.
 """
 
-from typing import TYPE_CHECKING, Any, Callable, Dict, Optional
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QPushButton, QVBoxLayout
+from PySide6.QtWidgets import (
+    QComboBox,
+    QHBoxLayout,
+    QPushButton,
+    QVBoxLayout,
+)
 
 from app.lib.component.ui.main.base_layout_widget import BaseLayoutWidget
+from app.lib.component.ui.main.tags.autocomplete_tags import AutoCompleteTagsWidget
 from app.lib.dto.component.metadata.metadata import Metadata
 from app.lib.i18n import _
 
@@ -25,24 +31,28 @@ if TYPE_CHECKING:
 
 
 class SlideMetadataForm(BaseLayoutWidget):
-    """Форма метаданных текущего слайда: теги (строкой) и оценка.
+    """Форма метаданных текущего слайда: теги (капсулы) и оценка.
 
-    Незаполненный тег/оценка не меняют соответствующее поле. Сохранение
-    через :meth:`set_save_callback` (окно подключает push_slide_metadata).
+    Теги редактируются тем же виджетом, что и в диалоге тегирования
+    (:class:`AutoCompleteTagsWidget`): капсулы с автодополнением по
+    подсказкам (недавние + базовые из хранилища метаданных). Незаполненная
+    оценка не меняет поле; теги сохраняются как показано в форме.
+    Сохранение через :meth:`set_save_callback` (окно подключает
+    push_slide_metadata).
     """
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         self._metadata: Optional[Metadata] = None
         self._save_callback: Optional[Callable[[Metadata], None]] = None
+        self._suggestions_provider: Optional[Callable[[], List[str]]] = None
         self._init_ui()
         self._apply_styles()
 
     def _init_ui(self) -> None:
         layout = QVBoxLayout(self)
-        self._tags_edit = QComboBox(self)
-        self._tags_edit.setEditable(True)
-        layout.addWidget(self._tags_edit)
+        self._tags_widget = AutoCompleteTagsWidget(parent=self)
+        layout.addWidget(self._tags_widget)
 
         self._rate_combo = QComboBox(self)
         self._rate_combo.addItem("—", None)
@@ -71,14 +81,27 @@ class SlideMetadataForm(BaseLayoutWidget):
         """Колбэк сохранения (окно подключает push_slide_metadata)."""
         self._save_callback = callback
 
+    def set_suggestions_provider(
+        self, provider: Callable[[], List[str]] | None
+    ) -> None:
+        """Поставщик подсказок тегов (окно отдаёт TagsController.suggestions)."""
+        self._suggestions_provider = provider
+
+    def _refresh_suggestions(self) -> None:
+        """Обновить подсказки автодополнения (свежие на момент вызова)."""
+        if self._suggestions_provider is not None:
+            self._tags_widget.suggestions = list(self._suggestions_provider())
+            self._tags_widget.update_completer()
+
     def on_slide_metadata(self, metadata: Optional[Metadata]) -> None:
         """Отразить метаданные текущего слайда (None — очистить форму)."""
         self._metadata = metadata
+        self._refresh_suggestions()
         if metadata is None:
-            self._tags_edit.setEditText("")
+            self._tags_widget.set_tags([])
             self._rate_combo.setCurrentIndex(0)
             return
-        self._tags_edit.setEditText(" ".join(metadata.tags or []))
+        self._tags_widget.set_tags(metadata.tags or [])
         rate = metadata.rate
         index = self._rate_combo.findData(rate) if rate is not None else 0
         self._rate_combo.setCurrentIndex(index if index >= 0 else 0)
@@ -87,11 +110,7 @@ class SlideMetadataForm(BaseLayoutWidget):
         """Применить: правка метаданных + сохранение через колбэк."""
         if self._metadata is None or self._save_callback is None:
             return
-        tags_text = self._tags_edit.currentText().strip()
-        if tags_text:
-            self._metadata.tags = [
-                tag for tag in tags_text.replace(",", " ").split() if tag
-            ]
+        self._metadata.tags = list(self._tags_widget.get_tags())
         rate = self._rate_combo.currentData()
         if rate is not None:
             self._metadata.rate = int(rate)

@@ -79,6 +79,9 @@ msgstr "Метаданные слайда"
 msgid "Save"
 msgstr "Сохранить"
 
+msgid "Type a tag..."
+msgstr "Добавить тег..."
+
 # --- редактор оверлея runtime (overlay_editor.py) ---
 msgid "Apply"
 msgstr "Применить"

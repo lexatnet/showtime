@@ -194,6 +194,9 @@ class MainWindow(QMainWindow):
         )
         if self.slide_metadata_form_widget is not None:
             self.slide_metadata_form_widget.set_save_callback(self.push_slide_metadata)
+            self.slide_metadata_form_widget.set_suggestions_provider(
+                lambda: self.tags_suggestions
+            )
             self.slide_metadata_form_widget.on_slide_metadata(self._slide_metadata)
 
         # стартовое состояние видимости оверлея (после заполнения реестра)
@@ -834,6 +837,9 @@ class MainWindow(QMainWindow):
         self.slide_metadata_form_widget = cast(SlideMetadataForm | None, form)
         if form is not None and self.slide_metadata_form_widget is not None:
             self.slide_metadata_form_widget.set_save_callback(self.push_slide_metadata)
+            self.slide_metadata_form_widget.set_suggestions_provider(
+                lambda: self.tags_suggestions
+            )
 
     def _registry_or_none(self, registry: dict, key: str):
         """Виджет реестра, если он реально размещён (панель или оверлей)."""

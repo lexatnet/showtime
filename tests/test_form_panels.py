@@ -2,6 +2,7 @@
 
 from app.lib.component.ui.main.form_panels import SlideMetadataForm
 from app.lib.component.ui.main.main_window import MainWindow
+from app.lib.component.ui.main.tags.autocomplete_tags import AutoCompleteTagsWidget
 from app.lib.config.component.ui.main.schema import MainUIComponentConfigSchema
 from app.lib.dto.component.metadata.metadata import Metadata
 
@@ -49,8 +50,30 @@ class TestSlideMetadataForm:
         form = SlideMetadataForm()
         metadata = Metadata(id="slide1", tags=["a", "b"], rate=7)
         form.on_slide_metadata(metadata)
-        assert form._tags_edit.currentText() == "a b"
+        assert form._tags_widget.get_tags() == ["a", "b"]
+        assert form._tags_widget.tags_list == ["a", "b"]
         assert form._rate_combo.currentData() == 7
+        form.deleteLater()
+
+    def test_on_slide_metadata_none_clears(self, qapp):
+        form = SlideMetadataForm()
+        form.on_slide_metadata(Metadata(id="s1", tags=["a"], rate=1))
+        form.on_slide_metadata(None)
+        assert form._tags_widget.get_tags() == []
+        assert form._rate_combo.currentData() is None
+        form.deleteLater()
+
+    def test_suggestions_provider(self, qapp):
+        """on_slide_metadata подтягивает свежие подсказки от поставщика."""
+        form = SlideMetadataForm()
+        pool: list = []
+        form.set_suggestions_provider(lambda: pool)
+        pool[:] = ["base", "arch"]
+        form.on_slide_metadata(Metadata(id="s", tags=[], rate=None))
+        assert form._tags_widget.suggestions == ["base", "arch"]
+        pool[:] = ["base", "arch", "extra"]
+        form.on_slide_metadata(Metadata(id="s", tags=["base"], rate=None))
+        assert form._tags_widget.suggestions == ["base", "arch", "extra"]
         form.deleteLater()
 
     def test_apply_saves_tags_and_rate(self, qapp):
@@ -59,12 +82,34 @@ class TestSlideMetadataForm:
         form.on_slide_metadata(metadata)
         saved: list = []
         form.set_save_callback(saved.append)
-        form._tags_edit.setEditText("x, y  z")
+        form._tags_widget.commit_tag("x")
+        form._tags_widget.commit_tag("y")
         form._rate_combo.setCurrentIndex(3)  # оценка 3 (индекс 0 — «—»)
         form._on_apply()
         assert len(saved) == 1
-        assert metadata.tags == ["x", "y", "z"]
+        assert metadata.tags == ["x", "y"]
         assert metadata.rate == 3
+
+    def test_apply_removes_tags(self, qapp):
+        """Убранные в форме капсулы удаляются из метаданных при сохранении."""
+        form = SlideMetadataForm()
+        metadata = Metadata(id="slide1", tags=["a", "b"], rate=None)
+        form.on_slide_metadata(metadata)
+        form.set_save_callback(lambda m: None)
+        form._tags_widget.remove_tag("a")
+        form._on_apply()
+        assert metadata.tags == ["b"]
+        form.deleteLater()
+
+    def test_set_tags_does_not_emit_changed(self, qapp):
+        """Программное заполнение не считается правкой пользователя."""
+        widget = AutoCompleteTagsWidget(suggestions=["a", "b"])
+        fired: list = []
+        widget.tags_changed.connect(fired.append)
+        widget.set_tags(["a", "c"])
+        assert widget.get_tags() == ["a", "c"]
+        assert fired == []
+        widget.deleteLater()
 
     def test_apply_without_metadata_noop(self, qapp):
         form = SlideMetadataForm()
@@ -86,13 +131,7 @@ class TestPlacement:
     def test_form_in_dock_panel(self, qapp):
         """Форма в docks.widgets: живёт в панели, получает метаданные."""
         window = _load_window(
-            {
-                "docks": {
-                    "widgets": [
-                        {"type": "slide_metadata_form", "area": "right"}
-                    ]
-                }
-            }
+            {"docks": {"widgets": [{"type": "slide_metadata_form", "area": "right"}]}}
         )
         qapp.processEvents()
         assert "slide_metadata_form" in window.docks
@@ -106,7 +145,7 @@ class TestPlacement:
         assert isinstance(tabs, QTabWidget) and tabs.indexOf(form) != -1  # type: ignore[arg-type]
         # проброс slide_metadata -> форма
         window.slide_metadata = Metadata(id="s1", tags=["t"], rate=3)
-        assert form._tags_edit.currentText() == "t"
+        assert form._tags_widget.get_tags() == ["t"]
         # форма сохраняет через push_slide_metadata (spy на сигнал)
         spy: list = []
         window.signal_set_slide_metadata.connect(spy.append)
@@ -130,6 +169,20 @@ class TestPlacement:
         assert window.overlay in chain
         window.deleteLater()
 
+    def test_form_gets_suggestions_provider(self, qapp):
+        """Окно подключает поставщик подсказок к форме (панель)."""
+        window = _load_window(
+            {"docks": {"widgets": [{"type": "slide_metadata_form", "area": "left"}]}}
+        )
+        qapp.processEvents()
+        form = window.slide_metadata_form_widget
+        assert form is not None
+        window.on_all_tags(["base1"])
+        window.slide_metadata = Metadata(id="s", tags=[], rate=None)
+        qapp.processEvents()
+        assert form._tags_widget.suggestions == ["base1"]
+        window.deleteLater()
+
     def test_modal_fallback_when_not_placed(self, qapp, monkeypatch):
         """Форма не размещена: show_tags_dialog идёт модальным путём."""
         window = _load_window({"overlay": _OVERLAY})
@@ -147,11 +200,7 @@ class TestPlacement:
     def test_modal_suppressed_when_form_placed(self, qapp, monkeypatch):
         """Форма размещена в панели: модальный путь НЕ вызывается."""
         window = _load_window(
-            {
-                "docks": {
-                    "widgets": [{"type": "slide_metadata_form", "area": "left"}]
-                }
-            }
+            {"docks": {"widgets": [{"type": "slide_metadata_form", "area": "left"}]}}
         )
         window.slide_metadata = Metadata(id="s", tags=[], rate=None)
         called: list = []
@@ -183,8 +232,11 @@ class TestPlacement:
         window = _load_window({"overlay": _OVERLAY})
         qapp.processEvents()
         component = MainUIComponentConfigSchema().load(
-            {"name": "ui", "type": "ui_main", "main_window":
-             {"overlay": _OVERLAY_WITH_FORM}}
+            {
+                "name": "ui",
+                "type": "ui_main",
+                "main_window": {"overlay": _OVERLAY_WITH_FORM},
+            }
         )
         window.apply_overlay_config(component.main_window.overlay)
         qapp.processEvents()
