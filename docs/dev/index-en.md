@@ -6,6 +6,6 @@
 * [Environment](environment/index-en.md)
 * [Requirements](requirements/index-en.md)
 * [Build](build/index-en.md)
-* [Release process](release-propcess/index-en.md)
+* [Release process](release-process/index-en.md)
 * [How to](howto/index-en.md)
 * [Documentation conventions](documentation/index-en.md)

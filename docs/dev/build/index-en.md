@@ -261,7 +261,7 @@ real windows console does not have this issue.)
 ## Release
 
 Artifact naming convention (see the
-[release process](../release-propcess/index.md)):
+[release process](../release-process/index.md)):
 
 - `showtime-<tag>.windows.x64.exe`
 - `showtime-<tag>.linux.x64.bin`

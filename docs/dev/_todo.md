@@ -13,7 +13,7 @@
 4. Оверлей-редактор растёт: overlay_editor.py ~1000+ строк — контроллер + модель + мини-DnD в одном модуле, кандидат на тот же decomposition-паттерн, что уже применён к MainWindow.
 
 Документация
-5. Гайды хороши и синхронизируются программно, но: en-заглушки остаются в dev/environment и dev/howto/gitflic-runner; docs/dev/release-propcess — опечатка в имени каталога (расползётся по ссылкам); tmp.md в корне репозитория — черновик, не убран.
+5. Гайды хороши и синхронизируются программно, но: en-заглушки остаются в dev/environment и dev/howto/gitflic-runner; docs/dev/release-process — опечатка в имени каталога (расползётся по ссылкам); tmp.md в корне репозитория — черновик, не убран.
 6. README/примеры описывают «штатный» конфиг, а живой pics-конфиг gitignored — расхождение «документация ≠ фактическая раскладка» известное, но не зафиксированное как гейт.
 
 Автоматизация
@@ -54,7 +54,11 @@
   `-m "not env_dependent and not flaky"` (локальный полный прогон маркеры
   сохраняет). shellcheck чисто; локально гейт exit=0, pytest 839 passed +
   3 deselected.
-- К4. Гигиена: .gitignore pidfile/pycache, убрать tmp.md, переименовать release-propcess → release-process (правка ссылок, check-docs/mkdocs strict после).
+- [x] К4. Гигиена. Факт 2026-09-30: .gitignore уже содержал pidfile.pid/tmp.md —
+  файлы были untracked, удалены из корня (tmp.md пустой, pidfile живой рантайм);
+  docs/dev/release-propcess → release-process (git mv, ссылки в index-ru/en,
+  build/index-ru/en, scripts/release.py, _todo.md — заменены, остатков нет);
+  check-docs.py OK.
 - К5. Документация: en-заглушки → переводы или явный аудит-статус; финализация записи «pics-конфиг ≠ пример» в docs.
 - К6. Декомпозиция overlay_editor.py (модель/контроллер/миникарта-DnD) — отдельный подтверждаемый этап, только после К1–К3.
 

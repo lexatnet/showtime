@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Помощник релиза showtime: автоматизирует шаги из docs/dev/release-propcess.
+"""Помощник релиза showtime: автоматизирует шаги из docs/dev/release-process.
 
 Каждому шагу соответствует свой флаг; без флагов скрипт ничего не делает.
 Каждый шаг идемпотентен: повторный запуск пропускает уже сделанное.
@@ -13,7 +13,7 @@
     pipenv run python scripts/release.py --tag v0.0.2-alpha \
         --create-release --upload-artifacts --publish-release
 
-Документация процесса: docs/dev/release-propcess/index-ru.md
+Документация процесса: docs/dev/release-process/index-ru.md
 """
 
 import argparse

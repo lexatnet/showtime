@@ -259,7 +259,7 @@ WINEPREFIX=~/wine110-prefix ~/wine110/opt/opt/wine-devel/bin/wine \
 
 ## Релиз
 
-Конвенция имён артефактов (см. [release process](../release-propcess/index.md)):
+Конвенция имён артефактов (см. [release process](../release-process/index.md)):
 
 - `showtime-<tag>.windows.x64.exe`
 - `showtime-<tag>.linux.x64.bin`
