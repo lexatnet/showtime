@@ -202,6 +202,13 @@ behaviour may differ.
     `SHOWTIME_WINE_PREFIX` to the matching prefix. Mixing a prefix of
     one wine with the binary of another is a source of
     `init_sys_streams` and other mysterious crashes.
+12. **Data files read by code relative to `__file__`** (e.g.
+    `app/ui/tokens.py` reads `docs/dev/design/tokens.json`): a onefile
+    exe has no such paths — the code must resolve them via
+    `sys._MEIPASS` (as a candidate, not a crash: see `tokens.py`,
+    `i18n.py`, `theme.py`), and `build.py` must put the file into the
+    bundle via `--add-data ...;docs/dev/design`. Add every such file to
+    BOTH branches of `pyinstaller_command` (linux and wine).
 
 ## Build smoke tests
 

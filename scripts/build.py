@@ -113,6 +113,9 @@ def pyinstaller_command(target: str) -> list[str]:
             f"{SRC_DIR / 'app' / 'ui' / 'showtime.qss'}{os.pathsep}app/ui",
             "--add-data",
             f"{SRC_DIR / 'app' / 'ui' / 'showtime-light.qss'}{os.pathsep}app/ui",
+            # дизайн-токены: app/ui/tokens.py в рантайме читает tokens.json
+            "--add-data",
+            f"{PROJECT_DIR / 'docs' / 'dev' / 'design' / 'tokens.json'}{os.pathsep}docs/dev/design",
             # переводы UI (locale/ru/LC_MESSAGES/showtime.mo), если собраны
             *(
                 (
@@ -141,6 +144,8 @@ def pyinstaller_command(target: str) -> list[str]:
             "app\\ui\\showtime.qss;app/ui",
             "--add-data",
             "app\\ui\\showtime-light.qss;app/ui",
+            "--add-data",
+            "docs\\dev\\design\\tokens.json;docs/dev/design",
             "--add-data",
             "locale;locale",
             "src\\main.py",
@@ -197,6 +202,12 @@ def _build_windows_via_wine(env: dict[str, str]) -> None:
     # Запуск через python -m PyInstaller, а не Scripts\pyinstaller.exe:
     # последний — zip-shim, ShellExecuteEx под wine не может его запустить
     # (нет файловой ассоциации для exe-скриптов pip).
+    # переводы UI (locale/<lang>/LC_MESSAGES/showtime.mo), если собраны
+    locale_line = (
+        f"     '--add-data', r'{project_w}\\locale;locale',\n"
+        if (PROJECT_DIR / "locale").exists()
+        else ""
+    )
     build_script.write_text(
         "import subprocess\n"
         "log = open(r'Z:" + str(log_path).replace("/", "\\") + "', 'w')\n"
@@ -205,6 +216,9 @@ def _build_windows_via_wine(env: dict[str, str]) -> None:
         f"     '--onefile', '--name', 'showtime.exe',\n"
         f"     '--add-data', r'{project_w}\\src\\app\\ui\\showtime.qss;app/ui',\n"
         f"     '--add-data', r'{project_w}\\src\\app\\ui\\showtime-light.qss;app/ui',\n"
+        # дизайн-токены: app/ui/tokens.py в рантайме читает через sys._MEIPASS
+        f"     '--add-data', r'{project_w}\\docs\\dev\\design\\tokens.json;docs/dev/design',\n"
+        f"{locale_line}"
         f"     '--distpath', r'{project_w}\\dist',\n"
         f"     '--workpath', r'C:pyi-work',\n"
         f"     '--specpath', r'C:pyi-work',\n"

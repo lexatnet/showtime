@@ -9,13 +9,24 @@
 """
 
 import json
+import sys
 from functools import lru_cache
 from pathlib import Path
 
-_TOKENS_PATH = (
+_TOKENS_REPO_PATH = (
     Path(__file__).resolve().parents[3] / "docs" / "dev" / "design" / "tokens.json"
 )
 _THEME = "dark"
+
+
+def _tokens_path() -> Path:
+    """Путь к tokens.json: PyInstaller (MEIPASS) или репозиторий."""
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidate = Path(meipass) / "docs" / "dev" / "design" / "tokens.json"
+        if candidate.exists():
+            return candidate
+    return _TOKENS_REPO_PATH
 
 
 def set_theme(theme: str) -> None:
@@ -33,7 +44,7 @@ def current_theme() -> str:
 
 def _load_all() -> dict:
     """Полный tokens.json (без кеша — кешуется выше по теме)."""
-    return json.loads(_TOKENS_PATH.read_text(encoding="utf-8"))
+    return json.loads(_tokens_path().read_text(encoding="utf-8"))
 
 
 @lru_cache(maxsize=2)

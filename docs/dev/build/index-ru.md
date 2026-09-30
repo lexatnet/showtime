@@ -201,6 +201,13 @@ pipenv run python scripts/build.py --target windows
     `SHOWTIME_WINE_PREFIX` на соответствующий префикс. Смешивать
     префикс одного wine с бинарём другого — источник
     `init_sys_streams` и прочих загадочных падений.
+12. **Данные, читаемые кодом по пути от `__file__`** (например
+    `app/ui/tokens.py` читает `docs/dev/design/tokens.json`): в onefile
+    exe таких путей нет — код обязан резолвить их через
+    `sys._MEIPASS` (кандидатом, не падением: см. `tokens.py`,
+    `i18n.py`, `theme.py`), а `build.py` — класть файл в бандл через
+    `--add-data ...;docs/dev/design`. Каждый такой файл добавляйте в
+    ОБЕ ветки `pyinstaller_command` (linux и wine).
 
 ## smoke-тесты сборки
 
