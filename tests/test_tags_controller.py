@@ -64,6 +64,158 @@ def test_on_all_tags_loads_base_suggestions(ui):
     assert window.tags_suggestions == ["recent", "old", "old.a"]
 
 
+def test_second_vote_does_not_open_second_dialog(ui, monkeypatch):
+    """Повторный вызов при открытом диалоге не создаёт второй (синглтон)."""
+    from PySide6.QtWidgets import QDialog
+
+    import app.lib.component.ui.main.tags_controller as tags_module
+
+    window = ui.ui_main_window
+    window.set_slide_metadata(Metadata(id="a.png"))
+
+    opened = []
+
+    def fake_run(dialog, memo):  # сигнатура run_dialog_with_geometry
+        opened.append(dialog)
+        if len(opened) == 1:
+            # как второй шорткат при уже открытом диалоге
+            window.vote_slide()
+            window.show_tags_dialog()
+        return QDialog.DialogCode.Rejected
+
+    monkeypatch.setattr(tags_module, "run_dialog_with_geometry", fake_run)
+
+    window.vote_slide()
+    assert len(opened) == 1, "должен существовать только один диалог"
+
+
+def test_vote_result_discarded_when_slide_changed(ui, monkeypatch):
+    """Смена слайда во время диалога: оценка не пишется в метаданные."""
+    from PySide6.QtWidgets import QDialog
+
+    import app.lib.component.ui.main.tags_controller as tags_module
+
+    window = ui.ui_main_window
+    first = Metadata(id="a.png")
+    window.set_slide_metadata(first)
+    pushed: list[Metadata] = []
+    window.signal_set_slide_metadata.connect(pushed.append)
+
+    def fake_run(dialog, memo):
+        # слайд переключили, пока диалог был открыт
+        window.set_slide_metadata(Metadata(id="b.png"))
+        return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(tags_module, "run_dialog_with_geometry", fake_run)
+
+    window.vote_slide()
+    assert pushed == []
+    assert first.rate == 0
+
+
+def test_tags_dialog_closes_when_slide_changes(ui, qapp):
+    """Открытый диалог закрывается сам, когда окно переходит на другой слайд."""
+    # pylint: disable-next=import-outside-toplevel
+    from PySide6.QtCore import QTimer
+
+    window = ui.ui_main_window
+    window.set_slide_metadata(Metadata(id="a.png"))
+    events: list[str] = []
+
+    def change_slide():
+        events.append("change")
+        window.set_slide_metadata(Metadata(id="b.png"))
+
+    def watchdog():
+        # страховка от зависания: если диалог не закрылся сам — прибиваем
+        events.append("watchdog")
+        active = qapp.activeModalWidget()
+        if active is not None:
+            active.reject()
+
+    QTimer.singleShot(0, change_slide)
+    QTimer.singleShot(5000, watchdog)
+    window.show_tags_dialog()
+    assert events == ["change"], "диалог должен закрыться сменой слайда"
+
+
+def test_escape_closes_tags_dialog_and_keeps_fullscreen(ui, qapp):
+    """Esc в диалоге тегов закрывает диалог, а не полный экран.
+
+    После закрытия диалога Esc снова обслуживает шорткат окна (выход из
+    полного экрана) — проверяется здесь же продолжением сценария.
+    """
+    # pylint: disable-next=import-outside-toplevel
+    from PySide6.QtCore import QEvent, Qt, QTimer
+
+    # pylint: disable-next=import-outside-toplevel
+    from PySide6.QtGui import QKeyEvent
+
+    from app.lib.component.ui.main.shortcut_engine import ShortcutEngine
+    from app.lib.dto.component.ui.main.config import (
+        MainUIMainWindowConfig,
+        MainUIMainWindowShortcutConfig,
+    )
+
+    window = ui.ui_main_window
+    window.set_slide_metadata(Metadata(id="a.png"))
+    engine = ShortcutEngine(
+        window,
+        window,
+        MainUIMainWindowConfig(
+            shortcuts=[
+                MainUIMainWindowShortcutConfig(
+                    trigger="StandardKey.Cancel", action="cancel_action", script=None
+                )
+            ]
+        ),
+    )
+    engine.create_shortcuts()
+    window.show()
+    qapp.processEvents()
+    window.enter_fullscreen_clean()
+    qapp.processEvents()
+
+    events: list[str] = []
+
+    def send_esc() -> None:
+        dialog = qapp.activeModalWidget()
+        events.append(type(dialog).__name__ if dialog is not None else "none")
+        if dialog is not None:
+            qapp.notify(
+                dialog,
+                QKeyEvent(
+                    QEvent.Type.KeyPress,
+                    Qt.Key.Key_Escape,
+                    Qt.KeyboardModifier.NoModifier,
+                ),
+            )
+        QTimer.singleShot(5000, watchdog)
+
+    def watchdog() -> None:
+        events.append("watchdog")
+        active = qapp.activeModalWidget()
+        if active is not None:
+            active.reject()
+
+    try:
+        QTimer.singleShot(0, send_esc)
+        window.show_tags_dialog()
+        assert events == ["TagsInputDialog"], "диалог должен быть и закрыться"
+        assert window.fullscreen_controller.is_fullscreen, "Esc не должен был выйти"
+
+        # диалог закрыт — Esc снова выходит из полного экрана
+        qapp.notify(
+            qapp.focusWidget() or window,
+            QKeyEvent(
+                QEvent.Type.KeyPress, Qt.Key.Key_Escape, Qt.KeyboardModifier.NoModifier
+            ),
+        )
+        assert not window.fullscreen_controller.is_fullscreen
+    finally:
+        qapp.removeEventFilter(engine)
+
+
 def test_metadata_all_tags_signal_delivers_to_window(ui):
     """Сигнал all_tags канала доходит до окна (сквозной)."""
     from app.lib.channel.metadata_control import AllTagsResponse

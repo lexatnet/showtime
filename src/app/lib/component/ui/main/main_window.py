@@ -73,6 +73,9 @@ class MainWindow(QMainWindow):
     signal_slide_metadata = Signal(Metadata)
     signal_unset_slide_metadata = Signal()
     signal_set_slide_metadata = Signal(Metadata)
+    #: смена объекта метаданных (слайд переключён/метаданные перезагружены);
+    #: аргумент — Metadata, которой окно стало соответствовать (object)
+    signal_slide_metadata_changed = Signal(object)
     signal_display_next_slide = Signal()
     signal_display_previous_slide = Signal()
     signal_tap = Signal()
@@ -1014,6 +1017,9 @@ class MainWindow(QMainWindow):
             self._slide_metadata = value
             if self.slide_metadata_form_widget is not None:
                 self.slide_metadata_form_widget.on_slide_metadata(value)
+            # открытые модальные диалоги (рейтинг/теги) относятся к прошлому
+            # слайду — контроллер закрывает их по этому сигналу
+            self.signal_slide_metadata_changed.emit(value)
 
     def set_slide_metadata(self, val: None | Metadata) -> None:
         """Установить метаданные слайда.

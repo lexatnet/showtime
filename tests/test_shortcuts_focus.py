@@ -42,6 +42,10 @@ def env(qapp):
     window.signal_display_previous_slide.connect(lambda: calls.append("prev"))
     window.signal_toggle_pause.connect(lambda: calls.append("pause"))
 
+    # cancel_action биндится на метод окна при create_shortcuts — подменяем
+    # его ДО сборки дерева, чтобы видеть вызовы через calls
+    window.cancel_action = lambda: calls.append("cancel")
+
     config = MainUIMainWindowConfig(
         shortcuts=[
             MainUIMainWindowShortcutConfig(trigger=trigger, action=action, script=None)
@@ -50,6 +54,7 @@ def env(qapp):
                 ("Left", "display_previous_slide"),
                 ("Space", "toggle_pause"),
                 ("B", "tap_tempo"),
+                ("StandardKey.Cancel", "cancel_action"),
             )
         ]
     )
@@ -99,6 +104,59 @@ def test_shortcut_override_accepted_for_own_keys(env, qapp):
     )
     qapp.notify(view, event)
     assert event.isAccepted()
+
+
+def test_escape_in_dialog_does_not_reach_window_action(env, qapp):
+    """Esc в модальном диалоге не срабатывает как шорткат окна.
+
+    Регрессия: фильтр на QApplication видел нажатия диалога рейтинга/тегов,
+    и Esc вместо закрытия диалога вызывал cancel_action — полный экран
+    выключался, а диалог оставался.
+    """
+    # pylint: disable-next=import-outside-toplevel
+    from PySide6.QtWidgets import QDialog, QLabel
+
+    window, view, calls = env
+    window.show()
+    qapp.processEvents()
+    window.enter_fullscreen_clean()
+    qapp.processEvents()
+    assert window.fullscreen_controller.is_fullscreen
+
+    dialog = QDialog(window)
+    label = QLabel("in dialog", dialog)
+    dialog.show()
+    qapp.processEvents()
+
+    _press(qapp, label, Qt.Key.Key_Escape)
+    assert calls == [], "Esc в диалоге не должен уходить в шорткат окна"
+    assert window.fullscreen_controller.is_fullscreen
+
+    dialog.close()
+    # вне диалога Esc по-прежнему выходит из полного экрана
+    _press(qapp, view, Qt.Key.Key_Escape)
+    assert calls == ["cancel"]
+
+
+def test_escape_in_floating_dock_still_works(env, qapp):
+    """Откреплённая dock-панель — часть показа: её нажатия ловит движок.
+
+    Исключение по окну-адресату не должно глушить шорткаты в плавающих
+    панелях (их parentWidget — главное окно).
+    """
+    # pylint: disable-next=import-outside-toplevel
+    from PySide6.QtWidgets import QDockWidget, QLabel
+
+    window, _view, calls = env
+    dock = QDockWidget("panel", window)
+    label = QLabel("in dock", dock)
+    dock.setWidget(label)
+    dock.setFloating(True)
+    dock.show()
+    qapp.processEvents()
+
+    _press(qapp, label, Qt.Key.Key_Space)
+    assert calls == ["pause"]
 
 
 def test_letters_typeable_in_line_edit(env, qapp):

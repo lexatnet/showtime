@@ -34,6 +34,7 @@ from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
     QApplication,
+    QDockWidget,
     QLineEdit,
     QPlainTextEdit,
     QTextEdit,
@@ -299,11 +300,49 @@ class ShortcutEngine(QObject):
             return
         app.installEventFilter(self)
 
+    def _belongs_to_window(self, obj) -> bool:
+        """Событие адресовано главному окну (или его панели), а не диалогу?
+
+        Фильтр стоит на QApplication и получает нажатия ВСЕХ окон, включая
+        модальные диалоги поверх полноэкранного показа. Без этой проверки
+        Esc в диалоге рейтинга/тегов уходил в cancel_action и выключал
+        полный экран вместо закрытия диалога: диалог ждал Esc, а шорткат
+        срабатывал первым.
+
+        Своими считаются главное окно, его дети (дисплей, оверлей) и
+        откреплённые dock-панели (их parentWidget — главное окно).
+        Остальные окна (диалоги, окно конфигурации) чужие.
+
+        Args:
+            obj: Объект-адресат события.
+
+        Returns:
+            True, если нажатие обслуживает главное окно показа.
+        """
+        if not isinstance(obj, QWidget):
+            # QWindow/сцена: прежнее поведение (проверить принадлежность нет
+            # возможности, а глушить шорткаты целиком нельзя)
+            return True
+        widget: QWidget | None = obj
+        while widget is not None:
+            if widget is self._window:
+                return True
+            if widget.isWindow():
+                return (
+                    isinstance(widget, QDockWidget)
+                    and widget.parentWidget() is self._window
+                )
+            widget = widget.parentWidget()
+        return False
+
     def eventFilter(  # pylint: disable=invalid-name,unused-argument
         self, obj, event
     ) -> bool:
         """Перехват нажатий клавиш: сопоставить с деревом шорткатов."""
-        if event.type() == QEvent.Type.ShortcutOverride and self._roots:
+        # нажатие в диалоге/другом окне обслуживает само окно: Esc закрывает
+        # диалог, а не выключает полный экран, и шорткаты там не работают
+        own_event = self._belongs_to_window(obj)
+        if own_event and event.type() == QEvent.Type.ShortcutOverride and self._roots:
             # Стрелки — встроенные QShortcut-ы скроллинга QGraphicsView/
             # QScrollBar: Qt шлёт ShortcutOverride, скроллбар его принимает,
             # и KeyPress до нашего фильтра не доходит. Если клавиша — наш
@@ -315,7 +354,7 @@ class ShortcutEngine(QObject):
             if combo in self._roots:
                 event.accept()
             return False
-        if event.type() != QEvent.Type.KeyPress or not self._roots:
+        if not own_event or event.type() != QEvent.Type.KeyPress or not self._roots:
             return False
         combo = _canonical_combo(int(event.modifiers().value), int(event.key()))
         if self._is_typing_context(obj) and not (

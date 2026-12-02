@@ -2,8 +2,6 @@
 /dist/
 *.spec
 scripts/config.sh
-showtime-metadata.json
-showtime-config.json
 __pycache__
 .pytest_cache
 .mypy_cache
@@ -11,8 +9,6 @@ __pycache__
 .venv
 
 pidfile.pid
-tmp.md
-showtime-config.pics.json
 locale/*/LC_MESSAGES/*.mo
 
 # pytest-cov
@@ -21,3 +17,8 @@ htmlcov/
 
 # mkdocs
 site/
+
+# директория для разного роза временных файлов
+.tmp/
+
+.plans/

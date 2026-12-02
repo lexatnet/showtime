@@ -5,7 +5,7 @@ from logging import Logger, LoggerAdapter, getLogger
 from typing import TYPE_CHECKING, Iterator
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtWidgets import QInputDialog
+from PySide6.QtWidgets import QDialog, QInputDialog
 
 from app.lib.dto.component.metadata.metadata import Metadata
 
@@ -20,9 +20,17 @@ if TYPE_CHECKING:
 class TagsController:
     """Модальные диалоги редактирования метаданных слайда.
 
-    Владеет подсказками тегов и геометрией диалога; на время диалога
+    Владеет подсказками тегов и геометрией диалогов; на время диалога
     ставит окно на паузу через переданный колбэк. Окно лишь делегирует
     сюда show_tags_dialog() и vote_slide().
+
+    Гарантии:
+
+    - одновременно открыт не более одного диалога контроллера: повторный
+      вызов при открытом диалоге поднимает существующий, а не создаёт второй;
+    - диалог относится к тому слайду, для которого открыт: при смене
+      метаданных (переключили слайд) открытый диалог закрывается, а
+      результат, пришедший после смены, не применяется.
     """
 
     def __init__(
@@ -40,6 +48,10 @@ class TagsController:
         self._logger = logger
         self._suggestions = TagsSuggestionsStore()
         self._geometry = GeometryMemo()
+        self._rate_geometry = GeometryMemo()
+        #: открытый диалог контроллера и метаданные, к которым он относится
+        self._active: tuple[QDialog, Metadata] | None = None
+        window.signal_slide_metadata_changed.connect(self._on_slide_metadata_changed)
 
     def set_base_tags(self, tags: list[str]) -> None:
         """Задать базовые подсказки (все теги из хранилища метаданных).
@@ -67,6 +79,61 @@ class TagsController:
             if was_paused:
                 self._window.toggle_pause()
 
+    def _raise_active_dialog(self) -> None:
+        """Поднять уже открытый диалог вместо создания второго."""
+        if self._active is None:
+            return
+        dialog = self._active[0]
+        self._logger.info("metadata dialog is already open — raising it")
+        dialog.raise_()
+        dialog.activateWindow()
+
+    def _run_dialog(
+        self, dialog: QDialog, metadata: Metadata, memo: GeometryMemo
+    ) -> int:
+        """Показать диалог как единственный активный и вернуть код выхода.
+
+        Args:
+            dialog: Модальный диалог контроллера.
+            metadata: Метаданные, к которым диалог относится.
+            memo: Хранилище геометрии этого диалога.
+
+        Returns:
+            Код QDialog (Accepted/Rejected).
+        """
+        self._active = (dialog, metadata)
+        try:
+            return run_dialog_with_geometry(dialog, memo)
+        finally:
+            self._active = None
+
+    def _on_slide_metadata_changed(self, value: object) -> None:
+        """Закрыть открытый диалог, если окно перешло на другие метаданные.
+
+        Диалог открывался для конкретного слайда; после переключения он
+        показывал бы чужие значения и записал бы их не туда — поэтому
+        закрывается (как отмена).
+
+        Args:
+            value: Метаданные, которым окно соответствует теперь.
+        """
+        if self._active is None:
+            return
+        dialog, metadata = self._active
+        if value is metadata:
+            return
+        self._logger.info("slide changed while metadata dialog is open — closing it")
+        dialog.reject()
+
+    def _is_current(self, metadata: Metadata) -> bool:
+        """Метаданные всё ещё принадлежат текущему слайду окна?"""
+        if self._window.slide_metadata is metadata:
+            return True
+        self._logger.warning(
+            "slide changed while metadata dialog was open — result discarded"
+        )
+        return False
+
     def show_tags_dialog(self, metadata: Metadata) -> None:
         """Модально отредактировать теги слайда и сохранить результат.
 
@@ -74,6 +141,9 @@ class TagsController:
             metadata: Метаданные текущего слайда (уже не None — это
                 проверяет окно перед делегированием).
         """
+        if self._active is not None:
+            self._raise_active_dialog()
+            return
         with self.pause_on():
             tags_list = metadata.tags if metadata.tags else []
 
@@ -87,11 +157,13 @@ class TagsController:
 
             self._geometry.restore(dialog)
             dialog.tags_widget.line_edit.setFocus()
+            if not self._is_current(metadata):
+                return
 
             # exec() blocks code progression until the dialog frame closes
-            if (
-                run_dialog_with_geometry(dialog, self._geometry)
-                == TagsInputDialog.DialogCode.Accepted
+            code = self._run_dialog(dialog, metadata, self._geometry)
+            if code == TagsInputDialog.DialogCode.Accepted and self._is_current(
+                metadata
             ):
                 selected_tags = dialog.get_selected_tags()
                 new_tags = [i for i in selected_tags if i not in tags_list]
@@ -105,15 +177,23 @@ class TagsController:
         Args:
             metadata: Метаданные текущего слайда (уже не None).
         """
+        if self._active is not None:
+            self._raise_active_dialog()
+            return
         with self.pause_on():
-            val, ok = QInputDialog.getInt(
-                self._window,
-                "slide rate",
-                "rate:",
-                value=metadata.rate,
-            )
-            if ok:
-                metadata.rate = val
+            dialog = QInputDialog(self._window)
+            dialog.setWindowTitle("slide rate")
+            dialog.setLabelText("rate:")
+            dialog.setInputMode(QInputDialog.InputMode.IntInput)
+            dialog.setIntValue(int(metadata.rate or 0))
+
+            self._rate_geometry.restore(dialog)
+            if not self._is_current(metadata):
+                return
+
+            code = self._run_dialog(dialog, metadata, self._rate_geometry)
+            if code == QDialog.DialogCode.Accepted and self._is_current(metadata):
+                metadata.rate = dialog.intValue()
                 self._window.push_slide_metadata(metadata)
 
 
