@@ -200,13 +200,20 @@ and the timeline clamps the adaptation to `bpm_min..bpm_max`. See
 To see in the UI what is being captured and whether beats are detected,
 add the `waveform_info` widget to `ui_main` (see
 [ui/main](../ui/main/index-en.md)): a live wave of the signal, a narrow
-detected-beat track on top, a red line on overload.
+detected-beat track on top, a timeline-generated beat track below, a red
+line on overload.
 
 The envelope arrives at the UI together with the detected beat of the same
 chunk: the beat marker is placed at the same wave point as the signal value,
 so no time-based synchronisation is needed. The alignment accuracy is one
 chunk (~12 ms at 44.1 kHz/512); the analyser's decision latency is not
 compensated.
+
+Detected beats are emitted to `beats_stream` with `origin: "audio"`; the
+`waveform_info` widget never puts them on the lower track again — that track
+shows only timeline beats (`origin: "timeline"`), which arrive
+asynchronously over the same channel. Without a timeline in the config the
+lower track stays empty — expected, not a capture defect.
 
 ## Runtime control
 

@@ -30,7 +30,7 @@ from app.lib.channel.beats_stream_timeline_control import (
     BeatsStreamTimelineControlStateData,
 )
 from app.lib.channel.slides_stream_control import SlidesStreamControlStateData
-from app.lib.dto.component.beats_stream.beat import Beat
+from app.lib.dto.component.beats_stream.beat import Beat, BeatOrigin
 from app.lib.dto.component.metadata.metadata import Metadata
 from app.lib.dto.component.slides_source.slide import Slide
 from app.lib.dto.component.ui.main.config import (
@@ -1038,13 +1038,19 @@ class MainWindow(QMainWindow):
         self.signal_set_slide_metadata.emit(data)
 
     def on_beat(self, beat: Beat) -> None:
-        """Пробросить бит в виджет информации о бите.
+        """Пробросить бит в виджеты информации и осциллограммы.
+
+        Генерируемый (таймлайн) бит дополнительно ставит маркер на нижнюю
+        дорожку осциллограммы; распознанный (аудио) туда не идёт — его
+        маркер уже пришёл вместе с чанком огибающей по audio_control.
 
         Args:
             beat: Данные бита.
         """
         if self.beat_info_widget:
             self.beat_info_widget.on_beat(beat=beat)
+        if self.waveform_info_widget and beat.origin == BeatOrigin.TIMELINE:
+            self.waveform_info_widget.on_generated_beat(float(beat.pattern_accent))
 
     def on_bpm_updated(self, bpm: float) -> None:
         """Пробросить обновление BPM в виджет BPM.

@@ -146,3 +146,35 @@ def test_waveform_stop_stops_chunks(qapp):
         assert sink.chunks == [], "чанки продолжили приходить после stop"
     finally:
         ui_channel.deleteLater()
+
+
+def test_audio_component_marks_beat_origin_audio(qapp):
+    """Распознанный бит уходит в beats_stream как origin=AUDIO.
+
+    Различение источников нужен UI: маркер аудио-бита ставится по чанку
+    огибающей, а маркер таймлайна — по signal_beat; без origin они
+    неразличимы на одном канале.
+    """
+    from app.lib.channel.beats_stream import BeatsStreamChannel
+    from app.lib.channel.connection_role import ConnectionRole
+    from app.lib.dto.component.beats_stream.beat import Beat, BeatOrigin
+
+    audio = _make_component()
+    link = BeatsStreamChannel(parent=None, objectName="ui/beats-stream")
+    beats: list[Beat] = []
+    try:
+        link.signal_beat.connect(beats.append)
+        audio.connect_channel(ConnectionRole.SOURCE, link)
+        link.mark_linking_complete()
+        audio.start()
+        try:
+            deadline = time.monotonic() + 6.0
+            while time.monotonic() < deadline and not beats:
+                QCoreApplication.processEvents()
+                time.sleep(0.01)
+            assert beats, "биты из аудио не дошли до beats_stream"
+            assert all(beat.origin is BeatOrigin.AUDIO for beat in beats)
+        finally:
+            audio.stop()
+    finally:
+        link.deleteLater()

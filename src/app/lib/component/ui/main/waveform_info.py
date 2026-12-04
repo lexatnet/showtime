@@ -51,6 +51,7 @@ class WaveformInfo(BaseLayoutWidget):
         super().__init__(*args, **kwargs)
         self._palette_capacity = 0
         self._points: deque[WaveformPoint] = deque()
+        self._pending_generated: float | None = None
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setAutoFillBackground(True)
         palette = self.palette()
@@ -84,7 +85,27 @@ class WaveformInfo(BaseLayoutWidget):
             value, _, generated = self._points[-1]
             accent = self._clamp_accent(chunk.beat_accent)
             self._points[-1] = (value, accent, generated)
+        if self._pending_generated is not None:
+            # бит таймлайна пришёл до первого чанка: буфера ещё не было,
+            # ставим его на самую свежую точку первого чанка
+            value, detected, _ = self._points[-1]
+            self._points[-1] = (value, detected, self._pending_generated)
+            self._pending_generated = None
         self._trim(capacity)
+        self.update()
+
+    def on_generated_beat(self, accent: float) -> None:
+        """Маркер сгенерированного таймлайном бита — на последнюю точку.
+
+        Бит рождается «сейчас», то есть у правого края буфера; если буфера
+        ещё нет — акцент ждёт первого чанка (ставится на его свежую точку).
+        """
+        clamped = self._clamp_accent(accent)
+        if not self._points:
+            self._pending_generated = clamped
+            return
+        value, detected, _ = self._points[-1]
+        self._points[-1] = (value, detected, clamped)
         self.update()
 
     def _trim(self, capacity: int) -> None:
@@ -100,7 +121,7 @@ class WaveformInfo(BaseLayoutWidget):
     # ------------------------- paint -------------------------------------
 
     def paintEvent(self, event) -> None:  # pylint: disable=invalid-name
-        """Нарисовать огибающую, шкалу и дорожку распознанных битов."""
+        """Нарисовать огибающую, шкалу и две дорожки маркеров битов."""
         painter = QPainter(self)
         try:
             rect = self.rect()
@@ -122,7 +143,22 @@ class WaveformInfo(BaseLayoutWidget):
                 return
 
             self._draw_wave(painter, rect, wave_top, wave_bottom, mid_y)
-            self._draw_detected_track(painter, rect, track)
+            self._draw_marker_track(
+                painter,
+                rect,
+                track,
+                (point[1] for point in self._points),
+                "warning_base",
+                from_top=True,
+            )
+            self._draw_marker_track(
+                painter,
+                rect,
+                track,
+                (point[2] for point in self._points),
+                "accent_hover",
+                from_top=False,
+            )
         finally:
             painter.end()
 
@@ -159,25 +195,37 @@ class WaveformInfo(BaseLayoutWidget):
             previous = current_bottom
             painter.drawLine(current_top, current_bottom)
 
-    def _draw_detected_track(self, painter: QPainter, rect, track: int) -> None:
-        """Верхняя дорожка: тик на каждой точке с распознанным битом.
+    def _draw_marker_track(
+        self,
+        painter: QPainter,
+        rect,
+        track: int,
+        accents,
+        color_name: str,
+        from_top: bool,
+    ) -> None:
+        """Дорожка тиков: высота и яркость тика — от акцента бита.
 
-        Высота и яркость тика — от силы удара (акцента), без бинарного
-        порога: сильный удар даёт полный тик. Позиция в такте анализатором
-        не определяется.
+        Без бинарного порога: сильный удар даёт полный тик. Верхняя дорожка
+        (распознанные биты) растёт от верхнего края вниз, нижняя
+        (генерируемые таймлайном) — от нижнего края вверх. Позиция в такте
+        аудио-анализатором не определяется; акцент таймлайна — честная
+        дробь из структуры паттерна.
         """
         n = len(self._points)
         step = (rect.width() - 1) / max(1, n - 1)
-        color = QColor(design_tokens.color("warning_base"))
-        for index, (_, detected, _) in enumerate(self._points):
-            if detected is None:
+        color = QColor(design_tokens.color(color_name))
+        bottom = float(rect.bottom() + 1)
+        for index, accent in enumerate(accents):
+            if accent is None:
                 continue
             x = rect.left() + index * step
             x = min(max(x, float(rect.left())), float(rect.right() - 1))
-            height = max(1.0, track * (0.45 + 0.55 * detected))
+            height = max(1.0, track * (0.45 + 0.55 * accent))
+            y = float(rect.top()) if from_top else bottom - height
             marker = QColor(color)
-            marker.setAlphaF(min(1.0, 0.35 + 0.65 * detected))
-            painter.fillRect(QRectF(x, float(rect.top()), 1.0, height), marker)
+            marker.setAlphaF(min(1.0, 0.35 + 0.65 * accent))
+            painter.fillRect(QRectF(x, y, 1.0, height), marker)
 
 
 __all__ = ["WaveformInfo"]

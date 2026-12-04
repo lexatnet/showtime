@@ -155,3 +155,25 @@ def test_channel_declares_waveform_target_to_source():
         assert channel.signal_waveform is not None
     finally:
         channel.deleteLater()
+
+
+# ------------------------- DTO Beat.origin -------------------------------
+
+
+def test_beat_origin_defaults_to_timeline():
+    """Бит без явного origin считается сгенерированным таймлайном."""
+    from fractions import Fraction
+
+    from app.lib.dto.component.beats_stream.beat import Beat, BeatOrigin
+    from app.lib.dto.component.beats_stream.pattern_accent import PatternAccent
+    from app.lib.dto.component.beats_stream.pattern_part import PatternPart
+
+    beat = Beat(
+        pattern_id="p1",
+        pattern_name="p1",
+        pattern_part=PatternPart(value=Fraction(1, 4)),
+        pattern_accent=PatternAccent(value=Fraction(1, 2)),
+    )
+    assert beat.origin is BeatOrigin.TIMELINE
+    assert str(beat.origin) == "timeline"
+    assert BeatOrigin.AUDIO != BeatOrigin.TIMELINE

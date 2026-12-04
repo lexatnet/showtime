@@ -60,6 +60,16 @@ def _top_track_has_color(widget, color: QColor) -> bool:
     )
 
 
+def _bottom_track_has_color(widget, color: QColor) -> bool:
+    image = _render(widget)
+    track = min(TRACK_HEIGHT, widget.height())
+    return any(
+        image.pixelColor(x, y) == color
+        for y in range(widget.height() - track, widget.height())
+        for x in range(widget.width())
+    )
+
+
 def test_buffer_grows_and_evicts(widget):
     widget.on_waveform_chunk(_chunk([0.5] * 64))
     widget.on_waveform_chunk(_chunk([0.2] * 64))
@@ -120,6 +130,56 @@ def test_marker_count_grows_with_accented_chunks(widget):
             sum(1 for _, detected, _ in widget._points if detected is not None)
             == expected
         )
+
+
+def test_generated_marker_lands_on_last_point_and_evicts(widget):
+    """Маркер таймлайна — в последней точке буфера, вытесняется с ней."""
+    widget.on_waveform_chunk(_chunk([0.2] * 64))
+    widget.on_generated_beat(0.75)
+    assert widget._points[-1][2] == pytest.approx(0.75)
+    assert sum(1 for _, _, generated in widget._points if generated is not None) == 1
+    for _ in range(12):
+        widget.on_waveform_chunk(_chunk([0.1] * 64))
+    assert all(generated is None for _, _, generated in widget._points)
+
+
+def test_generated_marker_pending_until_first_chunk(widget):
+    """Бит до первого чанка не теряется: ждёт и садится на свежую точку."""
+    widget.on_generated_beat(0.6)
+    assert widget._pending_generated == pytest.approx(0.6)
+    assert not widget._points
+    widget.on_waveform_chunk(_chunk([0.2] * 16))
+    assert widget._pending_generated is None
+    assert widget._points[-1][2] == pytest.approx(0.6)
+    assert sum(1 for _, _, generated in widget._points if generated is not None) == 1
+
+
+def test_generated_marker_clamps_accent(widget):
+    """Сырой акцент снаружи 0..1 зажимается, как и у распознанного бита."""
+    widget.on_waveform_chunk(_chunk([0.2] * 8))
+    widget.on_generated_beat(3.5)
+    assert widget._points[-1][2] == pytest.approx(1.0)
+
+
+def test_bottom_track_pixels_follow_generated_marker(widget):
+    """Нижняя дорожка: accent_hover есть при маркере и нет без него."""
+    accent_hover = QColor(design_tokens.color("accent_hover"))
+    widget.on_waveform_chunk(_chunk([0.1] * 64))
+    assert not _bottom_track_has_color(widget, accent_hover)
+    widget.on_generated_beat(1.0)
+    assert _bottom_track_has_color(widget, accent_hover)
+
+
+def test_tracks_do_not_share_colors(widget):
+    """Дорожки различимы: верхняя рисует warning_base, нижняя accent_hover."""
+    warning = QColor(design_tokens.color("warning_base"))
+    accent_hover = QColor(design_tokens.color("accent_hover"))
+    assert warning != accent_hover
+    widget.on_waveform_chunk(_chunk([0.1] * 64, accent=1.0))
+    widget.on_generated_beat(1.0)
+    assert _top_track_has_color(widget, warning)
+    assert _bottom_track_has_color(widget, accent_hover)
+    assert not _bottom_track_has_color(widget, warning)
 
 
 _LAYOUT = {
@@ -257,6 +317,11 @@ def test_waveform_reaches_widget_through_host(tmp_path, qapp):
         # кликов пропускает), поэтому точное число маркеров не фиксируем:
         # проверяем, что они дошли и живут внутри буфера
         assert all(0 <= index < len(widget._points) for index in markers)
+        # UI подключён только к аудио-потоку: генерируемых маркеров нет,
+        # иначе распознанные биты дублировались бы на нижней дорожке
+        assert all(
+            generated is None for _, _, generated in widget._points
+        ), "генерируемые маркеры появились без таймлайна"
         assert len(widget._points) <= widget._palette_capacity
     finally:
         audio.stop()
@@ -343,3 +408,16 @@ def test_toggle_pause_starts_audio_capture(tmp_path, qapp):
         assert audio._thread is None, "toggle_pause не остановил захват аудио"
     finally:
         audio.stop()
+
+
+def test_generated_markers_keep_buffer_order(widget):
+    """Без вытеснения индексы генерируемых маркеров растут по буферу."""
+    widget.on_waveform_chunk(_chunk([0.2] * 8))
+    widget.on_generated_beat(0.5)
+    widget.on_waveform_chunk(_chunk([0.2] * 8))
+    widget.on_generated_beat(1.0)
+    indices = [
+        index for index, (_, _, generated) in enumerate(widget._points)
+        if generated is not None
+    ]
+    assert indices == [7, 15]

@@ -31,7 +31,7 @@ from app.lib.component.beats_stream.base import BaseBeatsStreamComponent
 from app.lib.dto.component.audio_stream.config import (
     AudioStreamComponentConfig,
 )
-from app.lib.dto.component.beats_stream.beat import Beat
+from app.lib.dto.component.beats_stream.beat import Beat, BeatOrigin
 from app.lib.dto.component.beats_stream.pattern_accent import PatternAccent
 from app.lib.dto.component.beats_stream.pattern_part import PatternPart
 from app.lib.dto.component.beats_stream.timeline.status import Status
@@ -180,6 +180,7 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
                 )
             ),
             pattern_accent=PatternAccent(accent_fraction),
+            origin=BeatOrigin.AUDIO,
         )
         if logger.isEnabledFor(logging.DEBUG):
             logger.debug("audio beat: bpm=%.1f accent=%.2f", bpm, accent)

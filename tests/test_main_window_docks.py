@@ -154,3 +154,56 @@ class TestHostDelivery:
         assert window.bpm_info_widget is not None
         window.on_bpm_updated(100.0)
         assert window.bpm_info_widget.bpm_display.text.text() == "100.0"
+
+
+class TestBeatOriginRouting:
+    """Поток битов: таймлайн-бит идёт в нижнюю дорожку, аудио — не идёт."""
+
+    @pytest.fixture()
+    def window_with_waveform(self, qapp):
+        window = _load_window(
+            {
+                "overlay": {
+                    "layout": _OVERLAY["layout"],
+                    "widgets": [{"type": "waveform_info", "area": "corner"}],
+                }
+            }
+        )
+        yield window
+        window.deleteLater()
+
+    @staticmethod
+    def _feed_chunk(window) -> None:
+        from app.lib.dto.component.audio_stream.waveform_chunk import (
+            WaveformChunkData,
+        )
+
+        widget = window.waveform_info_widget
+        assert widget is not None
+        widget.on_waveform_chunk(WaveformChunkData(envelope=[0.2] * 16))
+
+    @staticmethod
+    def _beat(origin=None) -> Beat:
+        kwargs = {} if origin is None else {"origin": origin}
+        return Beat(
+            pattern_id="p1",
+            pattern_name="p1",
+            pattern_part=PatternPart(value=Fraction(0)),
+            pattern_accent=PatternAccent(value=Fraction(3, 4)),
+            **kwargs,
+        )
+
+    def test_timeline_beat_sets_generated_marker(self, window_with_waveform):
+        self._feed_chunk(window_with_waveform)
+        window_with_waveform.on_beat(self._beat())
+        widget = window_with_waveform.waveform_info_widget
+        assert widget._points[-1][2] == pytest.approx(0.75)
+
+    def test_audio_beat_does_not_reach_waveform(self, window_with_waveform):
+        """Распознанный бит уже пришёл с волной — дублировать нельзя."""
+        from app.lib.dto.component.beats_stream.beat import BeatOrigin
+
+        self._feed_chunk(window_with_waveform)
+        window_with_waveform.on_beat(self._beat(BeatOrigin.AUDIO))
+        widget = window_with_waveform.waveform_info_widget
+        assert all(generated is None for _, _, generated in widget._points)
