@@ -183,11 +183,11 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
             return
         raise ExceptionConnectSourceAsTarget(channel=channel)
 
-    def on_signal_audio_waveform(self, envelope: list) -> None:
-        """Огибающая аудио из канала: пробросить в виджет осциллограммы."""
+    def on_signal_audio_waveform(self, chunk) -> None:
+        """Чанк огибающей из канала: пробросить в виджет осциллограммы."""
         window = self.ui_main_window
         if window.waveform_info_widget is not None:
-            window.waveform_info_widget.on_waveform_chunk(envelope)
+            window.waveform_info_widget.on_waveform_chunk(chunk)
 
     @property
     def beats_stream_channel(self) -> BeatsStreamChannel:

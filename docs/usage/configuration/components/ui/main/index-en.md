@@ -284,7 +284,7 @@ Available widget types:
 | `beat_info` | beat progress, pattern name, part, accent, accent history | `beats_stream` |
 | `bpm_info` | current BPM value | `beats_stream_control` |
 | `slides_stream_info` | slide stream progress (current / total) | `slides_stream_control` |
-| `waveform_info` | oscilloscope of the captured audio | `audio_control` (link with `audio_stream`) |
+| `waveform_info` | oscilloscope of the captured audio and a detected-beat track | `audio_control` (link with `audio_stream`) |
 | `slide_metadata_form` | slide metadata form (tags, rate) — panel/overlay/modal | current slide metadata (`metadata_control`) |
 
 `styles` and `sizing` apply to every type; there are no other per-widget
@@ -326,8 +326,13 @@ until slides are loaded.
 
 Oscilloscope of the `audio_stream` component's audio: a scrolling
 history of the input signal envelope (~6 seconds, latency under 0.1 s),
-a vertical `[-1..1]` scale, a marker flash on the last beat; the line
-turns red on overload (|amplitude| > 0.95). Requires:
+a vertical `[-1..1]` scale, the line turning red on overload
+(|amplitude| > 0.95). On top there is a narrow detected-beat track: every
+beat leaves a tick at the wave point where it was detected; the tick's
+height and brightness follow the hit strength (accent), not the position
+in the bar — the analyser does not determine a true downbeat. Markers live
+in the buffer points: they freeze together with the wave on pause and are
+evicted together with it. Requires:
 1. an `audio_control` link: `ui_main` (source) → `audio_stream` (target);
 2. the `waveform_info` widget in `ui_main` — when present, the UI enables
    envelope streaming on the audio component side automatically;

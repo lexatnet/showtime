@@ -17,20 +17,21 @@ from app.lib.channel.audio_stream_control import AudioControlChannel
 from app.lib.channel.connection_role import ConnectionRole
 from app.lib.component.audio_stream.component import AudioStreamComponent
 from app.lib.dto.component.audio_stream.config import AudioStreamComponentConfig
+from app.lib.dto.component.audio_stream.waveform_chunk import WaveformChunkData
 from app.lib.dto.component.component_type import ComponentType
 
 pytest.importorskip("aubio")
 
 
 class WaveformSink:
-    """UI-сторона: собирает waveform-чанки из канала (как это сделает виджет)."""
+    """UI-сторона: собирает чанки огибающей из канала (как это сделает виджет)."""
 
     def __init__(self, channel: AudioControlChannel) -> None:
-        self.chunks: list[list[float]] = []
+        self.chunks: list[WaveformChunkData] = []
         channel.signal_waveform.connect(self._on_chunk)
 
-    def _on_chunk(self, envelope) -> None:
-        self.chunks.append(list(envelope))
+    def _on_chunk(self, chunk: WaveformChunkData) -> None:
+        self.chunks.append(chunk)
 
 
 def _make_component(name: str = "audio1") -> AudioStreamComponent:
@@ -54,6 +55,17 @@ def _wait_for_chunks(sink: WaveformSink, timeout: float = 8.0) -> bool:
         QCoreApplication.processEvents()
         time.sleep(0.01)
         if sink.chunks:
+            return True
+    return False
+
+
+def _wait_for_marker(sink: WaveformSink, timeout: float = 5.0) -> bool:
+    """Дождаться чанка с акцентом распознанного бита."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        QCoreApplication.processEvents()
+        time.sleep(0.01)
+        if any(chunk.beat_accent is not None for chunk in sink.chunks):
             return True
     return False
 
@@ -87,7 +99,8 @@ def test_waveform_reaches_ui_channel(qapp, order):
             assert _wait_for_chunks(
                 sink
             ), f"чанки не дошли ({order}) — огибающая не доезжает до UI"
-            assert all(len(chunk) > 0 for chunk in sink.chunks)
+            assert all(len(chunk.envelope) > 0 for chunk in sink.chunks)
+            assert _wait_for_marker(sink), "акцент бита не доехал с огибающей"
         finally:
             audio.stop()
     finally:

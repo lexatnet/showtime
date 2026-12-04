@@ -1,8 +1,12 @@
-"""WaveformInfo: осциллограмма аудиопотока (этап 3).
+"""WaveformInfo: осциллограмма аудиопотока.
 
-Инфо-оверлей: кольцевой буфер огибающей (deque, скролл вправо),
-вертикальная шкала, вспышка по последнему биту (accent). Цвета — из
-tokens (bg_surface фон, accent линия, danger при перегрузке |x|>0.95).
+Инфо-оверлей: кольцевой буфер точек огибающей (deque, скролл вправо) и
+две узкие дорожки маркеров — сверху распознанные биты (aubio), снизу
+генерируемые (таймлайн). Точка = (значение огибающей, акцент распознанного
+бита, акцент генерируемого бита); маркеры живут в точках буфера — на паузе
+замирают вместе с волной, при вытеснении уходят вместе с ней.
+Цвета — из tokens (bg_surface фон, accent_base линия, warning_base
+распознанный бит, accent_hover генерируемый, danger_base при перегрузке).
 Данные приходят по AUDIO_CONTROL (signal_waveform) через окно: одна
 точка-пик на чанк (~11.6 мс при 44.1 кГц/512); ёмкость буфера считается
 по времени и частоте чанков, чтобы «6 секунд истории» были честными.
@@ -21,6 +25,7 @@ from PySide6.QtGui import QColor, QPainter, QPalette, QPen
 from PySide6.QtWidgets import QSizePolicy
 
 from app.lib.component.ui.main.base_layout_widget import BaseLayoutWidget
+from app.lib.dto.component.audio_stream.waveform_chunk import WaveformChunkData
 from app.ui import tokens as design_tokens
 
 logger = logging.getLogger(__name__)
@@ -31,16 +36,21 @@ BUFFER_SECONDS = 6.0  # длительность истории на экран�
 # а точная частота чанков зависит от источника
 CHUNKS_PER_SECOND = 44100 / 512
 OVERLOAD_THRESHOLD = 0.95
+TRACK_HEIGHT = 10  # высота дорожки маркеров, px
+TRACK_GAP = 2  # зазор между дорожкой и волной, px
+
+# точка истории: значение огибающей, акцент распознанного бита,
+# акцент генерируемого бита
+WaveformPoint = tuple[float, float | None, float | None]
 
 
 class WaveformInfo(BaseLayoutWidget):
-    """Осциллограмма: скользящий буфер огибающей + вспышка бита."""
+    """Осциллограмма: буфер точек огибающей + дорожки маркеров битов."""
 
     def __init__(self, *args, opacity: float = 0.5, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         self._palette_capacity = 0
-        self._envelope: deque[float] = deque()
-        self._last_accent = 0.0
+        self._points: deque[WaveformPoint] = deque()
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setAutoFillBackground(True)
         palette = self.palette()
@@ -60,81 +70,114 @@ class WaveformInfo(BaseLayoutWidget):
     # ------------------------- data in -----------------------------------
 
     @Slot(object)
-    def on_waveform_chunk(self, envelope: list) -> None:
-        """Огибающая чанка из канала: дописать в буфер (потокобезопасно — слот в GUI)."""
+    def on_waveform_chunk(self, chunk: WaveformChunkData) -> None:
+        """Чанк из канала: дописать точки огибающей и маркер бита."""
+        envelope = chunk.envelope
         if not envelope:
             return
         capacity = int(BUFFER_SECONDS * CHUNKS_PER_SECOND)
         if capacity != self._palette_capacity:
             self._palette_capacity = capacity
-            while len(self._envelope) > capacity:
-                self._envelope.popleft()
-        self._envelope.extend(envelope)
-        while len(self._envelope) > capacity:
-            for _ in range(len(self._envelope) - capacity):
-                self._envelope.popleft()
+            self._trim(capacity)
+        self._points.extend((float(value), None, None) for value in envelope)
+        if chunk.beat_accent is not None:
+            value, _, generated = self._points[-1]
+            accent = self._clamp_accent(chunk.beat_accent)
+            self._points[-1] = (value, accent, generated)
+        self._trim(capacity)
         self.update()
 
-    @Slot(float)
-    def on_beat_flash(self, accent: float) -> None:
-        """Вспышка по биту: запомнить accent для маркера."""
-        self._last_accent = max(0.0, min(float(accent), 1.0))
-        self.update()
+    def _trim(self, capacity: int) -> None:
+        """Вытеснить точки слева, сохранив ёмкость буфера."""
+        while len(self._points) > capacity:
+            self._points.popleft()
+
+    @staticmethod
+    def _clamp_accent(value: float) -> float:
+        """Акцент в диапазон 0..1 (значение из анализатора — сырое)."""
+        return max(0.0, min(float(value), 1.0))
 
     # ------------------------- paint -------------------------------------
 
     def paintEvent(self, event) -> None:  # pylint: disable=invalid-name
-        """Нарисовать огибающую, шкалу и маркер последнего бита."""
+        """Нарисовать огибающую, шкалу и дорожку распознанных битов."""
         painter = QPainter(self)
         try:
             rect = self.rect()
             painter.fillRect(rect, QColor(design_tokens.color("bg_surface")))
 
-            # вертикальная шкала: середина + границы [-1..1]
-            mid_y = rect.height() / 2.0
+            track = self._track_height(rect)
+            gap = TRACK_GAP if rect.height() > 2 * track + 2 * TRACK_GAP + 8 else 0
+            wave_top = rect.top() + track + gap
+            wave_bottom = rect.bottom() - track - gap
+
+            # вертикальная шкала: середина полосы волны
+            mid_y = (wave_top + wave_bottom) / 2.0
             painter.setPen(QColor(design_tokens.color("border_strong")))
             painter.drawLine(
                 int(rect.left()), int(mid_y), int(rect.right()), int(mid_y)
             )
 
-            if not self._envelope:
+            if not self._points:
                 return
 
-            max_amp = max(abs(v) for v in self._envelope)
-            line_color = (
-                QColor(design_tokens.color("danger_base"))
-                if max_amp > OVERLOAD_THRESHOLD
-                else QColor(design_tokens.color("accent_base"))
-            )
-            pen = QPen(line_color)
-            pen.setWidthF(1.2)
-            painter.setPen(pen)
-
-            n = len(self._envelope)
-            step = rect.width() / max(1, n - 1)
-            amplitude = (rect.height() / 2.0) * 0.92
-            previous = None
-            for index, value in enumerate(self._envelope):
-                x = rect.left() + index * step
-                y_top = mid_y - value * amplitude
-                y_bottom = mid_y + value * amplitude
-                current_top = QPointF(x, y_top)
-                current_bottom = QPointF(x, y_bottom)
-                if previous is not None:
-                    painter.drawLine(previous, current_top)
-                    painter.drawLine(previous, current_bottom)
-                previous = current_bottom
-                painter.drawLine(current_top, current_bottom)
-
-            # маркер последнего бита: горизонтальная полоса снизу
-            if self._last_accent > 0.0:
-                marker = QColor(design_tokens.color("accent_base"))
-                marker.setAlphaF(min(1.0, 0.3 + 0.7 * self._last_accent))
-                painter.fillRect(
-                    QRectF(rect.left(), rect.bottom() - 3, rect.width(), 3), marker
-                )
+            self._draw_wave(painter, rect, wave_top, wave_bottom, mid_y)
+            self._draw_detected_track(painter, rect, track)
         finally:
             painter.end()
+
+    @staticmethod
+    def _track_height(rect) -> int:
+        """Высота дорожки маркеров: 10 px, но не больше 1/6 виджета."""
+        return min(TRACK_HEIGHT, max(4, rect.height() // 6))
+
+    def _draw_wave(
+        self, painter: QPainter, rect, wave_top: float, wave_bottom: float, mid_y: float
+    ) -> None:
+        """Огибающая в полосе между дорожками; перегрузка — красная линия."""
+        max_amp = max(abs(value) for value, _, _ in self._points)
+        line_color = (
+            QColor(design_tokens.color("danger_base"))
+            if max_amp > OVERLOAD_THRESHOLD
+            else QColor(design_tokens.color("accent_base"))
+        )
+        pen = QPen(line_color)
+        pen.setWidthF(1.2)
+        painter.setPen(pen)
+
+        n = len(self._points)
+        step = (rect.width() - 1) / max(1, n - 1)
+        amplitude = (wave_bottom - wave_top) / 2.0 * 0.92
+        previous = None
+        for index, (value, _, _) in enumerate(self._points):
+            x = rect.left() + index * step
+            current_top = QPointF(x, mid_y - value * amplitude)
+            current_bottom = QPointF(x, mid_y + value * amplitude)
+            if previous is not None:
+                painter.drawLine(previous, current_top)
+                painter.drawLine(previous, current_bottom)
+            previous = current_bottom
+            painter.drawLine(current_top, current_bottom)
+
+    def _draw_detected_track(self, painter: QPainter, rect, track: int) -> None:
+        """Верхняя дорожка: тик на каждой точке с распознанным битом.
+
+        Высота и яркость тика — от силы удара (акцента), без бинарного
+        порога: сильный удар даёт полный тик. Позиция в такте анализатором
+        не определяется.
+        """
+        n = len(self._points)
+        step = (rect.width() - 1) / max(1, n - 1)
+        color = QColor(design_tokens.color("warning_base"))
+        for index, (_, detected, _) in enumerate(self._points):
+            if detected is None:
+                continue
+            x = rect.left() + index * step
+            x = min(max(x, float(rect.left())), float(rect.right() - 1))
+            height = max(1.0, track * (0.45 + 0.55 * detected))
+            marker = QColor(color)
+            marker.setAlphaF(min(1.0, 0.35 + 0.65 * detected))
+            painter.fillRect(QRectF(x, float(rect.top()), 1.0, height), marker)
 
 
 __all__ = ["WaveformInfo"]

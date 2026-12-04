@@ -4,11 +4,13 @@
 beat_detected(accent, bpm, beat_index) в GUI-поток. Останавливается
 request_stop() (флаг проверяется между чанками).
 
-Этап 1 (осциллограмма): шлёт также waveform_chunk(list[float]) —
+Этап 1 (осциллограмма): шлёт также waveform_chunk(WaveformChunkData) —
 одну точку-пик abs-max на каждый чанк (чанк ~11.6 мс при 44.1 кГц и
 chunk_size=512, поэтому троттлинг не нужен: ~86 точек/с дают плавный
 скролл истории). Эмит включается set_waveform_enabled(True)
-потребителем (иначе queued-события в холостую).
+потребителем (иначе queued-события в холостую). Распознанный бит
+упаковывается в payload того же чанка: маркер по построению попадает в
+точку волны этого участка сигнала.
 """
 
 import logging
@@ -18,12 +20,14 @@ import numpy as np
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import QObject, Signal
 
+from app.lib.dto.component.audio_stream.waveform_chunk import WaveformChunkData
+
 from .waveform import downsample_chunk
 
 logger = logging.getLogger(__name__)
 
 # пик одного чанка — одна точка истории; список из одного значения
-# сохраняет форму сигнала waveform_chunk(list[float])
+# сохраняет форму сигнала waveform_chunk
 WAVEFORM_POINTS_PER_CHUNK = 1
 
 
@@ -31,7 +35,7 @@ class AnalysisWorker(QObject):
     """Захват чанков AudioSource → BeatAnalyzer → сигнал битов."""
 
     beat_detected = Signal(float, float, int)  # accent, bpm, beat_index
-    waveform_chunk = Signal(object)  # list[float]: пиковая огибающая чанка
+    waveform_chunk = Signal(object)  # WaveformChunkData: точка + акцент бита
     finished = Signal()
 
     def __init__(self, source, analyzer, beats_per_pattern: int = 4) -> None:
@@ -56,16 +60,23 @@ class AnalysisWorker(QObject):
                 if self._stop_requested:
                     break
                 samples = np.asarray(chunk, dtype=np.float32)
+                beat_accent: float | None = None
                 if self._analyzer.on_chunk(samples):
+                    beat_accent = self._analyzer.last_accent
                     self.beat_detected.emit(
-                        self._analyzer.last_accent,
+                        beat_accent,
                         self._analyzer.last_bpm,
                         self._beat_index,
                     )
                     self._beat_index += 1
                 if self._waveform_enabled:
                     self.waveform_chunk.emit(
-                        downsample_chunk(samples, WAVEFORM_POINTS_PER_CHUNK)
+                        WaveformChunkData(
+                            envelope=downsample_chunk(
+                                samples, WAVEFORM_POINTS_PER_CHUNK
+                            ),
+                            beat_accent=beat_accent,
+                        )
                     )
         # pylint: disable-next=broad-exception-caught
         except Exception as error:  # worker не должен ронять поток

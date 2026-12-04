@@ -6,16 +6,19 @@ import pytest
 from PySide6.QtCore import QPoint as _QPoint
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtGui import QImage, QPainter
+from PySide6.QtGui import QColor, QImage, QPainter
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import QApplication
 
 from app.lib.component.ui.main.waveform_info import (
     OVERLOAD_THRESHOLD,
+    TRACK_HEIGHT,
     WaveformInfo,
 )
 from app.lib.config.component.ui.main.schema import MainUIComponentConfigSchema
+from app.lib.dto.component.audio_stream.waveform_chunk import WaveformChunkData
+from app.ui import tokens as design_tokens
 
 
 @pytest.fixture()
@@ -24,6 +27,10 @@ def widget(qapp):
     w.resize(200, 100)
     yield w
     w.deleteLater()
+
+
+def _chunk(values: list[float], accent: float | None = None) -> WaveformChunkData:
+    return WaveformChunkData(envelope=list(values), beat_accent=accent)
 
 
 def _render(widget) -> QImage:
@@ -43,31 +50,41 @@ def _render(widget) -> QImage:
     return image
 
 
+def _top_track_has_color(widget, color: QColor) -> bool:
+    image = _render(widget)
+    track = min(TRACK_HEIGHT, widget.height())
+    return any(
+        image.pixelColor(x, y) == color
+        for y in range(track)
+        for x in range(widget.width())
+    )
+
+
 def test_buffer_grows_and_evicts(widget):
-    widget.on_waveform_chunk([0.5] * 64)
-    widget.on_waveform_chunk([0.2] * 64)
-    assert len(widget._envelope) == 128
+    widget.on_waveform_chunk(_chunk([0.5] * 64))
+    widget.on_waveform_chunk(_chunk([0.2] * 64))
+    assert len(widget._points) == 128
     # прогнать сильно больше ёмкости — старые вытесняются
     for _ in range(40):
-        widget.on_waveform_chunk([0.9] * 64)
-    assert len(widget._envelope) <= widget._palette_capacity
-    assert list(widget._envelope)[-1] == pytest.approx(0.9)
+        widget.on_waveform_chunk(_chunk([0.9] * 64))
+    assert len(widget._points) <= widget._palette_capacity
+    assert widget._points[-1][0] == pytest.approx(0.9)
 
 
 def test_paint_empty_and_filled(widget):
     # пустой буфер — paint не падает
     _render(widget)
-    widget.on_waveform_chunk([0.5] * 64)
+    widget.on_waveform_chunk(_chunk([0.5] * 64))
     _render(widget)  # заполненный — тоже
 
 
 def test_overload_color(widget):
-    widget.on_waveform_chunk([0.1] * 64)
+    widget.on_waveform_chunk(_chunk([0.1] * 64))
     image_normal = _render(widget)
     widget2 = WaveformInfo()
     widget2.resize(200, 100)
     try:
-        widget2.on_waveform_chunk([1.0] * 64)
+        widget2.on_waveform_chunk(_chunk([1.0] * 64))
         image_overload = _render(widget2)
         assert image_overload != image_normal
     finally:
@@ -75,10 +92,34 @@ def test_overload_color(widget):
     assert OVERLOAD_THRESHOLD == 0.95
 
 
-def test_beat_flash_marker(widget):
-    widget.on_beat_flash(0.9)
-    _render(widget)  # не падает, маркер отрисован
-    assert widget._last_accent == pytest.approx(0.9)
+def test_detected_marker_lands_on_last_point_and_evicts(widget):
+    """Маркер распознанного бита — в последней точке чанка, вытесняется с ней."""
+    widget.on_waveform_chunk(_chunk([0.2] * 64, accent=0.8))
+    assert widget._points[-1][1] == pytest.approx(0.8)
+    assert sum(1 for _, detected, _ in widget._points if detected is not None) == 1
+    for _ in range(12):
+        widget.on_waveform_chunk(_chunk([0.1] * 64))
+    assert len(widget._points) <= widget._palette_capacity
+    assert all(detected is None for _, detected, _ in widget._points)
+
+
+def test_top_track_pixels_follow_marker(widget):
+    """Верхняя дорожка: цвет warning_base есть при маркере и нет без него."""
+    warning = QColor(design_tokens.color("warning_base"))
+    widget.on_waveform_chunk(_chunk([0.1] * 64))
+    assert not _top_track_has_color(widget, warning)
+    widget.on_waveform_chunk(_chunk([0.1] * 64, accent=1.0))
+    assert _top_track_has_color(widget, warning)
+
+
+def test_marker_count_grows_with_accented_chunks(widget):
+    """Каждый чанк с битом добавляет ровно один маркер."""
+    for expected in range(1, 4):
+        widget.on_waveform_chunk(_chunk([0.2] * 8, accent=0.5))
+        assert (
+            sum(1 for _, detected, _ in widget._points if detected is not None)
+            == expected
+        )
 
 
 _LAYOUT = {
@@ -140,8 +181,7 @@ def test_ui_component_accepts_audio_control_channel(qapp):
 
 def test_waveform_reaches_widget_through_host(tmp_path, qapp):
     """Сквозной путь: Host с audio_stream + ui_main c waveform_info →
-    END STATE: виджет получил чанки, включение пришло по каналу от UI."""
-    import json
+    END STATE: виджет получил точки волны и маркеры распознанных битов."""
     import time
 
     from PySide6.QtCore import QCoreApplication
@@ -195,12 +235,29 @@ def test_waveform_reaches_widget_through_host(tmp_path, qapp):
     audio.start()
     try:
         deadline = time.monotonic() + 8
-        while time.monotonic() < deadline and len(widget._envelope) == 0:
+        while time.monotonic() < deadline and len(widget._points) == 0:
             QCoreApplication.processEvents()
             time.sleep(0.01)
         assert (
-            len(widget._envelope) > 0
+            len(widget._points) > 0
         ), "осциллограмма пуста — огибающая не дошла до виджета"
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline and not any(
+            detected is not None for _, detected, _ in widget._points
+        ):
+            QCoreApplication.processEvents()
+            time.sleep(0.01)
+        markers = [
+            index
+            for index, (_, detected, _) in enumerate(widget._points)
+            if detected is not None
+        ]
+        assert markers, "маркеры распознанных битов не появились за 3 с"
+        # aubio.tempo на synth-клик-треке выдаёт биты разреженно (часть
+        # кликов пропускает), поэтому точное число маркеров не фиксируем:
+        # проверяем, что они дошли и живут внутри буфера
+        assert all(0 <= index < len(widget._points) for index in markers)
+        assert len(widget._points) <= widget._palette_capacity
     finally:
         audio.stop()
 
@@ -267,12 +324,12 @@ def test_toggle_pause_starts_audio_capture(tmp_path, qapp):
         assert audio._thread is None
         ui_comp.on_toggle_pause()
         deadline = time.monotonic() + 8
-        while time.monotonic() < deadline and len(widget._envelope) == 0:
+        while time.monotonic() < deadline and len(widget._points) == 0:
             QCoreApplication.processEvents()
             time.sleep(0.01)
         assert audio._thread is not None, "toggle_pause не запустил захват аудио"
         assert (
-            len(widget._envelope) > 0
+            len(widget._points) > 0
         ), "осциллограмма пуста — огибающая не дошла до виджета"
         # обратный путь: STOP останавливает worker-поток. В реальном
         # приложении статус UI обновляет таймлайн (signal_status_updated);

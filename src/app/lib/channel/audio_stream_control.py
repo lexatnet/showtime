@@ -8,7 +8,8 @@
   ``signal_set_sensitivity``;
 - TARGET_TO_SOURCE — ответы: ``signal_state``, ``signal_status_updated``,
   ``signal_bpm_detected`` (измеренный BPM — для follow_bpm у timeline),
-  ``signal_waveform`` (огибающая чанка list[float] — осциллограмма UI).
+  ``signal_waveform`` (точка огибающей и акцент бита того же чанка —
+  осциллограмма UI).
 """
 
 from dataclasses import dataclass
@@ -57,7 +58,7 @@ class AudioControlChannel(BaseChannel["AudioControlChannel"]):
     signal_set_sensitivity = Signal(float)
     signal_set_waveform_enabled = Signal(bool)
     signal_bpm_detected = Signal(float)
-    signal_waveform = Signal(object)  # list[float]: пиковая огибающая чанка
+    signal_waveform = Signal(object)  # WaveformChunkData: точка + акцент бита
 
     signal_decl = [
         SignalDecl("signal_get_state", SignalDirection.SOURCE_TO_TARGET),

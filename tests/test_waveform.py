@@ -11,6 +11,7 @@ from app.lib.component.audio_stream.analysis_worker import (
 from app.lib.component.audio_stream.audio_source import SynthAudioSource
 from app.lib.component.audio_stream.beat_analyzer import BeatAnalyzer
 from app.lib.component.audio_stream.waveform import downsample_chunk
+from app.lib.dto.component.audio_stream.waveform_chunk import WaveformChunkData
 
 
 class _LimitedSource:
@@ -90,9 +91,31 @@ def test_worker_waveform_chunks_when_enabled():
     worker.set_waveform_enabled(True)
     worker.run()
     assert len(chunks) > 0
-    for envelope in chunks:
-        assert len(envelope) == WAVEFORM_POINTS_PER_CHUNK
-        assert all(0.0 <= v <= 1.0 for v in envelope)
+    for chunk in chunks:
+        assert isinstance(chunk, WaveformChunkData)
+        assert len(chunk.envelope) == WAVEFORM_POINTS_PER_CHUNK
+        assert all(0.0 <= v <= 1.0 for v in chunk.envelope)
+
+
+def test_worker_packs_accent_into_beat_chunks_only():
+    """Акцент бита упакован ровно в чанки, где анализатор нашёл бит."""
+    source = SynthAudioSource(bpm=240.0, chunk_size=512)
+    analyzer = BeatAnalyzer(sample_rate=source.sample_rate)
+    worker = AnalysisWorker(source=_LimitedSource(source, 800), analyzer=analyzer)
+    chunks: list[WaveformChunkData] = []
+    beats: list[float] = []
+    worker.waveform_chunk.connect(chunks.append)
+    worker.beat_detected.connect(lambda accent, bpm, index: beats.append(accent))
+    worker.set_waveform_enabled(True)
+    worker.run()
+    assert beats, "synth 240 BPM: биты должны детектироваться"
+    accented = [chunk for chunk in chunks if chunk.beat_accent is not None]
+    assert len(accented) == len(beats)
+    for chunk in accented:
+        assert chunk.beat_accent is not None
+        assert 0.0 <= chunk.beat_accent <= 1.0
+    # остальные чанки акцента не несут
+    assert len(chunks) - len(accented) == len(chunks) - len(beats)
 
 
 def test_worker_no_waveform_chunks_when_disabled():

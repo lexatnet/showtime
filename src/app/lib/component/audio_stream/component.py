@@ -215,9 +215,11 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
             self._worker.set_waveform_enabled(self._waveform_enabled)
 
     @Slot(object)
-    def _on_worker_waveform(self, envelope: list) -> None:
+    def _on_worker_waveform(self, payload) -> None:
         """Огибающая чанка от worker'а (queued): проброс в control-канал.
 
+        Payload (WaveformChunkData) несёт точку волны и акцент бита того же
+        чанка — маркер попадает в нужную точку без сверки порядка сигналов.
         Поток остановлен — queued-хвост не пересылать: иначе после stop()
         виджет продолжает «дорисовывать» старьё.
         """
@@ -227,7 +229,7 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
             self.send(
                 self.audio_control_channel,
                 self.audio_control_channel.signal_waveform,
-                list(envelope),
+                payload,
             )
         except ExceptionChannelNotReady:
             pass  # UI не подключён (или канал не готов) — огибающая никому не нужна
