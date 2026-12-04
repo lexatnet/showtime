@@ -206,6 +206,10 @@ Fields:
 | `original_size` | no scaling (1:1) |
 | `ken_burns` | fit with a slow drift/zoom (Ken Burns) |
 
+Example: a portrait slide in the `fit_blur_bg` mode - the borders show the enlarged defocused copy of the frame.
+
+![Portrait slide in the fit_blur_bg mode, blurred copy on the borders](../../../../../images/screenshot-display-fit-blur-bg.png)
+
 - `background_color` - fill color of the empty borders for the `fit_color_bg` mode (string, e.g. `"#101010"`). Default: `"#000000"`.
 - `blur_radius` - defocus radius of the background copy for the `fit_blur_*` modes. Default: `30.0`.
 
