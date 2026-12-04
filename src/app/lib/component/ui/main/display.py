@@ -3,12 +3,13 @@
 import logging
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QTimeLine
+from PySide6.QtCore import QEasingCurve, QPointF, QRectF, QSize, Qt, QTimeLine
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtGui import (
     QBrush,
     QColor,
+    QImage,
     QLinearGradient,
     QPainter,
     QPixmap,
@@ -35,6 +36,92 @@ from app.lib.util.slide_pixmap_cache import SlidePixmapCache
 
 logger = logging.getLogger(__name__)
 
+#: Размытие фона считается один раз на слайд: полный QGraphicsBlurEffect в
+#: живой сцене Qt пересчитывает на каждой перерисовке (4K-слайд — сотни мс,
+#: замеры в skills/showtime-ui-performance). Копия уменьшается так, чтобы её
+#: ширина была около BLUR_MIN_WIDTH: цена падает, картинка не меняется
+#: (на 5120x1354 разница с полным размытием — mean <1/255).
+BLUR_MIN_WIDTH = 800
+
+
+def _blur_divisor(target: QSize) -> int:
+    """Во сколько раз уменьшить копию перед размытием под этот размер."""
+    return max(2, min(8, round(target.width() / BLUR_MIN_WIDTH)))
+
+
+def render_blurred_background(source: QPixmap, target: QSize, radius: float) -> QPixmap:
+    """Однократно размыть фон под размер дисплея.
+
+    Копия уменьшается в ``BLUR_SOURCE_DIVISOR`` раз с пропорциональным
+    радиусом, размывается ``QGraphicsBlurEffect`` в локальной сцене и
+    растягивается обратно по покрытию (с обрезкой по центру) — визуально
+    как полное размытие, но цена — единицы мс вместо сотен.
+
+    Args:
+        source: исходный pixmap слайда (может быть 4K).
+        target: размер области дисплея, под который готовится фон.
+        radius: радиус размытия в пикселях дисплея.
+
+    Returns:
+        Pixmap размера ``target`` (ARGB) или пустой pixmap, если исходник
+        пуст или размер области нулевой.
+    """
+    if source.isNull() or target.isEmpty():
+        return QPixmap()
+    divisor = _blur_divisor(target)
+    small = QSize(
+        max(1, target.width() // divisor),
+        max(1, target.height() // divisor),
+    )
+    cover = source.scaled(
+        small,
+        Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+        Qt.TransformationMode.SmoothTransformation,
+    )
+
+    scene = QGraphicsScene()
+    item = QGraphicsPixmapItem(cover)
+    effect = QGraphicsBlurEffect()
+    effect.setBlurRadius(max(0.0, radius) / divisor)
+    effect.setBlurHints(QGraphicsBlurEffect.BlurHint.QualityHint)
+    item.setGraphicsEffect(effect)
+    scene.addItem(item)
+    scene.setSceneRect(QRectF(0, 0, cover.width(), cover.height()))
+
+    # фон прозрачный по краям (как эффект в сцене): кисть вьюпорта
+    # проступает через затухание размытия
+    image = QImage(cover.size(), QImage.Format.Format_ARGB32_Premultiplied)
+    image.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(image)
+    scene.render(
+        painter,
+        QRectF(0, 0, cover.width(), cover.height()),
+        scene.sceneRect(),
+    )
+    painter.end()
+
+    scaled = image
+    # обрезаем копию под пропорции дисплея ДО увеличения: иначе
+    # KeepAspectRatioByExpanding растит втрое больше пикселей, чем нужно
+    # (обрезка такого кадра на 5120x1354 стоит ещё ~23 мс)
+    aspect = target.width() / max(1, target.height())
+    width = scaled.width()
+    height = scaled.height()
+    if width / max(1, height) > aspect:
+        width = max(1, round(height * aspect))
+    else:
+        height = max(1, round(width / aspect))
+    left = max(0, (scaled.width() - width) // 2)
+    top = max(0, (scaled.height() - height) // 2)
+    cropped = scaled.copy(left, top, width, height)
+    return QPixmap.fromImage(
+        cropped.scaled(
+            target,
+            Qt.AspectRatioMode.IgnoreAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+    )
+
 
 class Display(QWidget):
     """Виджет отображения слайдов с выбираемой стратегией масштабирования."""
@@ -50,6 +137,10 @@ class Display(QWidget):
         self._view = None
         self._pixmap_item: QGraphicsPixmapItem | None = None
         self._background_pixmap_item: QGraphicsPixmapItem | None = None
+        # размытый фон готовится один раз на (слайд, размер, радиус)
+        self._background_source: QPixmap | None = None
+        self._background_size: QSize | None = None
+        self._background_radius: float | None = None
         self._ken_burns_timeline: QTimeLine | None = None
         self._gradient_mask_item: QGraphicsPixmapItem | None = None
         self._pixmap_cache = SlidePixmapCache()
@@ -110,6 +201,9 @@ class Display(QWidget):
         self.scene.clear()
         self._pixmap_item = None
         self._background_pixmap_item = None
+        self._background_source = None
+        self._background_size = None
+        self._background_radius = None
         self._gradient_mask_item = None
 
         if self.scale_mode in (
@@ -215,68 +309,62 @@ class Display(QWidget):
     # ------------------------------------------------------------------
 
     def _create_blur_background_item(self, pixmap: QPixmap) -> QGraphicsPixmapItem:
-        """Создать фоновый item: увеличенная копия с эффектом расфокусировки."""
-        item = QGraphicsPixmapItem(pixmap)
-        effect = QGraphicsBlurEffect()
-        effect.setBlurRadius(self._display_config.blur_radius)
-        effect.setBlurHints(QGraphicsBlurEffect.BlurHint.QualityHint)
-        item.setGraphicsEffect(effect)
+        """Создать фон: один раз размытая копия, без эффекта в живой сцене.
+
+        QGraphicsBlurEffect в сцене Qt пересчитывает на каждой перерисовке
+        (сотни мс на 4K), поэтому размытие готовится заранее, а в сцене
+        лежит обычный pixmap.
+        """
+        self._background_source = pixmap
+        self._background_size = None
+        self._background_radius = None
+        item = QGraphicsPixmapItem()
         item.setZValue(-1)
         self.scene.addItem(item)
         return item
 
     def _layout_blur_background(self, target: QRectF) -> None:
-        """Разложить фоновый item: покрытие дисплея (с зеркалом при необходимости)."""
+        """Разложить фон: пересчитать размытие при смене размера/радиуса."""
         item = self._background_pixmap_item
-        if item is None:
+        source = self._background_source
+        if item is None or source is None:
             return
-        pixmap = item.pixmap()
-        image_rect = QRectF(0, 0, pixmap.width(), pixmap.height())
 
-        # покрытие по расширяющему режиму (по пропорциям)
-        scale = max(
-            target.width() / image_rect.width(), target.height() / image_rect.height()
-        )
-        width = image_rect.width() * scale
-        height = image_rect.height() * scale
+        size = QSize(max(1, round(target.width())), max(1, round(target.height())))
+        radius = float(self._display_config.blur_radius)
+        if self._background_size != size or self._background_radius != radius:
+            item.setPixmap(render_blurred_background(source, size, radius))
+            self._background_size = size
+            self._background_radius = radius
 
+        item.setTransformOriginPoint(0, 0)
+        item.setPos(0, 0)
+        item.setTransform(QTransform())
         if self.scale_mode == MainUIDisplayScaleMode.FIT_BLUR_MIRROR_BG:
-            transform = QTransform()
-            transform.scale(
-                -1.0 if width > target.width() else 1.0,
-                -1.0 if height > target.height() else 1.0,
-            )
-            item.setTransformOriginPoint(0, 0)
+            mirror_x, mirror_y = self._mirror_axes(source, size)
             item.setTransform(
                 QTransform.fromScale(
-                    width / image_rect.width(), height / image_rect.height()
-                )
-                * transform
-            )
-            # отражённая по оси копия простирается в отрицательные координаты —
-            # сдвигаем, чтобы она оставалась центрированной на дисплее
-            x = (
-                (target.width() + width) / 2
-                if width > target.width()
-                else (target.width() - width) / 2
-            )
-            y = (
-                (target.height() + height) / 2
-                if height > target.height()
-                else (target.height() - height) / 2
-            )
-            item.setPos(x, y)
-        else:
-            item.setTransform(
-                QTransform.fromScale(
-                    width / image_rect.width(), height / image_rect.height()
+                    -1.0 if mirror_x else 1.0, -1.0 if mirror_y else 1.0
                 )
             )
-            # центрирование: избыток делится поровну по обеим осям
-            item.setPos((target.width() - width) / 2, (target.height() - height) / 2)
+            item.setPos(
+                target.width() if mirror_x else 0,
+                target.height() if mirror_y else 0,
+            )
 
         if self.scale_mode == MainUIDisplayScaleMode.FIT_BLUR_GRADIENT_BG:
             self._apply_gradient_blur(target)
+
+    @staticmethod
+    def _mirror_axes(source: QPixmap, target: QSize) -> tuple[bool, bool]:
+        """Какие оси отражать при «зеркальном» фоне (есть запас по покрытию)."""
+        scale = max(
+            target.width() / max(1, source.width()),
+            target.height() / max(1, source.height()),
+        )
+        width = source.width() * scale
+        height = source.height() * scale
+        return width > target.width() + 0.5, height > target.height() + 0.5
 
     def _apply_gradient_blur(self, target: QRectF) -> None:
         """Прогрессивное размытие: сильнее к краям (vignette-подобный эффект)."""

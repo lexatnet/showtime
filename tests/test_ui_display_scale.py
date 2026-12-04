@@ -7,7 +7,7 @@ import time
 import pytest
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtCore import QCoreApplication
+from PySide6.QtCore import QCoreApplication, QRectF, QSize
 
 from app.lib.component.ui.main.display import Display
 from app.lib.dto.component.slides_source.slide import Slide
@@ -67,11 +67,43 @@ class TestDisplayScaleModes:
             MainUIDisplayScaleMode.FIT_BLUR_GRADIENT_BG,
         ],
     )
-    def test_blur_modes_have_background_item(self, qapp, slide, mode):
+    def test_blur_modes_have_precomputed_background(self, qapp, slide, mode):
         display = _display(mode)
         _display_slide_sync(display, slide)
-        assert display._background_pixmap_item is not None
-        assert display._background_pixmap_item.graphicsEffect() is not None
+        item = display._background_pixmap_item
+        assert item is not None
+        # эффект в сцене недопустим: Qt пересчитывает blur на каждой
+        # перерисовке (сотни мс на 4K-слайде)
+        assert item.graphicsEffect() is None
+        assert not item.pixmap().isNull()
+        assert item.pixmap().size() == display.view.viewport().size()
+
+    def test_blur_background_recomputes_on_view_resize(self, qapp, slide):
+        display = _display(MainUIDisplayScaleMode.FIT_BLUR_BG)
+        _display_slide_sync(display, slide)
+        item = display._background_pixmap_item
+        assert item is not None
+        before = item.pixmap().size()
+        # вьюпорт под offscreen не следует за resize() без показа окна —
+        # пересчёт дёргаем тем же путём, что и resizeEvent
+        display._layout_blur_background(QRectF(0, 0, 320, 240))
+        assert item.pixmap().size() == QSize(320, 240)
+        assert item.pixmap().size() != before
+
+    def test_mirror_mode_reflects_precomputed_background(self, qapp, slide):
+        display = _display(MainUIDisplayScaleMode.FIT_BLUR_MIRROR_BG)
+        _display_slide_sync(display, slide)
+        item = display._background_pixmap_item
+        assert item is not None
+        # 4:3-источник в высоком кадре: покрытие по высоте, запас по ширине
+        display._layout_blur_background(QRectF(0, 0, 320, 480))
+        assert item.transform().m11() == pytest.approx(-1.0)
+        assert item.transform().m22() == pytest.approx(1.0)
+
+    def test_gradient_mode_keeps_mask(self, qapp, slide):
+        display = _display(MainUIDisplayScaleMode.FIT_BLUR_GRADIENT_BG)
+        _display_slide_sync(display, slide)
+        assert display._gradient_mask_item is not None
 
     def test_original_size_no_scene_scaling(self, qapp, slide):
         display = _display(MainUIDisplayScaleMode.ORIGINAL_SIZE)
