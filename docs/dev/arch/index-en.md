@@ -195,6 +195,42 @@ sequenceDiagram
     UI->>PC: prepare(candidates) — background pre-decode
 ```
 
+## Frame renderer: raster, GL disabled
+
+The display frame is drawn by a raster `QGraphicsView` viewport. A GL
+viewport (`setViewport(QOpenGLWidget())`) and a separate GL layer were
+rejected by live-session measurements (Wayland, 5120x1354 window, 120 BPM
+timeline, GUI-thread pause measurement; 8 s per variant):
+
+| variant                                  | pause p95 | pauses >100 ms |
+|------------------------------------------|-----------|----------------|
+| raster `fit_blur_bg` (default)           | 24 ms     | 1–3            |
+| raster + `DeviceCoordinateCache`         | 29 ms     | 1              |
+| GL viewport                              | 122 ms    | 15–17          |
+| GL viewport without overlay opacity FX   | 122 ms    | 16             |
+| GL viewport, `fit` mode without blur     | 100 ms    | 10             |
+| standalone `QOpenGLWidget` with texture  | 45 ms     | 4              |
+
+Reason: `QGraphicsView` + `QOpenGLWidget` does not move scene painting to
+the GPU — Qt renders the scene into an FBO with the raster engine and
+uploads a 5120x1354 frame as a texture every frame. The cost depends on
+neither the blur background nor the overlay `QGraphicsOpacityEffect`, so
+removing the effect does not help. Even a "pure" GL widget with an
+already-uploaded 4K texture on this machine (Intel UHD 630, Mesa 26.0,
+GL 4.6 — a hardware context, not llvmpipe) shows a 45 ms p95, worse than
+raster.
+
+Implementation consequences:
+
+- Do not enable `QGraphicsView.setViewport(QOpenGLWidget())` in the live
+  application; raster is the only path.
+- Rebuilding the scene (`scene.clear()` + new items) costs 0.2 ms per slide
+  change, so reusing `QGraphicsPixmapItem` brings no gain.
+- The main remaining cost of a slide change is preparing the blurred
+  background (~23 ms median at 5120x1354) on the GUI thread; it can only be
+  removed by moving the blur computation off the GUI thread (a candidate,
+  not implemented).
+
 ## ui_main internals
 
 - `MainWindow` owns the window state (display, status, slide metadata — the single source of truth); `MainUIComponent` reads/writes metadata directly through the window, without a duplicated store.
