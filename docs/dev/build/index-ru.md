@@ -37,6 +37,14 @@
 на linux — из pipenv-venv (`pipenv install --dev`), в wine — из
 wine-python (см. `scripts/setup-wine.sh`).
 
+Всё, что импортируется в рантайме, обязано быть в `[packages]` Pipfile, а
+не только в `[dev-packages]`: linux-сборка идёт из venv с dev-пакетами и
+«забытую» рантайм-зависимость прячет, а windows-сборка ставит только
+`[packages]` — в артефакте модуля не окажется, импорт упадёт
+`ModuleNotFoundError` (импорт `component_form` из-за отсутствующего
+`pygments` молча ломал форму редактирования компонента). За этим следит
+`tests/test_runtime_dependencies.py`.
+
 ## Быстрая сборка
 
 ```bash

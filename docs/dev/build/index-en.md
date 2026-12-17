@@ -37,6 +37,14 @@ PyInstaller picks up dependencies from the environment it runs in:
 on linux — from the pipenv venv (`pipenv install --dev`), in wine —
 from wine-python (see `scripts/setup-wine.sh`).
 
+Anything imported at runtime must live in Pipfile `[packages]`, not only in
+`[dev-packages]`: the linux build runs from a venv with dev packages and
+hides a forgotten runtime dependency, while the windows build installs only
+`[packages]` — the module is missing from the artifact and the import fails
+with `ModuleNotFoundError` (a missing `pygments` silently broke the
+component edit form via the `component_form` import).
+`tests/test_runtime_dependencies.py` guards this.
+
 ## Quick build
 
 ```bash

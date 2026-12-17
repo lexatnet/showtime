@@ -11,6 +11,11 @@ marshmallow = "*"
 numpy = "*"
 aubio-ledfx = "*"
 soundcard = "*"
+# подсветка синтаксиса в редакторе скриптов (config_editor/script_editor.py)
+# — импортируется в рантайме, поэтому нужен в основных зависимостях:
+# сборка под windows ставит только их (в dev-окружении pygments приходит
+# транзитивно и его отсутствие в артефакте не видно)
+pygments = "*"
 
 [dev-packages]
 pytest = "*"
