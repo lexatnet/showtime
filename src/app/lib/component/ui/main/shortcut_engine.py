@@ -28,7 +28,7 @@ from typing import Any, Callable
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtGui import QKeySequence
+from PySide6.QtGui import QKeySequence, QWindow
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import (
@@ -300,6 +300,57 @@ class ShortcutEngine(QObject):
             return
         app.installEventFilter(self)
 
+    def _is_own_window(self, window: QWindow) -> bool:
+        """QWindow — окно самого показа (главное окно или откреплённая панель)?
+
+        Платформа отдаёт нажатие СНАЧАЛА в ``QWindow`` окна, и только затем
+        QWidgetWindow передаёт его виджету с фокусом — на этой первой
+        доставке адресат не виджет, и без проверки окна шорткат срабатывал
+        даже в диалоге («добавить компонент»: имя не набрать).
+
+        Сравниваются только СВОИ окна (``windowHandle()`` главного окна и
+        его плавающих доков): перебор ``QApplication.topLevelWidgets()``
+        или ``QWindow.focusObject()`` дёргает чужие C++-объекты из фильтра
+        событий — PySide отдаёт focusObject с владением, и меню/диалоги Qt
+        умирали при первом же событии окна.
+
+        Args:
+            window: Окно-адресат события.
+
+        Returns:
+            True, если окно принадлежит главному окну показа.
+        """
+        try:
+            if self._window.windowHandle() is window:
+                return True
+            return any(
+                dock.isFloating() and dock.windowHandle() is window
+                for dock in self._window.findChildren(QDockWidget)
+            )
+        except RuntimeError:
+            # фильтр живёт на QApplication и переживает удаление окна
+            return False
+
+    def _target_widget(self, obj) -> QWidget | None:
+        """Виджет-адресат события, если адресат — виджет (или наше окно).
+
+        Не-виджетовые адресаты (QWindow диалога, сцена, модель, action)
+        остаются неразрешёнными: их принадлежность определяет вызывающий
+        код, а разыскивать виджет по чужим объектам из фильтра событий
+        нельзя (см. :meth:`_is_own_window`).
+
+        Args:
+            obj: Объект-адресат события.
+
+        Returns:
+            Виджет-адресат либо None.
+        """
+        if isinstance(obj, QWidget):
+            return obj
+        if isinstance(obj, QWindow) and self._is_own_window(obj):
+            return self._window
+        return None
+
     def _belongs_to_window(self, obj) -> bool:
         """Событие адресовано главному окну (или его панели), а не диалогу?
 
@@ -307,7 +358,9 @@ class ShortcutEngine(QObject):
         модальные диалоги поверх полноэкранного показа. Без этой проверки
         Esc в диалоге рейтинга/тегов уходил в cancel_action и выключал
         полный экран вместо закрытия диалога: диалог ждал Esc, а шорткат
-        срабатывал первым.
+        срабатывал первым. По той же причине буквы съедались в формах
+        редактора конфига — нажатие приходит сначала в QWindow диалога,
+        и он не должен считаться главным окном.
 
         Своими считаются главное окно, его дети (дисплей, оверлей) и
         откреплённые dock-панели (их parentWidget — главное окно).
@@ -319,11 +372,14 @@ class ShortcutEngine(QObject):
         Returns:
             True, если нажатие обслуживает главное окно показа.
         """
-        if not isinstance(obj, QWidget):
-            # QWindow/сцена: прежнее поведение (проверить принадлежность нет
-            # возможности, а глушить шорткаты целиком нельзя)
+        widget: QWidget | None = self._target_widget(obj)
+        if widget is None:
+            if isinstance(obj, QWindow):
+                # окно не наше (диалог, редактор конфига, меню, popup)
+                return False
+            # прочие не-виджетовые адресаты (сцена, модель): принадлежность
+            # не определить — прежнее поведение, не глушить шорткаты целиком
             return True
-        widget: QWidget | None = obj
         while widget is not None:
             if widget is self._window:
                 return True
@@ -389,22 +445,52 @@ class ShortcutEngine(QObject):
         self._sequence_timer.start()
         return True
 
-    def _is_typing_context(self, obj) -> bool:
-        """Нажатие попало в виджет, куда пользователь набирает текст?
+    @staticmethod
+    def _is_text_widget(widget: QWidget) -> bool:
+        """Виджет — поле ввода текста (или число спинбокса)?"""
+        return isinstance(
+            widget, (QLineEdit, QPlainTextEdit, QTextEdit, QAbstractSpinBox)
+        )
 
-        Проверяется цель доставки KeyPress (obj и её родители), а не
-        QApplication.focusWidget(): цель надёжнее и работает в offscreen.
-        Целью может быть и не QWidget (QWindow, QGraphicsScene) — тогда
-        родителей просто нет, и текстовый контекст не определяется.
+    def _is_typing_context(self, obj) -> bool:
+        """Нажатие попало туда, где пользователь набирает текст?
+
+        Проверяется цель доставки KeyPress (obj и её родители); для QWindow
+        первой доставки платформы — виджет верхнего уровня этого окна.
+
+        Если в цепочке цели поля ввода нет, берётся виджет фокуса того же
+        окна: необработанный KeyPress всплывает от поля к родителям
+        (QWidget::event пробрасывает клавишу вверх), и движок видит нажатие
+        второй раз уже с адресатом-окном — без этой проверки буква,
+        набранная в поле главного окна, срабатывала как шорткат.
         """
-        focus = obj
-        while focus is not None and isinstance(focus, QWidget):
-            if isinstance(
-                focus,
-                (QLineEdit, QPlainTextEdit, QTextEdit, QAbstractSpinBox),
-            ):
+        widget: QWidget | None = self._target_widget(obj)
+        focus = widget
+        while focus is not None:
+            if self._is_text_widget(focus):
                 return True
             focus = focus.parentWidget()
+        app = QApplication.instance()
+        if not isinstance(app, QApplication):  # pragma: no cover — GUI-only
+            return False
+        # focusWidget() окна (QApplication.focusWidget() пуст в offscreen и
+        # в окнах без активации); QWindow.focusObject() не используется —
+        # PySide передаёт владение и убивает C++-объект
+        focused = widget.focusWidget() if widget is not None else None
+        if focused is None:
+            focused = app.focusWidget()
+            # поле ввода чужого окна (диалога, редактора) не делает нажатие
+            # в главном окне набором текста
+            if focused is not None and widget is not None:
+                if focused.window() is not widget.window():
+                    return False
+        if focused is None:
+            return False
+        typing_focus: QWidget | None = focused
+        while typing_focus is not None:
+            if self._is_text_widget(typing_focus):
+                return True
+            typing_focus = typing_focus.parentWidget()
         return False
 
     def _reset_sequence(self) -> None:

@@ -38,6 +38,13 @@ Key sequences work IDE-style: `"G G"`, `"Ctrl+K B"` — presses accumulate
 with a 1s timeout; a single shortcut that is also a sequence prefix
 executes on timeout.
 
+Shortcuts apply only to the main show window (and its floating dock
+panels). In dialogs and in the configuration editor window keys go to the
+form: a component name, a path or JSON can be typed as usual. Inside text
+fields of the main window (tags, dock-panel forms) keys without
+`Ctrl`/`Alt`/`Meta` are typed too rather than triggering a shortcut;
+combinations with modifiers still work while a field has focus.
+
 ## Actions
 
 List of available `action` values:

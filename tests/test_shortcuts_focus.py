@@ -159,6 +159,73 @@ def test_escape_in_floating_dock_still_works(env, qapp):
     assert calls == ["pause"]
 
 
+def test_key_delivered_to_dialog_window_does_not_fire(env, qapp):
+    """Нажатие, адресованное QWindow диалога, не срабатывает как шорткат.
+
+    Регрессия: платформа отдаёт KeyPress СНАЧАЛА в QWindow окна (диалога
+    тоже), и не-виджетовый адресат считался главным окном — буквы и Space
+    съедались в формах редактора конфига («добавить компонент», имя
+    компонента) ещё до доставки полю ввода.
+    """
+    # pylint: disable-next=import-outside-toplevel
+    from PySide6.QtWidgets import QDialog, QLineEdit, QVBoxLayout
+
+    window, _view, calls = env
+    window.show()
+    qapp.processEvents()
+
+    dialog = QDialog(window)
+    edit = QLineEdit(dialog)
+    QVBoxLayout(dialog).addWidget(edit)
+    dialog.show()
+    edit.setFocus()
+    qapp.processEvents()
+
+    handle = dialog.windowHandle()
+    assert handle is not None
+    _press(qapp, handle, Qt.Key.Key_B)
+    _press(qapp, handle, Qt.Key.Key_Space)
+
+    assert calls == [], "нажатие в окне диалога не должно срабатывать как шорткат"
+    dialog.close()
+
+
+def test_key_in_main_window_line_edit_does_not_fire(env, qapp):
+    """Буква в поле ввода главного окна не срабатывает ни на одной доставке.
+
+    Регрессия: необработанный KeyPress всплывает от поля к родителю, и
+    движок видел его второй раз с адресатом-окном (без текстового
+    контекста) — буква превращалась в шорткат при заполнении форм.
+    """
+    # pylint: disable-next=import-outside-toplevel
+    from PySide6.QtWidgets import QLineEdit
+
+    window, view, calls = env
+    window.show()
+    qapp.processEvents()
+
+    edit = QLineEdit(window)
+    edit.show()
+    edit.setFocus()
+    qapp.processEvents()
+
+    handle = window.windowHandle()
+    assert handle is not None
+    # Space: в фикстуре он привязан к toggle_pause (записывается в calls)
+    _press(qapp, edit, Qt.Key.Key_Space)
+    _press(qapp, handle, Qt.Key.Key_Space)
+    _press(qapp, window, Qt.Key.Key_Space)  # всплытие необработанного KeyPress
+
+    assert calls == [], "в поле ввода главного окна клавиша должна набираться"
+
+    edit.deleteLater()
+    qapp.processEvents()
+    view.setFocus()
+    qapp.processEvents()
+    _press(qapp, view, Qt.Key.Key_Space)
+    assert calls == ["pause"], "вне поля ввода шорткат по-прежнему работает"
+
+
 def test_letters_typeable_in_line_edit(env, qapp):
     """Фокус в QLineEdit: одиночная буква не перехватывается шорткатом.
 
