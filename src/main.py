@@ -84,17 +84,30 @@ def run_config_editor(args: ArgNamespace, logger) -> None:
     keepalive.start()
     model = EditorModel()
     if os.path.exists(args.config_file_path):
+        data = None
         try:
             with open(args.config_file_path, encoding="utf-8") as f:
                 data = json.load(f)
-            # валидируем через схему, но в модель берём сырьё:
-            # неизвестные/сложные секции должны сохраниться как есть
-            ConfigDataSchema().load(data)
-            model = EditorModel.from_config_data(data)
-        except (OSError, json.JSONDecodeError, ValidationError) as error:
+        except (OSError, json.JSONDecodeError) as error:
             logging.getLogger(__name__).warning(
                 "Config load for editor: %s — opening with empty schema", error
             )
+        if data is not None:
+            # валидация только предупреждает: в модель берём сырьё, чтобы
+            # невалидный конфиг (например, перевёрнутая связь) можно было
+            # открыть и исправить, а не получить пустую схему
+            try:
+                ConfigDataSchema().load(data)
+            except ValidationError as error:
+                logging.getLogger(__name__).warning(
+                    "Config invalid, opening anyway: %s", error.messages
+                )
+            try:
+                model = EditorModel.from_config_data(data)
+            except (AttributeError, TypeError, ValueError) as error:
+                logging.getLogger(__name__).warning(
+                    "Config model: %s — opening with empty schema", error
+                )
     window = ConfigEditorWindow(model)
     # build.py кладёт оба QSS (dark + light) — своп без перегенерации
     if isinstance(app, QApplication):

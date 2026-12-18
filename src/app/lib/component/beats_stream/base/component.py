@@ -4,6 +4,7 @@ from typing import TypeVar
 from app.lib.channel.base import (
     ExceptionConnectSourceAsTarget,
     ExceptionConnectTargetAsSource,
+    ExceptionUnknownChannel,
 )
 from app.lib.channel.beats_stream import BeatsStreamChannel
 from app.lib.channel.beats_stream_control import (
@@ -31,7 +32,11 @@ class BaseBeatsStreamComponent[T: BaseComponentConfig](BaseComponent[T]):
         if isinstance(channel, BeatsStreamControlChannel):
             self.connect_beats_stream_control_channel(channel=channel, role=role)
             return True
-        return super().connect_channel(role, channel)
+        if super().connect_channel(role, channel):
+            return True
+        # как у остальных компонентов: чужой протокол — ошибка, а не
+        # молчаливый False (линк получал CONNECTED, а сигналы не шли)
+        raise ExceptionUnknownChannel(channel=channel)
 
     def connect_beats_stream_channel(
         self, role: ConnectionRole, channel: BeatsStreamChannel

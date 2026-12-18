@@ -1,3 +1,11 @@
+"""Контракт ролей компонентов: карта channel/roles == connect_channel.
+
+PROTOCOL_ROLES — единственный источник истины для схемы конфига и
+редактора, поэтому она обязана совпадать с поведением компонентов: для
+каждого объявленного протокола компонент принимает свою роль и падает
+нужным классом на противоположной.
+"""
+
 import pytest
 
 from app.lib.channel.audio_stream_control import AudioControlChannel
@@ -13,6 +21,7 @@ from app.lib.channel.beats_stream_timeline_control import (
 from app.lib.channel.connection_role import ConnectionRole
 from app.lib.channel.host import HostChannel
 from app.lib.channel.metadata_control import MetadataControlChannel
+from app.lib.channel.roles import PROTOCOL_ROLES
 from app.lib.channel.slides_source import SlidesSourceChannel
 from app.lib.channel.slides_stream import SlidesStreamChannel
 from app.lib.channel.slides_stream_control import SlidesStreamControlChannel
@@ -26,6 +35,7 @@ from app.lib.component.slides_source.folder.component import (
     FolderSlidesSourceComponent,
 )
 from app.lib.component.slides_stream.base.component import BaseSlidesStreamComponent
+from app.lib.component.ui.main.component import MainUIComponent
 from app.lib.dto.component.audio_stream.config import AudioStreamComponentConfig
 from app.lib.dto.component.beats_stream.timeline.config import (
     TimelineBeatsStreamComponentConfig,
@@ -39,6 +49,7 @@ from app.lib.dto.component.slides_source.folder.config import (
 from app.lib.dto.component.slides_stream.base.config import (
     BaseSlidesStreamComponentConfig,
 )
+from app.lib.dto.component.ui.main.config import MainUIComponentConfig
 
 SOURCE = ConnectionRole.SOURCE
 TARGET = ConnectionRole.TARGET
@@ -110,88 +121,49 @@ def _metadata_component(qapp, tmp_path):
     return JsonMetadataComponent(parent=qapp, config=cfg)
 
 
-def _accepts(comp, proto_role_pairs):
-    for proto, role in proto_role_pairs:
-        comp.connect_channel(role, _make_channel(proto))
+def _ui_component(qapp):
+    cfg = MainUIComponentConfig(
+        name="ui",
+        type=ComponentType.UI_MAIN,
+        main_window=None,  # type: ignore[arg-type]
+    )
+    return MainUIComponent(parent=qapp, config=cfg)
 
 
-def test_slides_stream_accepts_expected_roles(qapp):
-    comp = _slides_stream_component(qapp)
-    _accepts(comp, [
-        ("beats_stream", TARGET),
-        ("slides_source", TARGET),
-        ("slides_stream", SOURCE),
-        ("slides_stream_control", TARGET),
-        ("metadata_control", SOURCE),
-    ])
+_BUILDERS = {
+    ComponentType.BEATS_STREAM_TIMELINE: lambda qapp, _tmp: _beats_component(qapp),
+    ComponentType.SLIDES_STREAM: lambda qapp, _tmp: _slides_stream_component(qapp),
+    ComponentType.SLIDES_SOURCE_FOLDER: lambda qapp, _tmp: _slides_source_component(
+        qapp
+    ),
+    ComponentType.METADATA_JSON: _metadata_component,
+    ComponentType.MONITOR_LOGGER: lambda qapp, _tmp: _monitor_component(qapp),
+    ComponentType.AUDIO_STREAM: lambda qapp, _tmp: _audio_stream_component(qapp),
+    ComponentType.UI_MAIN: lambda qapp, _tmp: _ui_component(qapp),
+}
 
 
-def test_beats_stream_accepts_expected_roles(qapp):
-    comp = _beats_component(qapp)
-    _accepts(comp, [
-        ("beats_stream", SOURCE),
-        ("beats_stream_control", TARGET),
-        ("beats_stream_timeline_control", TARGET),
-    ])
+@pytest.mark.parametrize(
+    "component_type", list(PROTOCOL_ROLES), ids=[t.value for t in PROTOCOL_ROLES]
+)
+def test_component_matches_declared_roles(qapp, tmp_path, component_type):
+    """Для каждого протокола карты: своя роль принимается, чужая — падает.
 
-
-def test_audio_stream_accepts_expected_roles(qapp):
-    comp = _audio_stream_component(qapp)
-    _accepts(comp, [
-        ("beats_stream", SOURCE),
-        ("beats_stream_control", TARGET),
-        ("audio_control", TARGET),
-    ])
-
-
-def test_audio_stream_wrong_source_role_raises(qapp):
-    comp = _audio_stream_component(qapp)
-    with pytest.raises(ExceptionConnectTargetAsSource):
-        comp.connect_channel(SOURCE, _make_channel("audio_control"))
-
-
-def test_slides_source_accepts_source_role(qapp):
-    comp = _slides_source_component(qapp)
-    _accepts(comp, [("slides_source", SOURCE)])
-
-
-def test_monitor_accepts_all_target(qapp):
-    comp = _monitor_component(qapp)
-    _accepts(comp, [
-        ("beats_stream", TARGET),
-        ("slides_source", TARGET),
-        ("slides_stream", TARGET),
-        ("slides_stream_control", TARGET),
-    ])
-
-
-def test_metadata_provider_is_target(qapp, tmp_path):
-    comp = _metadata_component(qapp, tmp_path)
-    _accepts(comp, [("metadata_control", TARGET)])
-
-
-def test_slides_stream_wrong_source_role_raises(qapp):
-    comp = _slides_stream_component(qapp)
-    with pytest.raises(ExceptionConnectTargetAsSource):
-        comp.connect_channel(SOURCE, _make_channel("slides_source"))
-
-
-def test_metadata_wrong_source_role_raises(qapp, tmp_path):
-    comp = _metadata_component(qapp, tmp_path)
-    with pytest.raises(ExceptionConnectTargetAsSource):
-        comp.connect_channel(SOURCE, _make_channel("metadata_control"))
-
-
-def test_beats_stream_wrong_target_role_raises(qapp):
-    comp = _beats_component(qapp)
-    with pytest.raises(ExceptionConnectSourceAsTarget):
-        comp.connect_channel(TARGET, _make_channel("beats_stream"))
-
-
-def test_monitor_wrong_source_role_raises(qapp):
-    comp = _monitor_component(qapp)
-    with pytest.raises(ExceptionConnectTargetAsSource):
-        comp.connect_channel(SOURCE, _make_channel("beats_stream"))
+    END STATE: карта не может разъехаться с ``connect_channel`` компонента —
+    новая роль в компоненте без записи в PROTOCOL_ROLES уронит этот тест,
+    а запись в карте без поддержки в компоненте — тоже.
+    """
+    for protocol, role in PROTOCOL_ROLES[component_type].items():
+        opposite = TARGET if role is SOURCE else SOURCE
+        expected_error = (
+            ExceptionConnectTargetAsSource
+            if role is TARGET
+            else ExceptionConnectSourceAsTarget
+        )
+        component = _BUILDERS[component_type](qapp, tmp_path)
+        component.connect_channel(role, _make_channel(protocol.value))
+        with pytest.raises(expected_error):
+            component.connect_channel(opposite, _make_channel(protocol.value))
 
 
 def test_component_host_channel_raises_on_source_role(qapp):

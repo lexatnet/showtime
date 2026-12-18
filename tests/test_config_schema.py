@@ -1,3 +1,5 @@
+from typing import Any
+
 import pytest
 from marshmallow import ValidationError
 
@@ -127,19 +129,21 @@ def test_config_data_schema_builds_lists():
     data = ConfigDataSchema().load(
         {
             "components": [
-                {"type": "monitor_logger", "name": "mon"},
+                COMPONENT_FIXTURES["beats_stream_timeline"],
+                COMPONENT_FIXTURES["monitor_logger"],
             ],
             "connections": [
                 {
                     "protocols": ["beats_stream"],
-                    "sources": ["mon"],
+                    "sources": ["beats"],
                     "targets": ["mon"],
                 },
             ],
         }
     )
-    assert len(data.components) == 1
-    assert isinstance(data.components[0], LoggerMonitorComponentConfig)
+    assert len(data.components) == 2
+    assert isinstance(data.components[0], TimelineBeatsStreamComponentConfig)
+    assert isinstance(data.components[1], LoggerMonitorComponentConfig)
     assert len(data.connections) == 1
     assert data.connections[0].protocols == [Protocol.BEATS_STREAM]
 
@@ -214,6 +218,73 @@ def test_component_dump_load_roundtrip_full_config():
     reloaded = schema.load(dumped)
     assert reloaded.components == data.components
     assert reloaded.connections == data.connections
+
+
+def _config_with(components: list[dict], connections: list[dict]) -> dict:
+    return {"components": components, "connections": connections}
+
+
+AUDIO = {"type": "audio_stream", "name": "audio"}
+
+
+def test_reversed_audio_control_link_rejected():
+    """audio_stream в sources для audio_control — ошибка с путём connections[i].
+
+    END STATE: конфиг, который падал на Host.run, теперь отвергается при
+    загрузке: видно и запись, и протокол, и что переставить.
+    """
+    data = _config_with(
+        [AUDIO, COMPONENT_FIXTURES["ui_main"]],
+        [
+            {
+                "protocols": ["audio_control"],
+                "sources": ["audio"],
+                "targets": ["ui"],
+            }
+        ],
+    )
+    with pytest.raises(ValidationError) as excinfo:
+        ConfigDataSchema().load(data)
+    messages: Any = excinfo.value.messages
+    protocols = messages["connections"][0]["protocols"]
+    message = protocols["audio_control"]
+    assert "'audio' can only be a target" in message
+    assert "move it to targets" in message
+
+
+def test_valid_audio_control_link_passes():
+    """Правильное направление (ui -> audio_stream) загрузку не ломает."""
+    data = _config_with(
+        [AUDIO, COMPONENT_FIXTURES["ui_main"]],
+        [
+            {
+                "protocols": ["audio_control"],
+                "sources": ["ui"],
+                "targets": ["audio"],
+            }
+        ],
+    )
+    loaded = ConfigDataSchema().load(data)
+    assert loaded.connections[0].protocols == [Protocol.AUDIO_CONTROL]
+
+
+def test_unsupported_protocol_for_component_rejected():
+    """Протокол, которого у компонента нет: ошибка называет компонент."""
+    data = _config_with(
+        [AUDIO, COMPONENT_FIXTURES["slides_source_folder"]],
+        [
+            {
+                "protocols": ["beats_stream"],
+                "sources": ["audio"],
+                "targets": ["src"],
+            }
+        ],
+    )
+    with pytest.raises(ValidationError) as excinfo:
+        ConfigDataSchema().load(data)
+    messages: Any = excinfo.value.messages
+    message = messages["connections"][0]["protocols"]["beats_stream"]
+    assert "'src' does not support protocol 'beats_stream'" in message
 
 
 def test_config_data_schema_dump_roundtrip():

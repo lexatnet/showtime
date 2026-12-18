@@ -8,6 +8,7 @@
 
 from dataclasses import dataclass
 
+from app.lib.channel.roles import protocols_for_link
 from app.lib.dto.component.component_type import ComponentType
 
 __all__ = [
@@ -196,6 +197,19 @@ class EditorModel:
     ) -> ConnectionModel:
         """Создать связь пары как отдельную запись connections."""
         return self.add_connection(protocols, [source], [target])
+
+    def allowed_protocols(self, source: str, target: str) -> list[str]:
+        """Протоколы, допустимые для пары source -> target в этом направлении.
+
+        Роли компонентов берутся из ``channel/roles`` — того же источника,
+        по которому валидируется конфиг и работают компоненты, поэтому
+        диалог связи не предлагает заведомо нерабочих протоколов.
+        """
+        source_type = _component_type_of(self.find_component(source))
+        target_type = _component_type_of(self.find_component(target))
+        return [
+            protocol.value for protocol in protocols_for_link(source_type, target_type)
+        ]
 
     def connection_for_link(self, source: str, target: str) -> ConnectionModel | None:
         """Первая запись connections, содержащая пару (для редактирования)."""

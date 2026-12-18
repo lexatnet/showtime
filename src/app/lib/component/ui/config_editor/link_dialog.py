@@ -23,7 +23,16 @@ class LinkProtocolsDialog(QDialog):
         target: str,
         selected: list[str] | None = None,
         parent: QWidget | None = None,
+        allowed: list[str] | None = None,
     ) -> None:
+        """Диалог связи source -> target.
+
+        ``allowed`` — протоколы, допустимые для этой пары и направления
+        (см. ``app.lib.channel.roles.protocols_for_link``). None — показать
+        все протоколы (совместимость с прямыми вызовами в тестах).
+        Недопустимые протоколы в список не попадают: редактор не должен
+        предлагать связь, которая валидна по схеме, но умрёт при линковке.
+        """
         super().__init__(parent)
         self.setWindowTitle(_("Link: {} → {}").format(source, target))
         self.protocols: list[str] | None = None  # None = отмена
@@ -31,7 +40,12 @@ class LinkProtocolsDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel(_("{} → {}: protocols").format(source, target)))
         self._checks: list[QCheckBox] = []
-        for protocol in Protocol:
+        offered = (
+            list(Protocol)
+            if allowed is None
+            else [protocol for protocol in Protocol if protocol.value in allowed]
+        )
+        for protocol in offered:
             check = QCheckBox(protocol.value)
             check.setChecked(protocol.value in (selected or []))
             layout.addWidget(check)

@@ -60,6 +60,63 @@ def test_add_component_default_fields(window, model):
     assert window.scene.node_for("src2") is not None
 
 
+def test_run_config_editor_opens_invalid_config(qapp, tmp_path, monkeypatch):
+    """Невалидный конфиг открывается в редакторе с сырьём, а не пустой схемой.
+
+    END STATE: перевёрнутую связь можно увидеть и исправить в редакторе;
+    раньше ValidationError при загрузке молча давал пустую схему.
+    """
+    import logging
+    from types import SimpleNamespace
+
+    import main
+    from app.lib.component.ui.config_editor import editor_window
+
+    path = tmp_path / "cfg.json"
+    path.write_text(
+        json.dumps(
+            {
+                "components": [
+                    {"type": "audio_stream", "name": "audio"},
+                    {"type": "monitor_logger", "name": "mon"},
+                ],
+                "connections": [
+                    {
+                        "protocols": ["audio_control"],
+                        "sources": ["audio"],
+                        "targets": ["mon"],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    recorded = {}
+
+    class FakeWindow:
+        def __init__(self, model):
+            recorded["model"] = model
+            self.default_save_path = None
+
+        def show(self):
+            pass
+
+    class FakeApp:
+        def exec(self):
+            return 0
+
+    monkeypatch.setattr(editor_window, "ConfigEditorWindow", FakeWindow)
+    monkeypatch.setattr(main, "create_app", lambda gui=True: FakeApp())
+
+    args = SimpleNamespace(config_file_path=str(path), edit=True)
+    main.run_config_editor(args, logging.getLogger("test"))
+
+    model = recorded["model"]
+    assert model.component_names() == ["audio", "mon"]
+    assert len(model.connections) == 1
+
+
 def test_validate_ok_for_example(window):
     assert window.validate() == []
 

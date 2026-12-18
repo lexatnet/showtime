@@ -101,6 +101,53 @@ def test_unknown_channel_raises_on_slides_source(qapp):
         comp.connect_channel(role=ConnectionRole.SOURCE, channel=alien)
 
 
+def test_unknown_channel_raises_on_beats_component(qapp):
+    """beats-компоненты тоже падают на чужом протоколе, а не возвращают False.
+
+    Раньше ``connect_channel`` возвращал False: Linker игнорировал результат,
+    линк получал CONNECTED, а канал не был подключён ни к чему.
+    """
+    from app.lib.channel.metadata_control import MetadataControlChannel
+    from app.lib.component.beats_stream.timeline.component import (
+        TimelineBeatsStreamComponent,
+    )
+    from app.lib.dto.component.beats_stream.timeline.config import (
+        TimelineBeatsStreamComponentConfig,
+    )
+
+    comp = TimelineBeatsStreamComponent(
+        parent=qapp,
+        config=TimelineBeatsStreamComponentConfig(
+            type=ComponentType.BEATS_STREAM_TIMELINE,
+            name="beats",
+            bpm=120.0,
+            patterns={},
+            flow=[],
+            hooks={},
+        ),
+    )
+    alien = MetadataControlChannel(parent=qapp, objectName="alien")
+    with pytest.raises(ExceptionUnknownChannel):
+        comp.connect_channel(ConnectionRole.SOURCE, alien)
+
+
+def test_unknown_channel_raises_on_audio_stream(qapp):
+    """audio_stream: чужой протокол — исключение (тот же silent no-op)."""
+    from app.lib.channel.metadata_control import MetadataControlChannel
+    from app.lib.component.audio_stream.component import AudioStreamComponent
+    from app.lib.dto.component.audio_stream.config import AudioStreamComponentConfig
+
+    comp = AudioStreamComponent(
+        parent=qapp,
+        config=AudioStreamComponentConfig(
+            type=ComponentType.AUDIO_STREAM, name="audio", source="synth"
+        ),
+    )
+    alien = MetadataControlChannel(parent=qapp, objectName="alien")
+    with pytest.raises(ExceptionUnknownChannel):
+        comp.connect_channel(ConnectionRole.SOURCE, alien)
+
+
 def test_host_channel_still_accepted_via_super(qapp):
     """HostChannel по-прежнему обрабатывается базой (регрессия порядка super)."""
     from app.lib.component.slides_source.folder.component import (

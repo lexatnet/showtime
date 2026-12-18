@@ -4,8 +4,11 @@ from typing import Any
 
 from marshmallow import Schema, ValidationError, fields, validate
 
+from app.lib.channel.connection_role import ConnectionRole
+from app.lib.channel.roles import protocol_role
 from app.lib.dto.component import ComponentConfig
 from app.lib.dto.connection.config import ConnectionConfig
+from app.lib.dto.connection.protocol import Protocol
 
 from .component.schema import ComponentConfigSchema
 from .connection.schema import ConnectionConfigSchema
@@ -143,6 +146,9 @@ class ConfigDataSchema(Schema):
         self._validate_component_refs(data.get("components", []), errors)
         self._validate_connection_refs(
             data.get("connections", []), component_names, errors
+        )
+        self._validate_connection_roles(
+            data.get("components", []), data.get("connections", []), errors
         )
 
         if errors:
@@ -310,3 +316,65 @@ class ConfigDataSchema(Schema):
                 )
             if conn_errors:
                 errors.setdefault("connections", {})[i] = conn_errors
+
+    def _validate_connection_roles(
+        self, components: list[dict], connections: list[dict], errors: dict
+    ) -> None:
+        """Проверить направление связей по ролям компонентов (channel/roles).
+
+        Роль компонента по протоколу — свойство класса компонента, а не
+        конфига: перевёрнутая запись (``audio_stream`` в sources для
+        ``audio_control``) валидна по структуре, но падает при линковке.
+        Ошибка привязана к ``connections[i].protocols.<protocol>``, чтобы
+        было видно, какую запись и какой протокол править.
+        """
+        types = {
+            component.get("name"): component.get("type")
+            for component in components
+            if isinstance(component, dict)
+        }
+        for i, connection in enumerate(connections):
+            if not isinstance(connection, dict):
+                continue
+            problems: dict[str, list[str]] = {}
+            sources = [
+                name for name in connection.get("sources", []) if isinstance(name, str)
+            ]
+            targets = [
+                name for name in connection.get("targets", []) if isinstance(name, str)
+            ]
+            for protocol in connection.get("protocols", []):
+                if not isinstance(protocol, str):
+                    continue
+                messages = problems.setdefault(protocol, [])
+                for names, expected in (
+                    (sources, ConnectionRole.SOURCE),
+                    (targets, ConnectionRole.TARGET),
+                ):
+                    for name in names:
+                        component_type = types.get(name)
+                        if not isinstance(component_type, str):
+                            continue  # неизвестный компонент — ошибка refs
+                        role = protocol_role(component_type, protocol)
+                        if role is None:
+                            message = f"'{name}' does not support protocol '{protocol}'"
+                        elif role != expected:
+                            where = (
+                                "targets"
+                                if expected is ConnectionRole.SOURCE
+                                else "sources"
+                            )
+                            message = (
+                                f"'{name}' can only be a {role.value} of "
+                                f"'{protocol}'; move it to {where}"
+                            )
+                        else:
+                            continue
+                        if message not in messages:
+                            messages.append(message)
+                if not messages:
+                    problems.pop(protocol)
+            if problems:
+                errors.setdefault("connections", {}).setdefault(i, {})["protocols"] = {
+                    protocol: "; ".join(msgs) for protocol, msgs in problems.items()
+                }

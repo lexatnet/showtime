@@ -53,6 +53,7 @@ Available component types:
 - [`metadata_json`](components/metadata/json/index-en.md) — slide metadata source from a `json` file;
 - [`beats_stream_timeline`](components/beats_stream/timeline/index-en.md) — timeline-based beat stream;
 - [`slides_stream`](components/slides_stream/base/index-en.md) — beat-driven slide stream;
+- [`audio_stream`](components/audio_stream/index-en.md) — beats from captured audio (BPM, accents, waveform);
 - [`ui_main`](components/ui/main/index-en.md) — the application GUI;
 - [`monitor_logger`](components/monitor/logger/index-en.md) — monitoring, writes events to the log.
 
@@ -72,6 +73,14 @@ Each connection object has three required fields:
 }
 ```
 
+The direction is validated on config load and in the schema editor: a component placed on the wrong side makes the config fail to load, and the error names the entry and the protocol. For `audio_control` the source is always the UI and `audio_stream` is the target:
+
+```
+connections[9].protocols.audio_control: 'main-audio-stream' can only be a target of 'audio_control'; move it to targets
+```
+
+The schema editor offers only protocols valid for the selected pair and direction.
+
 Available protocols:
 
 | protocol | source → recipient | purpose |
@@ -83,6 +92,7 @@ Available protocols:
 | `slides_stream` | slide stream → UI | slide flow |
 | `slides_stream_control` | UI → slide stream | control: next/previous slide |
 | `metadata_control` | slide stream, UI → metadata | read/write slide metadata |
+| `audio_control` | UI → audio stream | audio capture control: start/stop, source, sensitivity, waveform |
 | `host` | application host | service protocol |
 
 ### Typical connection scheme

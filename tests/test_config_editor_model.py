@@ -133,7 +133,10 @@ def test_validate_with_config_schema(model):
 
 def test_validate_after_edit_still_valid(model):
     model.remove_component("beat-stream-monitor")
-    model.add_connection(["slides_stream"], ["main-ui"], ["main-slide-stream"])
+    # направление как у настоящей связи: UI — источник управления слайдстримом
+    model.add_connection(
+        ["slides_stream_control"], ["main-ui"], ["main-slide-stream"]
+    )
     from app.lib.config.data import ConfigDataSchema
 
     schema = ConfigDataSchema()

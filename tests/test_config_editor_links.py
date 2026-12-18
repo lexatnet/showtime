@@ -97,7 +97,7 @@ def test_window_creates_link_via_dialog(window, model, monkeypatch):
     from app.lib.component.ui.config_editor import link_dialog
 
     class FakeDialog:
-        def __init__(self, source, target, selected=None, parent=None):
+        def __init__(self, source, target, selected=None, parent=None, allowed=None):
             pass
 
         def exec(self):
@@ -110,6 +110,66 @@ def test_window_creates_link_via_dialog(window, model, monkeypatch):
     assert any(
         s == "main-ui" and t == "beat-stream-monitor" for s, t, _ in model.links()
     )
+
+
+def test_link_dialog_offers_only_allowed_protocols(qapp):
+    """Недопустимые для пары протоколы в диалоге не показываются."""
+    from app.lib.component.ui.config_editor.link_dialog import LinkProtocolsDialog
+
+    dialog = LinkProtocolsDialog(
+        "main-ui", "main-slide-stream", allowed=["slides_stream_control"]
+    )
+    assert [check.text() for check in dialog._checks] == ["slides_stream_control"]
+    dialog._checks[0].setChecked(True)
+    dialog._accept()
+    assert dialog.protocols == ["slides_stream_control"]
+
+
+def test_editor_model_allowed_protocols_direction(model):
+    """Пара и направление задают список протоколов (channel/roles)."""
+    assert model.allowed_protocols("main-ui", "main-slide-stream") == [
+        "slides_stream_control"
+    ]
+    assert model.allowed_protocols("main-slide-stream", "main-ui") == [
+        "slides_stream"
+    ]
+
+
+def test_editor_model_audio_control_only_ui_to_audio(qapp):
+    """audio -> ui не предлагает audio_control; ui -> audio — предлагает."""
+    from app.lib.component.ui.config_editor.model import EditorModel
+
+    model = EditorModel(
+        components=[
+            {"type": "audio_stream", "name": "audio"},
+            {"type": "ui_main", "name": "ui"},
+        ]
+    )
+    assert model.allowed_protocols("audio", "ui") == ["beats_stream"]
+    assert model.allowed_protocols("ui", "audio") == [
+        "beats_stream_control",
+        "audio_control",
+    ]
+
+
+def test_window_link_dialog_gets_allowed_protocols(window, monkeypatch):
+    """Окно редактора передаёт в диалог допустимые для пары протоколы."""
+    from app.lib.component.ui.config_editor import link_dialog
+
+    seen = {}
+
+    class RecordingDialog:
+        protocols = []
+
+        def __init__(self, source, target, selected=None, parent=None, allowed=None):
+            seen["allowed"] = allowed
+
+        def exec(self):
+            return False
+
+    monkeypatch.setattr(link_dialog, "LinkProtocolsDialog", RecordingDialog)
+    window.create_link_dialog("main-ui", "main-slide-stream")
+    assert seen["allowed"] == ["slides_stream_control"]
 
 
 def test_window_edge_remove(qapp, model):

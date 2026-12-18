@@ -77,6 +77,7 @@
 - [`metadata_json`](components/metadata/json/index-ru.md) - источник метаданных слайдов из `json`-файла
 - [`beats_stream_timeline`](components/beats_stream/timeline/index-ru.md) - поток битов на основе таймлайна
 - [`slides_stream`](components/slides_stream/base/index-ru.md) - поток слайдов, управляемый битами
+- [`audio_stream`](components/audio_stream/index-ru.md) - биты из захваченного аудио (BPM, акценты, огибающая)
 - [`ui_main`](components/ui/main/index-ru.md) - графический интерфейс приложения
 - [`monitor_logger`](components/monitor/logger/index-ru.md) - мониторинг, записывающий события в лог
 
@@ -98,6 +99,14 @@
 
 По протоколу каждый компонент может выступать как источник(`source`) данных, как получатель(`target`) данных, либо в зависимости от протокола и тем и другим. Это определяется реализацией компонента.
 
+Направление проверяется при загрузке конфигурации и в редакторе схемы: если компонент поставлен не в ту сторону, конфиг не загрузится, а ошибка укажет запись и протокол. Например, для `audio_control` источник — всегда UI, а `audio_stream` — приёмник:
+
+```
+connections[9].protocols.audio_control: 'main-audio-stream' can only be a target of 'audio_control'; move it to targets
+```
+
+Редактор схемы предлагает в диалоге связи только протоколы, допустимые для выбранной пары и направления.
+
 Доступные протоколы(`<protocol>`):
 
 | протокол | источник → получатель | назначение |
@@ -109,6 +118,7 @@
 | `slides_stream` | слайдстрим → UI | поток слайдов |
 | `slides_stream_control` | UI → слайдстрим | управление: следующий/предыдущий слайд |
 | `metadata_control` | слайдстрим, UI → метаданные | чтение/запись метаданных слайдов |
+| `audio_control` | UI → audio_stream | управление аудиозахватом: start/stop, источник, чувствительность, огибающая |
 | `host` | хост приложения | служебный протокол |
 
 ### Схема типовых связей

@@ -146,7 +146,13 @@ class ConfigEditorWindow(QMainWindow):
         """Диалог протоколов для новой связи source -> target."""
         from .link_dialog import LinkProtocolsDialog
 
-        dialog = LinkProtocolsDialog(source, target, selected=[], parent=self)
+        dialog = LinkProtocolsDialog(
+            source,
+            target,
+            selected=[],
+            parent=self,
+            allowed=self.model.allowed_protocols(source, target),
+        )
         if dialog.exec() and dialog.protocols:
             self.model.add_link(source, target, dialog.protocols)
             self.scene.rebuild()
@@ -163,7 +169,13 @@ class ConfigEditorWindow(QMainWindow):
         if action == "edit":
             connection = self.model.connection_for_link(source, target)
             selected = connection.protocols if connection else []
-            dialog = LinkProtocolsDialog(source, target, selected=selected, parent=self)
+            dialog = LinkProtocolsDialog(
+                source,
+                target,
+                selected=selected,
+                parent=self,
+                allowed=self.model.allowed_protocols(source, target),
+            )
             if dialog.exec() and dialog.protocols is not None:
                 if dialog.protocols:
                     self.model.set_link_protocols(source, target, dialog.protocols)

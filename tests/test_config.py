@@ -9,18 +9,21 @@ from tests.support.config_builder import make_args, write_config
 def test_config_loads_components_and_connections(tmp_path):
     cfg_path = write_config(
         tmp_path,
-        components=[{"type": "monitor_logger", "name": "mon"}],
+        components=[
+            {"type": "audio_stream", "name": "audio"},
+            {"type": "monitor_logger", "name": "mon"},
+        ],
         connections=[
             {
                 "protocols": ["beats_stream"],
-                "sources": ["mon"],
+                "sources": ["audio"],
                 "targets": ["mon"],
             }
         ],
     )
     config = Config(make_args(cfg_path))
-    assert len(config.components) == 1
-    assert config.components[0].name == "mon"
+    assert len(config.components) == 2
+    assert config.components[0].name == "audio"
     assert len(config.connections) == 1
 
 
