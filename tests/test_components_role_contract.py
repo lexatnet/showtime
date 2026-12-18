@@ -1,5 +1,6 @@
 import pytest
 
+from app.lib.channel.audio_stream_control import AudioControlChannel
 from app.lib.channel.base import (
     ExceptionConnectSourceAsTarget,
     ExceptionConnectTargetAsSource,
@@ -15,6 +16,7 @@ from app.lib.channel.metadata_control import MetadataControlChannel
 from app.lib.channel.slides_source import SlidesSourceChannel
 from app.lib.channel.slides_stream import SlidesStreamChannel
 from app.lib.channel.slides_stream_control import SlidesStreamControlChannel
+from app.lib.component.audio_stream.component import AudioStreamComponent
 from app.lib.component.beats_stream.timeline.component import (
     TimelineBeatsStreamComponent,
 )
@@ -24,6 +26,7 @@ from app.lib.component.slides_source.folder.component import (
     FolderSlidesSourceComponent,
 )
 from app.lib.component.slides_stream.base.component import BaseSlidesStreamComponent
+from app.lib.dto.component.audio_stream.config import AudioStreamComponentConfig
 from app.lib.dto.component.beats_stream.timeline.config import (
     TimelineBeatsStreamComponentConfig,
 )
@@ -41,6 +44,7 @@ SOURCE = ConnectionRole.SOURCE
 TARGET = ConnectionRole.TARGET
 
 _CHANNELS = {
+    "audio_control": AudioControlChannel,
     "beats_stream": BeatsStreamChannel,
     "beats_stream_control": BeatsStreamControlChannel,
     "beats_stream_timeline_control": BeatsStreamTimelineControlChannel,
@@ -72,6 +76,13 @@ def _beats_component(qapp):
         hooks={},
     )
     return TimelineBeatsStreamComponent(parent=qapp, config=cfg)
+
+
+def _audio_stream_component(qapp):
+    cfg = AudioStreamComponentConfig(
+        type=ComponentType.AUDIO_STREAM, name="audio", source="synth"
+    )
+    return AudioStreamComponent(parent=qapp, config=cfg)
 
 
 def _slides_source_component(qapp):
@@ -122,6 +133,21 @@ def test_beats_stream_accepts_expected_roles(qapp):
         ("beats_stream_control", TARGET),
         ("beats_stream_timeline_control", TARGET),
     ])
+
+
+def test_audio_stream_accepts_expected_roles(qapp):
+    comp = _audio_stream_component(qapp)
+    _accepts(comp, [
+        ("beats_stream", SOURCE),
+        ("beats_stream_control", TARGET),
+        ("audio_control", TARGET),
+    ])
+
+
+def test_audio_stream_wrong_source_role_raises(qapp):
+    comp = _audio_stream_component(qapp)
+    with pytest.raises(ExceptionConnectTargetAsSource):
+        comp.connect_channel(SOURCE, _make_channel("audio_control"))
 
 
 def test_slides_source_accepts_source_role(qapp):

@@ -3,9 +3,22 @@ import pytest
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import QObject
 
+from app.lib.channel.base import (
+    ExceptionConnectSourceAsTarget,
+    ExceptionConnectTargetAsSource,
+    ExceptionUnknownChannel,
+)
+from app.lib.channel.connection_role import ConnectionRole
+from app.lib.channel.host import HostChannel
 from app.lib.dto.connection.config import ConnectionConfig
 from app.lib.dto.connection.protocol import Protocol
-from app.lib.host.linker import Link, Linker, LinkStatus, protocol_to_channels_map
+from app.lib.host.linker import (
+    ExceptionInvalidConnection,
+    Link,
+    Linker,
+    LinkStatus,
+    protocol_to_channels_map,
+)
 
 
 class _HostStub(QObject):
@@ -35,6 +48,35 @@ class _FakeComponents:
 
     def get_by_name(self, name):
         return self._by_name[name]
+
+
+class _TargetOnlyComponent(_FakeComponent):
+    """Компонент, принимающий любой канал только как приёмник."""
+
+    def connect_channel(self, role, channel):
+        if isinstance(channel, HostChannel):
+            return
+        if role is not ConnectionRole.TARGET:
+            raise ExceptionConnectTargetAsSource(channel)
+
+
+class _SourceOnlyComponent(_FakeComponent):
+    """Компонент, принимающий любой канал только как источник."""
+
+    def connect_channel(self, role, channel):
+        if isinstance(channel, HostChannel):
+            return
+        if role is not ConnectionRole.SOURCE:
+            raise ExceptionConnectSourceAsTarget(channel)
+
+
+class _NoChannelsComponent(_FakeComponent):
+    """Компонент без каналов протоколов (только HOST)."""
+
+    def connect_channel(self, role, channel):
+        if isinstance(channel, HostChannel):
+            return
+        raise ExceptionUnknownChannel(channel)
 
 
 def _components(*names):
@@ -143,3 +185,116 @@ def test_channel_name_format_host_protocol_source_target(qapp):
 
     ch = host.findChildren(SlidesStreamControlChannel)[0]
     assert ch.objectName() == "core-host/slides_stream_control/ui-stream"
+
+
+def _linker_with(qapp, host, comps, connections):
+    host.setParent(qapp)
+    return Linker(host=host, components=comps, connections=connections)
+
+
+def test_invalid_connection_names_entry_protocol_and_fix(qapp):
+    """Перевёрнутый линк: ошибка называет запись connections и правку.
+
+    END STATE: вместо «канал не готов» пользователь видит адрес записи,
+    протокол, направление и что переставить местами.
+    """
+    host = _HostStub()
+    comps = _FakeComponents(
+        [_TargetOnlyComponent("main-audio-stream"), _FakeComponent("main-ui")]
+    )
+    linker = _linker_with(
+        qapp,
+        host,
+        comps,
+        [
+            ConnectionConfig(
+                protocols=[Protocol.AUDIO_CONTROL],
+                sources=["main-audio-stream"],
+                targets=["main-ui"],
+            )
+        ],
+    )
+    with pytest.raises(ExceptionInvalidConnection) as exc:
+        linker.linking()
+    message = str(exc.value)
+    assert "connections[0] (audio_control): main-audio-stream -> main-ui" in message
+    assert "'main-audio-stream' is target-only" in message
+    assert "move it from sources to targets" in message
+
+
+def test_invalid_connection_index_points_to_offending_entry(qapp):
+    """Номер записи в ошибке — та самая connections[i], а не первая."""
+    host = _HostStub()
+    comps = _FakeComponents(
+        [
+            _FakeComponent("ui"),
+            _FakeComponent("stream"),
+            _TargetOnlyComponent("audio"),
+        ]
+    )
+    linker = _linker_with(
+        qapp,
+        host,
+        comps,
+        [
+            ConnectionConfig(
+                protocols=[Protocol.SLIDES_STREAM_CONTROL],
+                sources=["ui"],
+                targets=["stream"],
+            ),
+            ConnectionConfig(
+                protocols=[Protocol.AUDIO_CONTROL],
+                sources=["audio"],
+                targets=["ui"],
+            ),
+        ],
+    )
+    with pytest.raises(ExceptionInvalidConnection) as exc:
+        linker.linking()
+    assert "connections[1]" in str(exc.value)
+
+
+def test_invalid_connection_for_source_only_target(qapp):
+    """Компонент-источник в targets: ошибка указывает перенести в sources."""
+    host = _HostStub()
+    comps = _FakeComponents(
+        [_FakeComponent("main-metadata"), _SourceOnlyComponent("main-ui")]
+    )
+    linker = _linker_with(
+        qapp,
+        host,
+        comps,
+        [
+            ConnectionConfig(
+                protocols=[Protocol.METADATA_CONTROL],
+                sources=["main-metadata"],
+                targets=["main-ui"],
+            )
+        ],
+    )
+    with pytest.raises(ExceptionInvalidConnection) as exc:
+        linker.linking()
+    message = str(exc.value)
+    assert "'main-ui' is source-only" in message
+    assert "move it from targets to sources" in message
+
+
+def test_invalid_connection_for_unsupported_protocol(qapp):
+    """Протокол, которого у компонентов нет: ошибка предлагает убрать его."""
+    host = _HostStub()
+    comps = _FakeComponents([_NoChannelsComponent("a"), _FakeComponent("b")])
+    linker = _linker_with(
+        qapp,
+        host,
+        comps,
+        [
+            ConnectionConfig(
+                protocols=[Protocol.AUDIO_CONTROL],
+                sources=["a"],
+                targets=["b"],
+            )
+        ],
+    )
+    with pytest.raises(ExceptionInvalidConnection) as exc:
+        linker.linking()
+    assert "not supported by these components" in str(exc.value)

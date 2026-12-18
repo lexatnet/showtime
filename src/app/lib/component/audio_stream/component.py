@@ -21,7 +21,10 @@ from app.lib.channel.audio_stream_control import (
     AudioControlChannel,
     AudioControlStateData,
 )
-from app.lib.channel.base import ExceptionChannelNotReady
+from app.lib.channel.base import (
+    ExceptionChannelNotReady,
+    ExceptionConnectTargetAsSource,
+)
 from app.lib.channel.beats_stream_control import (
     BeatsStreamControlAction,
     BeatsStreamControlActionData,
@@ -68,7 +71,10 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
     def connect_channel(self, role: ConnectionRole, channel) -> bool:
         if isinstance(channel, AudioControlChannel):
             if role != ConnectionRole.TARGET:
-                raise ExceptionChannelNotReady(channel, "audio control is target-only")
+                raise ExceptionConnectTargetAsSource(
+                    channel,
+                    "audio_stream is target-only for the audio_control protocol",
+                )
             # свойство создаёт и привязывает канал компонента
             own_channel = self.audio_control_channel
             channel.connect_target_channel(own_channel)
