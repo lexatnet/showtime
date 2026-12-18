@@ -45,6 +45,14 @@ fields of the main window (tags, dock-panel forms) keys without
 `Ctrl`/`Alt`/`Meta` are typed too rather than triggering a shortcut;
 combinations with modifiers still work while a field has focus.
 
+The cancel action (`cancel_action`; `Esc` / `StandardKey.Cancel` by default)
+inside the slide metadata form closes the form itself instead of the
+fullscreen mode: a form placed in a dock panel is removed from it (same as
+unchecking it in the "Panels" menu), a form in the overlay is hidden.
+Fullscreen stays; the next cancel (with no form left) leaves it. In a form
+input field the cancel fires only for keys that do not type a character
+(Esc, F-keys): a letter bound to cancel is still typed.
+
 ## Actions
 
 List of available `action` values:
@@ -58,7 +66,7 @@ List of available `action` values:
 | `toggle_overlay` | show/hide the overlay above the display |
 | `open_config_editor` | open the configuration window (non-modal) |
 | `exit_fullscreen` | return to maximized mode |
-| `cancel_action` | exit fullscreen mode |
+| `cancel_action` | close the metadata form, otherwise exit fullscreen mode |
 | `display_next_slide` | display next slide |
 | `display_previous_slide` | display previous slide |
 | `show_tags_dialog` | edit slide tags |

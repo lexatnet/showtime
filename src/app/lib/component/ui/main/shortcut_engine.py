@@ -121,6 +121,14 @@ Combo = tuple[int, int]  # (модификаторы, Qt.Key)
 Node = dict  # шаг дерева: Combo -> Node, лист содержит CALLBACK_KEY
 
 CALLBACK_KEY = "__callback__"
+#: Действие окна «отмена»: Esc/StandardKey.Cancel закрывает открытую форму,
+#: а вне её выходит из полного экрана (MainWindow.cancel_action).
+CANCEL_ACTION = "cancel_action"
+#: Метка листа «нажатие привязано к cancel_action»: в полях ввода такая
+#: клавиша остаётся отменой (Esc/StandardKey.Cancel), а не набором текста.
+CANCEL_KEY = "__cancel__"
+#: Служебные ключи узла дерева (не шаги последовательности).
+SERVICE_KEYS = frozenset({CALLBACK_KEY, CANCEL_KEY})
 
 
 def _normalize_key(key: int) -> int:
@@ -288,6 +296,9 @@ class ShortcutEngine(QObject):
             for step in steps:
                 node = node.setdefault(step, {})
             node[CALLBACK_KEY] = callback
+            if shortcut.action == CANCEL_ACTION:
+                # отмена остаётся отменой и в поле ввода (см. eventFilter)
+                node[CANCEL_KEY] = True
 
         # Фильтр ставится на QApplication, а не на окно: фильтры предков
         # не видят KeyPress, отправленные напрямую виджету в фокусе
@@ -413,16 +424,22 @@ class ShortcutEngine(QObject):
         if not own_event or event.type() != QEvent.Type.KeyPress or not self._roots:
             return False
         combo = _canonical_combo(int(event.modifiers().value), int(event.key()))
-        if self._is_typing_context(obj) and not (
-            int(event.modifiers().value)
-            & (
-                Qt.KeyboardModifier.ControlModifier.value
-                | Qt.KeyboardModifier.AltModifier.value
-                | Qt.KeyboardModifier.MetaModifier.value
+        typing = self._is_typing_context(obj)
+        if (
+            typing
+            and not (
+                int(event.modifiers().value)
+                & (
+                    Qt.KeyboardModifier.ControlModifier.value
+                    | Qt.KeyboardModifier.AltModifier.value
+                    | Qt.KeyboardModifier.MetaModifier.value
+                )
             )
+            and not self._is_cancel_press(combo, event)
         ):
             # фокус в текстовом поле, модификаторов нет: не перехватывать,
-            # буквы должны набираться (шорткаты с Ctrl/Alt/Meta работают)
+            # буквы должны набираться (шорткаты с Ctrl/Alt/Meta работают).
+            # Отмена (cancel_action) — исключение: она не набирает текст.
             return False
         node = self._sequence_pos if self._sequence_pos is not None else self._roots
         if combo not in node:
@@ -435,7 +452,7 @@ class ShortcutEngine(QObject):
         else:
             node = node[combo]
         callback = node.get(CALLBACK_KEY)
-        if callback is not None and len(node) == 1:
+        if callback is not None and not (set(node) - SERVICE_KEYS):
             # лист: полное совпадение — исполнить и сбросить накопление
             callback()
             self._sequence_pos = None
@@ -492,6 +509,27 @@ class ShortcutEngine(QObject):
                 return True
             typing_focus = typing_focus.parentWidget()
         return False
+
+    def _is_cancel_press(self, combo: Combo, event) -> bool:
+        """Нажатие в поле ввода — настроенная отмена (cancel_action), не текст?
+
+        Отмена не набирает символ: Esc (StandardKey.Cancel), F-клавиши.
+        Клавиша считается отменой, если она привязана к ``cancel_action`` и не
+        производит печатного текста — буква, цифра или пробел продолжают
+        набираться, даже если пользователь назначил их на отмену.
+
+        Args:
+            combo: Каноническая пара (модификаторы, клавиша) события.
+            event: Событие нажатия (QKeyEvent).
+
+        Returns:
+            True, если нажатие обслуживает отмена, а не набор текста.
+        """
+        if event.text() and event.text().isprintable():
+            # у непечатных клавиш text() пуст, а ''.isprintable() == True
+            return False
+        node = self._roots.get(combo)
+        return bool(node and node.get(CANCEL_KEY))
 
     def _reset_sequence(self) -> None:
         """Таймаут последовательности: исполнить накопленный лист, сброс.
@@ -550,6 +588,7 @@ class ShortcutEngine(QObject):
 
 __all__ = [
     "ShortcutEngine",
+    "CANCEL_ACTION",
     "trigger_keys",
     "LAYOUT_PAIRS",
     "CYRILLIC_TO_LATIN",

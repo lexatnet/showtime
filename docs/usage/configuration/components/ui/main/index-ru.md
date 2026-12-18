@@ -433,7 +433,7 @@ block-beta
 | `enter_fullscreen_panels` | полный экран «с панелями»: dock-панели видимы |
 | `toggle_overlay` | показать/скрыть оверлей над дисплеем |
 | `exit_fullscreen` | вернуть окно в развёрнутый режим |
-| `cancel_action` | выход из полноэкранного режима |
+| `cancel_action` | закрыть форму метаданных, иначе выйти из полноэкранного режима |
 | `display_next_slide` | следующий слайд |
 | `display_previous_slide` | предыдущий слайд |
 | `show_tags_dialog` | редактирование тегов слайда |

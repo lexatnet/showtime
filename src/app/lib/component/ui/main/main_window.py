@@ -196,10 +196,7 @@ class MainWindow(QMainWindow):
             SlideMetadataForm | None, registry.get("slide_metadata_form")
         )
         if self.slide_metadata_form_widget is not None:
-            self.slide_metadata_form_widget.set_save_callback(self.push_slide_metadata)
-            self.slide_metadata_form_widget.set_suggestions_provider(
-                lambda: self.tags_suggestions
-            )
+            self._bind_metadata_form(self.slide_metadata_form_widget)
             self.slide_metadata_form_widget.on_slide_metadata(self._slide_metadata)
 
         # стартовое состояние видимости оверлея (после заполнения реестра)
@@ -841,10 +838,19 @@ class MainWindow(QMainWindow):
         form = self._registry_or_none(registry, "slide_metadata_form")
         self.slide_metadata_form_widget = cast(SlideMetadataForm | None, form)
         if form is not None and self.slide_metadata_form_widget is not None:
-            self.slide_metadata_form_widget.set_save_callback(self.push_slide_metadata)
-            self.slide_metadata_form_widget.set_suggestions_provider(
-                lambda: self.tags_suggestions
-            )
+            self._bind_metadata_form(self.slide_metadata_form_widget)
+
+    def _bind_metadata_form(self, form: SlideMetadataForm) -> None:
+        """Подключить форму метаданных к окну: сохранение и подсказки тегов.
+
+        Повторные вызовы (sync после правки раскладки) безопасны: колбэки
+        просто заменяются теми же методами окна.
+
+        Args:
+            form: Размещённая форма метаданных (dock-панель или оверлей).
+        """
+        form.set_save_callback(self.push_slide_metadata)
+        form.set_suggestions_provider(lambda: self.tags_suggestions)
 
     def _registry_or_none(self, registry: dict, key: str):
         """Виджет реестра, если он реально размещён (панель или оверлей)."""
@@ -876,9 +882,49 @@ class MainWindow(QMainWindow):
         self.display.resizeEvent(event)
 
     def cancel_action(self) -> None:
-        """Выйти из полноэкранного режима (действие Cancel)."""
+        """Отменить текущее действие: закрыть форму метаданных, иначе полный экран.
+
+        Действие отмены (``cancel_action``, по умолчанию Esc/StandardKey.Cancel)
+        закрывает то, что пользователь сейчас открыл: пока форма метаданных
+        размещена и видна (dock-панель или оверлей), снимается она, а полный
+        экран остаётся. Когда формы нет, окно возвращается в развёрнутый режим.
+        """
+        if self._close_slide_metadata_form():
+            return
         if self._fullscreen_controller.is_fullscreen:
             self.exit_fullscreen()
+
+    def _close_slide_metadata_form(self) -> bool:
+        """Закрыть видимую форму метаданных; True — форма была закрыта.
+
+        Форма в dock-панели убирается тем же путём, что и снятие галочки в
+        меню «Панели» (:meth:`toggle_dock`): вкладка снимается, конфиг
+        обновляется, тип снова доступен в меню для возврата. Форма в оверлее
+        скрывается — конфиг не трогается, вернуть её можно редактором
+        оверлея или меню «Панели» (перенос в панель).
+
+        Returns:
+            True, если форма была видна и закрыта.
+        """
+        form = self.slide_metadata_form_widget
+        if form is None:
+            return False
+        dock = self.docks.get("slide_metadata_form")
+        if dock is not None:
+            if not dock.isVisible():
+                return False
+            self.logger.info("Esc: closing slide metadata form panel")
+            self.toggle_dock(False, MainUIWidgetType.SLIDE_METADATA_FORM)
+            return True
+        try:
+            visible = form.isVisible()
+        except RuntimeError:  # форма удалена C++ — закрывать нечего
+            return False
+        if not visible:
+            return False
+        self.logger.info("Esc: hiding slide metadata form in overlay")
+        form.setVisible(False)
+        return True
 
     def display_slide(self, slide: Slide) -> None:
         """Запомнить слайд и показать его в отображении.
