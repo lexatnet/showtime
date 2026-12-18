@@ -5,6 +5,7 @@ import os
 import sys
 from typing import Protocol
 
+from ..version import get_version
 from .logging_level import LoggingLevel
 
 application_executable = sys.argv[0]
@@ -49,6 +50,13 @@ parser = argparse.ArgumentParser(
     description="shows images from folders",
     epilog="https://gitflic.ru/project/fract4lex/showtime",
     formatter_class=SmartFormatter,
+)
+
+parser.add_argument(
+    "--version",
+    action="version",
+    version=f"%(prog)s {get_version()}",
+    help="show program version and exit",
 )
 
 default_extensions = [

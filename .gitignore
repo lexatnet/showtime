@@ -8,6 +8,8 @@ __pycache__
 .ruff_cache
 .venv
 
+src/app/_build_version.py
+
 pidfile.pid
 locale/*/LC_MESSAGES/*.mo
 

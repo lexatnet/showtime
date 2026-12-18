@@ -17,6 +17,7 @@
 """
 
 import argparse
+import platform
 import subprocess
 import sys
 import webbrowser
@@ -79,10 +80,87 @@ def push_tag(tag: str) -> None:
     run(["git", "push", REMOTE, tag], check=True)
 
 
-def build() -> None:
-    """Шаги 4–5: собрать обе платформы через scripts/build.py."""
-    run([sys.executable, "scripts/build.py", "--target", "linux"], check=True)
-    run([sys.executable, "scripts/build.py", "--target", "windows"], check=True)
+def current_os() -> str:
+    """ОС хоста: 'linux' | 'windows' (как в scripts/build.py)."""
+    system = platform.system().lower()
+    if system in ("linux", "windows"):
+        return system
+    raise SystemExit(f"[release] неподдерживаемая ОС хоста: {system}")
+
+
+def artifact_path(tag: str, target: str) -> Path:
+    """Путь артефакта по конвенции: build.py берёт версию из того же тега."""
+    extension = ".exe" if target == "windows" else ".bin"
+    return DIST_DIR / f"showtime-{tag.strip().lstrip('v')}.{target}.x64{extension}"
+
+
+def check_build_on_tag(tag: str) -> None:
+    """Собирать можно только коммит самого тега — иначе версия уедет.
+
+    На коммите после тега ``git describe`` даёт ``<тег>-N-g<хеш>``: имя
+    артефакта и ``--version`` разойдутся с релизом, поэтому проверяем, что
+    HEAD стоит ровно на теге, ещё до запуска сборки.
+    """
+    if not tag_exists(tag):
+        raise SystemExit(f"[release] ERROR: тега {tag} нет — сначала --create-tag")
+    tag_commit = subprocess.run(["git", "rev-list", "-n", "1", tag],
+                                cwd=PROJECT_DIR, capture_output=True, text=True)
+    head = subprocess.run(["git", "rev-parse", "HEAD"],
+                          cwd=PROJECT_DIR, capture_output=True, text=True)
+    tag_sha = tag_commit.stdout.strip()
+    head_sha = head.stdout.strip()
+    if tag_commit.returncode != 0 or not tag_sha:
+        raise SystemExit(f"[release] ERROR: не удалось прочитать коммит тега {tag}")
+    if tag_sha != head_sha:
+        raise SystemExit(
+            f"[release] ERROR: HEAD ({head_sha[:7]}) не на теге {tag} "
+            f"({tag_sha[:7]}); git describe: {version_on_tag(tag)}. "
+            f"Собирать нужно коммит тега: git checkout {tag}"
+        )
+    print(f"[release] HEAD на теге {tag} ({tag_sha[:7]})")
+
+
+def verify_artifact_version(tag: str, target: str) -> None:
+    """Живая проба: собранный файл печатает версию тега.
+
+    Запускается только артефакт хостовой платформы (кросс-артефакт другой
+    ОС здесь не исполнить); для него версию гарантирует --expect-version
+    на этапе сборки.
+    """
+    artifact = artifact_path(tag, target)
+    if not artifact.exists():
+        raise SystemExit(
+            f"[release] ERROR: артефакт не найден: {artifact} — "
+            f"сборка {target} не дала ожидаемое имя"
+        )
+    expected = f"Showtime {tag.strip().lstrip('v')}"
+    if target != current_os():
+        print(f"[release] {artifact.name}: кросс-артефакт — запуск пропущен, "
+              f"версия зашита через --expect-version ({expected})")
+        return
+    result = subprocess.run([str(artifact), "--version"], cwd=PROJECT_DIR,
+                            capture_output=True, text=True, timeout=60)
+    output = result.stdout.strip()
+    if result.returncode != 0 or output != expected:
+        raise SystemExit(
+            f"[release] ERROR: {artifact.name} --version → {output!r} "
+            f"(exit {result.returncode}), ожидалось {expected!r}"
+        )
+    print(f"[release] {artifact.name} --version → {output}")
+
+
+def build(tag: str) -> None:
+    """Шаги 4–5: собрать обе платформы и проверить версию артефактов.
+
+    Сборка идёт с ``--expect-version <tag>``: scripts/build.py падает, если
+    версия из git describe не равна тегу, — релиз не может уехать с чужим
+    номером в имени файла или в ``--version``.
+    """
+    check_build_on_tag(tag)
+    for target in ("linux", "windows"):
+        run([sys.executable, "scripts/build.py", "--target", target,
+             "--expect-version", tag], check=True)
+        verify_artifact_version(tag, target)
 
 
 def version_on_tag(tag: str) -> str:
@@ -164,7 +242,8 @@ def main() -> None:
     ap.add_argument("--tag", required=True, help="тег релиза, например v0.0.2-alpha")
     ap.add_argument("--create-tag", action="store_true", help="шаг 2: создать тег")
     ap.add_argument("--push-tag", action="store_true", help="шаг 3: отправить тег в origin")
-    ap.add_argument("--build", action="store_true", help="шаги 4-5: собрать linux+windows")
+    ap.add_argument("--build", action="store_true",
+                    help="шаги 4-5: собрать linux+windows (HEAD должен быть на теге)")
     ap.add_argument("--create-release", action="store_true",
                     help="шаг 6: заготовка описания релиза")
     ap.add_argument("--upload-artifacts", action="store_true",
@@ -185,7 +264,7 @@ def main() -> None:
         push_tag(args.tag)
     if args.build:
         did = True
-        build()
+        build(args.tag)
     if args.create_release:
         did = True
         create_release(args.tag)

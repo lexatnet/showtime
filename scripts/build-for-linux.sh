@@ -1,20 +1,11 @@
 #!/usr/bin/env bash
+# Обёртка для совместимости: вся сборка идёт через scripts/build.py, поэтому
+# в артефакт попадает зашитая версия и работает проверка --expect-version.
+# Аргументы прокидываются как есть, например:
+#   ./scripts/build-for-linux.sh --expect-version v0.0.4-alpha
 
 SCRIPT_DIR=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
 PROJECT_DIR=$( cd -- "$SCRIPT_DIR/.." &> /dev/null && pwd )
-PWD_BACKUP=$(pwd)
 
-set_working_dir() {
-    cd $PROJECT_DIR
-}
-restore_working_dir() {
-    cd $PWD_BACKUP
-}
-
-build_app() {
-    set_working_dir
-    pipenv run pyinstaller --onefile --name showtime src/main.py
-    restore_working_dir
-}
-
-build_app
+cd "$PROJECT_DIR" || exit 1
+pipenv run python scripts/build.py --target linux "$@"

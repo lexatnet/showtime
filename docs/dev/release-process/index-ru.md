@@ -12,6 +12,11 @@
 Релиз собирается **на теге**: имя артефакта формируется из `git describe`,
 поэтому собирать нужно после создания тега.
 
+Сборка релиза проверяет, какую версию собирает: `--expect-version <tag>`
+останавливает сборку, если HEAD не на этом теге (иначе `git describe` даст
+`<тег>-N-g<хеш>`), а `scripts/release.py --build` дополнительно запускает
+готовый артефакт с `--version` и сверяет вывод с тегом.
+
 ## 1. Подготовка
 
 - Убедиться, что рабочее дерево чистое: `git status`.
@@ -37,15 +42,18 @@ git push origin v0.0.2-alpha
 На linux-машине (подробности: [сборка](../build/index-ru.md)):
 
 ```bash
-pipenv run python scripts/build.py --target linux
-# или обёртка
-./scripts/build-for-linux.sh
+pipenv run python scripts/build.py --target linux --expect-version v0.0.2-alpha
+# или обёртка (аргументы прокидываются)
+./scripts/build-for-linux.sh --expect-version v0.0.2-alpha
 ```
 
 Артефакт: `dist/showtime-<version>.linux.x64.bin`, где `<version>` = вывод
 `git describe --tags --match=v*` (на теге совпадает с тегом, например
 `v0.0.2-alpha`). Если артефакт не версионирован — собирайте на теге
 или переименуйте вручную в `showtime-<tag>.linux.x64.bin`.
+
+Проверка перед вложением: `dist/showtime-<tag>.linux.x64.bin --version`
+печатает `Showtime <version>` — та же версия, что в имени файла.
 
 ## 5. Собрать windows-версию (шаг скрипта: `--build`)
 
@@ -54,13 +62,13 @@ pipenv run python scripts/build.py --target linux
 - на windows-машине:
 
   ```bat
-  pipenv run python scripts\build.py --target windows
+  pipenv run python scripts\build.py --target windows --expect-version v0.0.2-alpha
   ```
 
 - на linux — кросс-сборка через wine (требуется `./scripts/setup-wine.sh`):
 
   ```bash
-  pipenv run python scripts/build.py --target windows
+  pipenv run python scripts/build.py --target windows --expect-version v0.0.2-alpha
   ```
 
 Артефакт: `dist/showtime-<tag>.windows.x64.exe`.
@@ -93,7 +101,9 @@ pipenv run python scripts/release.py --tag v0.0.2-alpha --create-release --uploa
 
 - `--create-tag` — создать аннотированный тег (шаг 2);
 - `--push-tag` — отправить тег в `origin` (шаг 3);
-- `--build` — собрать обе платформы через `scripts/build.py` (шаги 4–5);
+- `--build` — собрать обе платформы с проверкой версии (шаги 4–5): требует,
+  чтобы HEAD стоял на теге; передаёт в `scripts/build.py` `--expect-version <tag>`
+  и после сборки сверяет вывод `--version` артефакта с тегом;
 - `--create-release` — вывести заготовку описания релиза из git log
   и открыть страницу создания релиза (шаг 6; на хостинге без API релиз
   создаётся вручную);

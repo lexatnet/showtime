@@ -8,6 +8,10 @@
 `-h`, `--help`:  
 показать справку и выйти
 
+`--version`:  
+показать версию приложения и выйти  
+(в собранном файле — версия сборки, в исходниках — `git describe --tags --match=v*`)
+
 `-c CONFIG_FILE_PATH`,  
 `--config CONFIG_FILE_PATH`:  
 > (значение по умолчанию: `<папка-приложения>/showtime-config.json`)  
@@ -42,7 +46,7 @@
 ```mermaid
 flowchart LR
     CLI["Командная строка"]
-    ARGS["parse_args()<br/>--config, --metadata, --log, --no-gui, --edit"]
+    ARGS["parse_args()<br/>--version, --config, --metadata, --log, --no-gui, --edit"]
     EDIT["Редактор схемы<br/>(--edit)"]
     CFG["config.json<br/>(--config)"]
     APP["QCoreApplication /<br/>QApplication (--gui/--no-gui)"]

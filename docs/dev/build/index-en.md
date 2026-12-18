@@ -16,8 +16,8 @@ The project is built into a **single executable** (onefile) via PyInstaller.
 |---|---|
 | `scripts/build.py` | Single build entry point: native or via wine |
 | `scripts/setup-wine.sh` | Sets up a wine prefix for cross-building windows from linux |
-| `scripts/build-for-linux.sh` | Legacy wrapper (linux, native) |
-| `scripts/build-for-windows.bat` | Legacy wrapper (windows, native) |
+| `scripts/build-for-linux.sh` | Wrapper over `scripts/build.py` (linux, native; arguments are passed through) |
+| `scripts/build-for-windows.bat` | Wrapper over `scripts/build.py` (windows, native) |
 | `tests/test_build.py` | Unit tests of the build logic + artifact smoke tests |
 
 ## What happens during a build
@@ -30,6 +30,9 @@ The project is built into a **single executable** (onefile) via PyInstaller.
 3. The built binary is copied to `dist/` with a versioned name.
    The version comes from `git describe --tags --match=v*` (e.g.
    `0.0.1-alpha-39-g8bfcb2c`); without a tag — `dev`.
+   The same version is baked into the artifact (`src/app/_build_version.py`,
+   git-ignored) and is printed by the binary on `--version`:
+   `dist/showtime --version` → `Showtime 0.0.1-alpha-39-g8bfcb2c`.
 4. Plain `dist/showtime(.exe)` remains alongside — the raw PyInstaller
    output from which the versioned copy is made.
 
@@ -56,6 +59,10 @@ pipenv run python scripts/build.py --target windows
 
 The `--no-rename` flag builds without the versioned copy (keeps only
 `dist/showtime(.exe)`).
+
+The `--expect-version <tag>` flag is for release builds: when `git describe`
+does not equal the tag (HEAD moved past it), the build fails before PyInstaller
+instead of producing an artifact versioned `<tag>-N-g<hash>`.
 
 ## Building for linux
 

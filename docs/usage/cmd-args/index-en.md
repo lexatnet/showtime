@@ -8,6 +8,10 @@
 `-h`, `--help`:  
 show help message and exit
 
+`--version`:  
+show program version and exit  
+(in a built executable — the build version, from sources — `git describe --tags --match=v*`)
+
 `-c CONFIG_FILE_PATH`,  
 `--config CONFIG_FILE_PATH`:  
 > (default value: `<application-folder>/showtime-config.json`)  
@@ -42,7 +46,7 @@ The application shuts down on `Ctrl+C` in the terminal (SIGINT) at any moment: d
 ```mermaid
 flowchart LR
     CLI["Command line"]
-    ARGS["parse_args()<br/>--config, --metadata, --log, --no-gui, --edit"]
+    ARGS["parse_args()<br/>--version, --config, --metadata, --log, --no-gui, --edit"]
     EDIT["Schema editor<br/>(--edit)"]
     CFG["config.json<br/>(--config)"]
     APP["QCoreApplication /<br/>QApplication (--gui/--no-gui)"]

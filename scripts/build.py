@@ -15,6 +15,7 @@
     pipenv run python scripts/build.py                # для текущей ОС
     pipenv run python scripts/build.py --target windows
     pipenv run python scripts/build.py --no-rename    # оставить dist/showtime(.exe)
+    pipenv run python scripts/build.py --expect-version v0.0.4-alpha  # сборка релиза
 
 Кросс-сборка под windows использует wine-префикс из SHOWTIME_WINE_PREFIX
 (по умолчанию ~/.showtime-wine — настраивается scripts/setup-wine.sh).
@@ -32,6 +33,9 @@ PROJECT_DIR = Path(__file__).resolve().parent.parent
 DIST_DIR = PROJECT_DIR / "dist"
 BUILD_DIR = PROJECT_DIR / "build"
 SRC_DIR = PROJECT_DIR / "src"
+
+# Зашиваемая в артефакт версия: читается app/lib/version.py (файл в .gitignore).
+BUILD_VERSION_FILE = SRC_DIR / "app" / "_build_version.py"
 
 ARTIFACT_NAMES = {
     ("linux", "linux"): "showtime.linux.x64.bin",
@@ -85,6 +89,40 @@ def git_describe_version() -> str:
         return result.stdout.strip().lstrip("v")
     except (subprocess.CalledProcessError, FileNotFoundError):
         return "dev"
+
+
+def version_matches(actual: str, expected: str) -> bool:
+    """Совпадает ли собираемая версия с ожидаемой (тегом релиза), без 'v'."""
+    return actual.strip().lstrip("v") == expected.strip().lstrip("v")
+
+
+def ensure_expected_version(actual: str, expected: str | None) -> None:
+    """Прервать сборку, если версия не та, что ожидали (тег релиза).
+
+    Ожидание совпадает с тегом: собирать нужно коммит самого тега, иначе
+    в артефакт попадёт ``<тег>-N-g<хеш>`` и имя файла разойдётся с релизом.
+    """
+    if expected is None or version_matches(actual, expected):
+        return
+    raise SystemExit(
+        f"[build] ERROR: собираемая версия {actual!r} не совпадает с ожидаемой "
+        f"{expected!r}: HEAD не на этом теге (в имени артефакта и в --version "
+        f"окажется другое значение)"
+    )
+
+
+def write_build_version(version: str) -> None:
+    """Зашить версию в артефакт: ``app/_build_version.py`` для ``--version``.
+
+    В собранном onefile-бинарнике нет ни git, ни тегов — версия берётся
+    из этого модуля (см. ``app/lib/version.py``). Файл в ``.gitignore``.
+    """
+    BUILD_VERSION_FILE.write_text(
+        '"""Версия сборки (генерируется scripts/build.py; файл в .gitignore)."""\n'
+        "\n"
+        f'VERSION = "{version}"\n',
+        encoding="utf-8",
+    )
 
 
 def pyinstaller_command(target: str) -> list[str]:
@@ -163,9 +201,21 @@ def pyinstaller_command(target: str) -> list[str]:
     raise SystemExit(f"Cannot build for {target!r} on {current_os()!r}")
 
 
-def build(target: str) -> Path:
-    """Собирает проект и возвращает путь к версионированному артефакту."""
+def build(target: str, expected_version: str | None = None) -> Path:
+    """Собирает проект и возвращает путь к версионированному артефакту.
+
+    Args:
+        target: целевая платформа ('linux' | 'windows').
+        expected_version: ожидаемая версия (тег релиза); несовпадение —
+            ошибка до запуска PyInstaller.
+    """
+    # версия проверяется до любой работы: не та версия — выходим сразу
+    version = git_describe_version()
+    ensure_expected_version(version, expected_version)
+    print(f"[build] version: {version}")
     _compile_translations()
+    # версия зашивается в артефакт до PyInstaller (её печатает --version)
+    write_build_version(version)
     command = pyinstaller_command(target)
     print(f"[build] {target}:", " ".join(command))
 
@@ -182,7 +232,6 @@ def build(target: str) -> Path:
     if not built.exists():
         raise SystemExit(f"[build] pyinstaller finished, but {built} not found")
 
-    version = git_describe_version()
     extension = ".exe" if target == "windows" else ".bin"
     artifact = DIST_DIR / f"showtime-{version}.{target}.x64{extension}"
     shutil.copy2(built, artifact)
@@ -273,15 +322,25 @@ def main() -> None:
         action="store_true",
         help="skip versioned copy; keep dist/showtime(.exe) only",
     )
+    parser.add_argument(
+        "--expect-version",
+        default=None,
+        metavar="TAG",
+        help="fail if the built version differs from this release tag",
+    )
     args = parser.parse_args()
 
     if args.no_rename:
+        version = git_describe_version()
+        ensure_expected_version(version, args.expect_version)
+        print(f"[build] version: {version}")
+        write_build_version(version)
         command = pyinstaller_command(args.target)
         print(f"[build] {args.target}:", " ".join(command))
         subprocess.run(command, cwd=PROJECT_DIR, check=True)
         return
 
-    build(args.target)
+    build(args.target, expected_version=args.expect_version)
 
 
 if __name__ == "__main__":

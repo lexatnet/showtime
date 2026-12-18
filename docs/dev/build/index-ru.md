@@ -16,8 +16,8 @@
 |---|---|
 | `scripts/build.py` | Единая точка сборки: нативно или через wine |
 | `scripts/setup-wine.sh` | Настройка wine-префикса для кросс-сборки windows-версии с linux |
-| `scripts/build-for-linux.sh` | Обёртка для совместимости (linux, нативно) |
-| `scripts/build-for-windows.bat` | Обёртка для совместимости (windows, нативно) |
+| `scripts/build-for-linux.sh` | Обёртка над `scripts/build.py` (linux, нативно; аргументы прокидываются) |
+| `scripts/build-for-windows.bat` | Обёртка над `scripts/build.py` (windows, нативно) |
 | `tests/test_build.py` | Юнит-тесты логики сборки + smoke-тесты артефактов |
 
 ## Что происходит при сборке
@@ -30,6 +30,9 @@
 3. Готовый бинарник копируется в `dist/` с версионированным именем.
    Версия берётся из `git describe --tags --match=v*` (например
    `0.0.1-alpha-39-g8bfcb2c`); без тега — `dev`.
+   Та же версия зашивается в артефакт (`src/app/_build_version.py`,
+   в `.gitignore`) и печатается бинарником по `--version`:
+   `dist/showtime --version` → `Showtime 0.0.1-alpha-39-g8bfcb2c`.
 4. Рядом остаются служебные `dist/showtime(.exe)` (без версии) — это
    выход PyInstaller, из которого делается копия.
 
@@ -56,6 +59,10 @@ pipenv run python scripts/build.py --target windows
 
 Флаг `--no-rename` — собрать без версионированной копии (оставить
 только `dist/showtime(.exe)`).
+
+Флаг `--expect-version <tag>` — сборка релиза: если `git describe` не равен
+тегу (HEAD ушёл вперёд), сборка падает до PyInstaller, а не выпускает
+артефакт с версией `<тег>-N-g<хеш>`.
 
 ## Сборка для linux
 

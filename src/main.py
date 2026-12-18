@@ -165,5 +165,8 @@ def main(args: ArgNamespace) -> None:
 
 
 if __name__ == "__main__":
+    # --help/--version выходят внутри parse_args: не будим wakepy и не
+    # пишем pidfile ради справки или версии.
+    parsed_args = parse_args()
     with keep.presenting():
-        main(args=parse_args())
+        main(args=parsed_args)
