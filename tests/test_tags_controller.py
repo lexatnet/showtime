@@ -127,16 +127,43 @@ def test_tags_dialog_closes_when_slide_changes(ui, qapp):
         window.set_slide_metadata(Metadata(id="b.png"))
 
     def watchdog():
-        # страховка от зависания: если диалог не закрылся сам — прибиваем
-        events.append("watchdog")
+        # Страховка от зависания: валим тест, только если диалог ещё открыт.
+        # Таймер 5000 мс может сработать уже после штатного закрытия (полный
+        # прогон под нагрузкой медленнее) — тогда он ничего не значит и не
+        # должен портить events: иначе проверка ловит не регрессию, а
+        # собственную задержку.
         active = qapp.activeModalWidget()
         if active is not None:
+            events.append("watchdog")
             active.reject()
 
     QTimer.singleShot(0, change_slide)
     QTimer.singleShot(5000, watchdog)
     window.show_tags_dialog()
     assert events == ["change"], "диалог должен закрыться сменой слайда"
+
+
+def test_dialog_not_shown_when_slide_changed_before_open(ui, qapp):
+    """Гонка: слайд сменился между проверкой и показом — диалог не открывается.
+
+    Воспроизводит порядок, когда смена метаданных доходит до контроллера,
+    пока он ещё создаёт диалог (восстановление геометрии, setFocus, пауза):
+    показывать диалог для чужого слайда нельзя — его некому закрыть.
+    """
+    # pylint: disable-next=import-outside-toplevel
+    from PySide6.QtWidgets import QDialog
+
+    window = ui.ui_main_window
+    window.set_slide_metadata(Metadata(id="b.png"))
+    stale = Metadata(id="a.png")
+
+    controller = window._tags_controller
+    dialog = QDialog(window)
+    code = controller._run_dialog(dialog, stale, controller._geometry)
+
+    assert code == QDialog.DialogCode.Rejected
+    assert not dialog.isVisible()
+    assert qapp.activeModalWidget() is None
 
 
 def test_escape_closes_tags_dialog_and_keeps_fullscreen(ui, qapp):

@@ -101,6 +101,16 @@ class TagsController:
         Returns:
             Код QDialog (Accepted/Rejected).
         """
+        # Окно могло уйти на другой слайд, пока создавали диалог: между
+        # проверкой в show_tags_dialog() и этим местом события успевают
+        # прокрутиться (restore геометрии, setFocus, toggle_pause). Тогда
+        # сигнал смены метаданных приходит, когда _active ещё None, диалог
+        # открывается для чужого слайда и висит до закрытия пользователем.
+        if self._window.slide_metadata is not metadata:
+            self._logger.info(
+                "slide changed before metadata dialog opened — not showing"
+            )
+            return QDialog.DialogCode.Rejected
         self._active = (dialog, metadata)
         try:
             return run_dialog_with_geometry(dialog, memo)
