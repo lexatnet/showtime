@@ -31,7 +31,8 @@ class TimelineComponentConfigSchema(BaseComponentConfigSchema):
     patterns = fields.Method("dump_patterns", deserialize="load_patterns")
     flow = fields.List(fields.String(), validate=Length(min=1))
     hooks = hooks_field(BEATS_STREAM_HOOK_NAMES)
-    # follow_bpm: подстраивать темп по измеренному BPM audio_stream
+    # follow_bpm: совместимость конфигов, читается как audio_sync="tempo"
+    # (D9 плана phase sync)
     follow_bpm = fields.Boolean(load_default=False, dump_default=False)
     bpm_min = fields.Float(load_default=60.0, dump_default=60.0, validate=Range(min=1))
     bpm_max = fields.Float(

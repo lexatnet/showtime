@@ -4,12 +4,13 @@
 BeatsStreamChannel — потребители (слайдстрим, UI) не меняются.
 Управление — по Protocol.AUDIO_CONTROL (AudioControlChannel): start/stop,
 выбор источника захвата, чувствительность; измеренный BPM отдаётся обратно
-(signal_bpm_detected — для follow_bpm у timeline).
+в UI (signal_bpm_detected).
 Захват/анализ — в worker-потоке (QThread, по образцу SlidePixmapCache);
 компонент в GUI-потоке получает готовые решения «бит» через queued-сигнал.
 """
 
 import logging
+from dataclasses import replace
 from fractions import Fraction
 
 # pylint: disable-next=no-name-in-module
@@ -31,6 +32,7 @@ from app.lib.channel.beats_stream_control import (
 )
 from app.lib.channel.connection_role import ConnectionRole
 from app.lib.component.beats_stream.base import BaseBeatsStreamComponent
+from app.lib.dto.component.audio_stream.beat_timing import BeatTiming
 from app.lib.dto.component.audio_stream.config import (
     AudioStreamComponentConfig,
 )
@@ -38,6 +40,7 @@ from app.lib.dto.component.beats_stream.beat import Beat, BeatOrigin
 from app.lib.dto.component.beats_stream.pattern_accent import PatternAccent
 from app.lib.dto.component.beats_stream.pattern_part import PatternPart
 from app.lib.dto.component.beats_stream.timeline.status import Status
+from app.lib.dto.connection.envelope import unwrap
 from app.lib.dto.connection.protocol import Protocol
 
 from .analysis_worker import AnalysisWorker
@@ -49,6 +52,16 @@ from .audio_source import (
 from .beat_analyzer import BeatAnalyzer
 
 logger = logging.getLogger(__name__)
+
+# Задержка «звук в миксе → чанк у нас» по типу источника: устройство +
+# ресемплер + буфер графа, изнутри процесса ненаблюдаема (pactl на
+# pipewire-pulse отдаёт 0.0). Снимается вычитанием из реконструированного
+# времени бита; уточняется клик-лупбэком (конфиг capture_latency_ms).
+DEFAULT_CAPTURE_LATENCY_MS: dict[str, float] = {
+    "synth": 0.0,
+    "pulse": 30.0,
+    "wasapi": 20.0,
+}
 
 
 class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig]):
@@ -63,6 +76,9 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
         self._source_name: str = self.config.source
         self._sensitivity: float = self.config.sensitivity
         self._last_bpm: float = 0.0
+        # последний бит с компенсированной задержкой захвата (этап 1 фичи
+        # phase sync: наружу пока не уходит, только диагностика)
+        self._last_beat_timing: BeatTiming | None = None
         self._waveform_enabled = False
         self._source = None  # живой источник: нужен для разблокировки read()
 
@@ -130,6 +146,7 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
         self._thread = QThread(self)
         self._worker.moveToThread(self._thread)
         self._worker.beat_detected.connect(self._on_worker_beat)
+        self._worker.beat_timed.connect(self._on_worker_beat_timing)
         self._worker.waveform_chunk.connect(self._on_worker_waveform)
         self._worker.set_waveform_enabled(self._waveform_enabled)
         self._worker.finished.connect(self._thread.quit)
@@ -161,7 +178,10 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
     def _create_source(self):
         """Источник по текущему выбору: synth | pulse | wasapi."""
         if self._source_name == "pulse":
-            return PulseAudioMonitorSource(sample_rate=self.config.sample_rate)
+            return PulseAudioMonitorSource(
+                sample_rate=self.config.sample_rate,
+                latency_msec=self.config.latency_msec,
+            )
         if self._source_name == "wasapi":
             return WasapiLoopbackSource(
                 sample_rate=self.config.sample_rate,
@@ -195,7 +215,7 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
             self.beats_stream_channel.signal_beat,
             beat,
         )
-        # измеренный BPM наружу (follow_bpm у timeline — отдельный пункт)
+        # измеренный BPM наружу — в UI (signal_bpm_detected по audio_control)
         try:
             self.send(
                 self.audio_control_channel,
@@ -204,16 +224,40 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
             )
         except ExceptionChannelNotReady:
             pass
-        # follow_bpm у timeline: измеренный BPM уходит в общий control-канал
-        # (timeline с follow_bpm=True ограничит подстройку bpm_min..bpm_max)
-        try:
-            self.send(
-                self.beats_stream_control_channel,
-                self.beats_stream_control_channel.signal_set_bpm,
-                bpm,
+        # в beats_stream_control BPM НЕ отправляется: канал у audio — TARGET,
+        # эмит гасил себя сам, а у timeline TARGET того же протокола — линк
+        # невозможен по ролям. Измеренный темп пойдёт отдельным
+        # однонаправленным протоколом audio_clock (этап 2 плана phase sync)
+
+    @Slot(object)
+    def _on_worker_beat_timing(self, envelope) -> None:
+        """Бит с меткой времени от worker'а: компенсировать задержку захвата.
+
+        Worker датирует бит по модели «сэмпл ↔ время», то есть временем
+        попадания сэмпла в наш буфер. Звук в миксе был раньше на задержку
+        устройства и ресемплера — она известна только здесь (тип источника
+        видит лишь audio_stream) и вычитается из метки.
+        """
+        payload = unwrap(envelope)
+        if not isinstance(payload, BeatTiming):
+            return
+        latency_ns = int(round(self.capture_latency_ms * 1_000_000))
+        self._last_beat_timing = replace(
+            payload, t_beat_ns=payload.t_beat_ns - latency_ns
+        )
+        if logger.isEnabledFor(logging.DEBUG):
+            logger.debug(
+                "audio beat timed: t_beat_ns=%d latency_ms=%.1f",
+                self._last_beat_timing.t_beat_ns,
+                self.capture_latency_ms,
             )
-        except ExceptionChannelNotReady:
-            pass
+
+    @property
+    def capture_latency_ms(self) -> float:
+        """Эффективная задержка захвата: конфиг главнее дефолта по типу."""
+        if self.config.capture_latency_ms is not None:
+            return float(self.config.capture_latency_ms)
+        return DEFAULT_CAPTURE_LATENCY_MS.get(self._source_name, 0.0)
 
     def set_waveform_enabled(self, enabled: bool) -> None:
         """Включить/выключить передачу огибающей (осциллограмма)."""

@@ -45,6 +45,10 @@ class SynthAudioSource(AudioSource):
 
     Генерирует декай-клик на каждую долю ``bpm``; продолжительность
     бесконечна (как realtime-захват) — останавливает вызывающий.
+
+    ``paced=True`` отдаёт чанки в темпе реального времени (сон до конца
+    чанка): без пейсинга генератор выдаёт ~3000 чанков/с, и метки времени
+    получаются нефизичными — для замеров тайминга нужен пейсинг.
     """
 
     def __init__(
@@ -53,11 +57,18 @@ class SynthAudioSource(AudioSource):
         sample_rate: int = 44100,
         chunk_size: int = 512,
         amplitude: float = 0.9,
+        paced: bool = False,
     ) -> None:
         super().__init__(sample_rate=sample_rate, chunk_size=chunk_size)
         self.bpm = float(bpm)
         self.amplitude = float(amplitude)
+        self.paced = bool(paced)
         self._chunk_index = 0
+        self._start_ns = 0
+
+    def start(self) -> None:
+        self._chunk_index = 0
+        self._start_ns = time.monotonic_ns()
 
     def chunks(self) -> Iterator[np.ndarray]:
         click_len = int(0.05 * self.sample_rate)  # 50 мс декай
@@ -77,6 +88,19 @@ class SynthAudioSource(AudioSource):
                         )
                 next_beat += interval
             self._chunk_index += 1
+            if self.paced:
+                # сон до конца чанка: генератор отдаёт чанк, «поиграв» его
+                if not self._start_ns:
+                    self._start_ns = time.monotonic_ns()
+                deadline_ns = self._start_ns + (
+                    self._chunk_index
+                    * self.chunk_size
+                    * 1_000_000_000
+                    // self.sample_rate
+                )
+                delay_s = (deadline_ns - time.monotonic_ns()) / 1e9
+                if delay_s > 0:
+                    time.sleep(delay_s)
             yield chunk
 
 
@@ -92,9 +116,14 @@ class PulseAudioMonitorSource(AudioSource):
         sample_rate: int = 44100,
         chunk_size: int = 512,
         device: str | None = None,
+        latency_msec: int = 30,
     ) -> None:
         super().__init__(sample_rate=sample_rate, chunk_size=chunk_size)
         self.device = device
+        # квант выдачи стрима (node.latency), а НЕ задержка устройства:
+        # задаёт пачечность и джиттер прихода чанков. Для фазовой привязки
+        # 10 мс (std 3.3 против 10.6 при 30)
+        self.latency_msec = max(1, int(latency_msec))
         self._process: subprocess.Popen[bytes] | None = None
 
     def _warn_unknown_device(self) -> None:
@@ -152,7 +181,7 @@ class PulseAudioMonitorSource(AudioSource):
             cmd[2:2] = ["--device", "@DEFAULT_MONITOR@"]
         # БЕЗ этого parec буферизует ~2 с (дефолт pacat ради защиты от
         # выпадений) — осциллограмма отстаёт от звука на секунды
-        cmd[2:2] = ["--latency-msec=30"]
+        cmd[2:2] = [f"--latency-msec={self.latency_msec}"]
         self._process = subprocess.Popen(
             cmd,
             stdout=subprocess.PIPE,

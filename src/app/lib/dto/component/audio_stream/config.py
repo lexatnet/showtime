@@ -19,7 +19,16 @@ class AudioStreamComponentConfig(BaseComponentConfig):
     source: str = "synth"  # synth | pulse | wasapi (WASAPI loopback — Windows)
     synth_bpm: float = 120.0
     device: str | None = None  # имя monitor-источника / loopback-микрофона
-    follow_bpm: bool = False  # timeline слушает измеренный BPM (этап 3+)
+    # квант выдачи стрима (node.latency у parec): задаёт пачечность и
+    # джиттер прихода чанков, а не задержку звука; для фазовой привязки — 10
+    latency_msec: int = 30
+    # постоянная «микс → наш чанк» (устройство + ресемплер), мс: None —
+    # дефолт по типу источника (synth 0, pulse 30, wasapi 20), число —
+    # измеренное клик-лупбэком значение
+    capture_latency_ms: float | None = None
+    # follow_bpm: совместимость конфигов; читается как
+    # audio_sync="tempo" у таймлайна (D9 плана phase sync)
+    follow_bpm: bool = False
 
     def __post_init__(self) -> None:
         if self.type != ComponentType.AUDIO_STREAM:

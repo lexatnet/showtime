@@ -4,6 +4,13 @@
 beat_detected(accent, bpm, beat_index) в GUI-поток. Останавливается
 request_stop() (флаг проверяется между чанками).
 
+Метки времени (этап 1 phase sync): после каждого чтения снимается
+``t_read_ns`` (``time.monotonic_ns``) и накопленный счётчик сэмплов —
+они кормят ``ChunkClockModel``. Распознанный бит датируется по модели
+(``t_beat_ns``), а не моментом чтения чанка: пачечная выдача стрима даёт
+джиттер размером с квант. Параллельно со старым ``beat_detected`` уходит
+``beat_timed(MessageEnvelope)`` с payload ``BeatTiming``.
+
 Этап 1 (осциллограмма): шлёт также waveform_chunk(WaveformChunkData) —
 одну точку-пик abs-max на каждый чанк (чанк ~11.6 мс при 44.1 кГц и
 chunk_size=512, поэтому троттлинг не нужен: ~86 точек/с дают плавный
@@ -20,8 +27,11 @@ import numpy as np
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import QObject, Signal
 
+from app.lib.dto.component.audio_stream.beat_timing import BeatTiming
 from app.lib.dto.component.audio_stream.waveform_chunk import WaveformChunkData
+from app.lib.dto.connection.envelope import now_ns, wrap
 
+from .clock_model import CLOCK_WINDOW_CHUNKS, ChunkClockModel
 from .waveform import downsample_chunk
 
 logger = logging.getLogger(__name__)
@@ -35,17 +45,31 @@ class AnalysisWorker(QObject):
     """Захват чанков AudioSource → BeatAnalyzer → сигнал битов."""
 
     beat_detected = Signal(float, float, int)  # accent, bpm, beat_index
+    # MessageEnvelope(BeatTiming): бит с монотонным временем возникновения
+    beat_timed = Signal(object)
     waveform_chunk = Signal(object)  # WaveformChunkData: точка + акцент бита
     finished = Signal()
 
-    def __init__(self, source, analyzer, beats_per_pattern: int = 4) -> None:
+    def __init__(
+        self,
+        source,
+        analyzer,
+        beats_per_pattern: int = 4,
+        clock_model: ChunkClockModel | None = None,
+    ) -> None:
         super().__init__()
         self._source = source
         self._analyzer = analyzer
         self._beats_per_pattern = max(1, int(beats_per_pattern))
+        self._clock = clock_model or ChunkClockModel(
+            sample_rate=source.sample_rate,
+            window=CLOCK_WINDOW_CHUNKS,
+        )
         self._stop_requested = False
         self._beat_index = 0
         self._waveform_enabled = False
+        # всего сэмплов прочитано, включая текущий чанк — счётчик для модели
+        self.processed_samples = 0
 
     def request_stop(self) -> None:
         self._stop_requested = True
@@ -56,10 +80,18 @@ class AnalysisWorker(QObject):
     def run(self) -> None:
         try:
             self._source.start()
+            self._clock.reset()
+            self.processed_samples = 0
             for chunk in self._source.chunks():
                 if self._stop_requested:
                     break
                 samples = np.asarray(chunk, dtype=np.float32)
+                # счётчик — ДО вычислений и включая текущий чанк: вычти его,
+                # и в модель уедет лишний чанк (11.6 мс), а ошибка спишется
+                # на задержку устройства
+                self.processed_samples += int(samples.size)
+                t_read_ns = now_ns()
+                self._clock.observe(self.processed_samples, t_read_ns)
                 beat_accent: float | None = None
                 if self._analyzer.on_chunk(samples):
                     beat_accent = self._analyzer.last_accent
@@ -69,6 +101,18 @@ class AnalysisWorker(QObject):
                         self._beat_index,
                     )
                     self._beat_index += 1
+                    self.beat_timed.emit(
+                        wrap(
+                            BeatTiming(
+                                t_beat_ns=self._clock.time_at_position(
+                                    self._analyzer.last_beat_position_s
+                                ),
+                                bpm=float(self._analyzer.last_bpm),
+                                accent=float(beat_accent),
+                            ),
+                            t_created_ns=t_read_ns,
+                        )
+                    )
                 if self._waveform_enabled:
                     self.waveform_chunk.emit(
                         WaveformChunkData(

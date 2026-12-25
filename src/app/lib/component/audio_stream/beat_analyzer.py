@@ -48,8 +48,10 @@ class BeatAnalyzer:
 
     ``on_chunk(samples)`` возвращает True, если chunk содержит бит;
     после бита доступны ``last_bpm`` (медиана оценок), ``last_accent``
-    (0..1 относительно скользящего максимума энергии) и
-    ``last_detection_latency_ms`` (чанков от пика до решения).
+    (0..1 относительно скользящего максимума энергии),
+    ``last_beat_position_s`` (позиция бита в проанализированном потоке по
+    ``aubio.tempo.get_last_s()`` — точнее момента прихода решения на hop)
+    и ``last_detection_latency_ms`` (чанков от пика до решения).
     """
 
     def __init__(
@@ -73,6 +75,9 @@ class BeatAnalyzer:
         self._samples_since_peak = 0
         self.last_bpm: float = 0.0
         self.last_accent: float = 0.0
+        # позиция бита в потоке (секунды от старта анализа): решение
+        # приходит на hop позже самой позиции — 11.6 мс при 44.1 кГц
+        self.last_beat_position_s: float = 0.0
         self.last_detection_latency_ms: float = 0.0
 
     def _process(self, chunk: np.ndarray, detector) -> bool:
@@ -93,10 +98,13 @@ class BeatAnalyzer:
         return result
 
     def on_chunk(self, chunk: np.ndarray) -> bool:
-        """Бит? (aubio.tempo) — обновляет last_bpm/last_accent."""
+        """Бит? (aubio.tempo) — обновляет last_bpm/accent/beat_position."""
         was_beat = self._process(chunk, self._tempo)
         if was_beat:
             # aubio — C-расширение: pylint не видит членов модуля
+            self.last_beat_position_s = float(
+                self._tempo.get_last_s()  # pylint: disable=no-member
+            )
             raw_bpm = float(self._tempo.get_bpm())  # pylint: disable=no-member
             if raw_bpm > 0:
                 self._bpm_history.append(raw_bpm)
