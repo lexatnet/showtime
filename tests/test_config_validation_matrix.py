@@ -1,20 +1,25 @@
 """Мутационная матрица валидации конфига.
 
-Каждый кейс — мутация showtime-config.json, которая ДОЛЖНА давать
-ValidationError с человекочитаемым путём к ошибке.
+Каждый кейс — мутация конфига, которая ДОЛЖНА давать ValidationError с
+человекочитаемым путём к ошибке. База — отслеживаемый
+``showtime-config.example.json``: состав стабилен и одинаков на любой машине.
+Живой пользовательский ``showtime-config.json`` (его в git нет) проверяется
+отдельным env_dependent-тестом.
 
 Ожидаемые пути (path_contains) фиксируют требование этапов 1-3 плана
 рефакторинга валидации (docs/dev/plan-config-validation-refactoring.md).
 """
 
 import json
+from pathlib import Path
 
 import pytest
 from marshmallow import ValidationError
 
 from app.lib.config.data import ConfigDataSchema
 
-CONFIG_PATH = "showtime-config.json"
+CONFIG_PATH = "showtime-config.example.json"
+LIVE_CONFIG_PATH = "showtime-config.json"
 
 # (название, мутация, ожидаемый фрагмент пути ошибки, реализовано ли сейчас)
 MUTATIONS = [
@@ -66,6 +71,26 @@ def test_valid_config_passes():
     """Живой конфиг валиден и полный: schema-load проходит, число
     компонентов/связей совпадает с самим JSON (не с зашитыми числами —
     состав рабочего конфига меняется от машины к машине).
+
+    Живого конфига может не быть (чистый клон, CI) — тогда тест
+    пропускается, а не падает: проверять нечего.
+    """
+    live = Path(LIVE_CONFIG_PATH)
+    if not live.exists():
+        pytest.skip(f"живой конфиг {LIVE_CONFIG_PATH} не найден")
+    with open(live, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    cfg = ConfigDataSchema().load(data)
+    assert len(cfg.components) == len(data["components"])
+    assert len(cfg.connections) == len(data["connections"])
+
+
+def test_example_config_passes():
+    """Отслеживаемый пример конфига валиден и полный.
+
+    Отдельно от живого конфига: пример лежит в git, поэтому проверка
+    одинакова на любой машине и ловит поломку схемы/примера, не требуя
+    пользовательских файлов.
     """
     with open(CONFIG_PATH, "r", encoding="utf-8") as f:
         data = json.load(f)
