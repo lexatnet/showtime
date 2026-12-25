@@ -45,20 +45,32 @@ class BeatsStreamControlChannel(BaseChannel["BeatsStreamControlChannel"]):
       ``signal_status_updated``, ``signal_bpm_updated``.
     """
 
-    signal_get_state = Signal()
-    signal_state = Signal(BeatsStreamControlStateData)
-    signal_status_updated = Signal(Status)
-    signal_action = Signal(BeatsStreamControlActionData)
-    signal_set_bpm = Signal(float)
-    signal_bpm_updated = Signal(float)
+    signal_get_state = Signal()  # без payload: запрос состояния
+    signal_state = Signal(object)  # BeatsStreamControlStateData
+    signal_status_updated = Signal(object)  # Status
+    signal_action = Signal(object)  # BeatsStreamControlActionData
+    signal_set_bpm = Signal(object)  # float: ручной/измеренный темп
+    signal_bpm_updated = Signal(object)  # float: применённый темп
 
     signal_decl = [
-        SignalDecl("signal_get_state", SignalDirection.SOURCE_TO_TARGET),
-        SignalDecl("signal_state", SignalDirection.TARGET_TO_SOURCE),
-        SignalDecl("signal_status_updated", SignalDirection.TARGET_TO_SOURCE),
-        SignalDecl("signal_action", SignalDirection.SOURCE_TO_TARGET),
-        SignalDecl("signal_set_bpm", SignalDirection.SOURCE_TO_TARGET),
-        SignalDecl("signal_bpm_updated", SignalDirection.TARGET_TO_SOURCE),
+        SignalDecl("signal_get_state", SignalDirection.SOURCE_TO_TARGET, False),
+        SignalDecl(
+            "signal_state",
+            SignalDirection.TARGET_TO_SOURCE,
+            True,
+            BeatsStreamControlStateData,
+        ),
+        SignalDecl(
+            "signal_status_updated", SignalDirection.TARGET_TO_SOURCE, True, Status
+        ),
+        SignalDecl(
+            "signal_action",
+            SignalDirection.SOURCE_TO_TARGET,
+            True,
+            BeatsStreamControlActionData,
+        ),
+        SignalDecl("signal_set_bpm", SignalDirection.SOURCE_TO_TARGET, True, float),
+        SignalDecl("signal_bpm_updated", SignalDirection.TARGET_TO_SOURCE, True, float),
     ]
 
     def __init__(

@@ -6,6 +6,7 @@ from PySide6.QtCore import QCoreApplication, QObject, Slot
 from app.lib.channel.base import ExceptionConnectSourceAsTarget
 from app.lib.channel.connection_role import ConnectionRole
 from app.lib.channel.host import HostChannel
+from app.lib.channel.metrics import record_sent
 from app.lib.config import Config
 from app.lib.constants import CORE_HOST_NAME
 from app.lib.dto.connection.protocol import Protocol
@@ -32,6 +33,11 @@ class Host(QObject):
 
     def run(self):
         self.linker.linking()
+        # та же воронка метрик, что и у BaseComponent.send: у signal_connected
+        # нет payload и конверта, но счётчик отправок должен сходиться с
+        # приёмами у компонентов (иначе пара host:signal_connected выглядит
+        # как «принято без отправки»)
+        record_sent(str(Protocol.HOST), "signal_connected")
         self.host_channel.signal_connected.emit()
 
     @property

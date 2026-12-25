@@ -21,12 +21,13 @@ class HostChannel(BaseChannel["HostChannel"]):
       что линк установлен.
     """
 
+    # Оба сигнала без payload: конверта нет, метрики — только счётчики.
     signal_exit = Signal()
     signal_connected = Signal()
 
     signal_decl = [
-        SignalDecl("signal_exit", SignalDirection.TARGET_TO_SOURCE),
-        SignalDecl("signal_connected", SignalDirection.SOURCE_TO_TARGET),
+        SignalDecl("signal_exit", SignalDirection.TARGET_TO_SOURCE, False),
+        SignalDecl("signal_connected", SignalDirection.SOURCE_TO_TARGET, False),
     ]
 
     def __init__(

@@ -33,12 +33,17 @@ class SlidesStreamChannel(BaseChannel["SlidesStreamChannel"]):
     интересующиеся мгновенным показом, пре-декодируют их заранее.
     """
 
-    signal_slide = Signal(Slide)
-    signal_prediction = Signal(SlidesStreamPredictionData)
+    signal_slide = Signal(object)  # Slide
+    signal_prediction = Signal(object)  # SlidesStreamPredictionData
 
     signal_decl = [
-        SignalDecl("signal_slide", SignalDirection.SOURCE_TO_TARGET),
-        SignalDecl("signal_prediction", SignalDirection.SOURCE_TO_TARGET),
+        SignalDecl("signal_slide", SignalDirection.SOURCE_TO_TARGET, True, Slide),
+        SignalDecl(
+            "signal_prediction",
+            SignalDirection.SOURCE_TO_TARGET,
+            True,
+            SlidesStreamPredictionData,
+        ),
     ]
 
     def __init__(

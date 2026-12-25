@@ -2,8 +2,10 @@
 
 import base64
 import binascii
+import tempfile
 from contextlib import contextmanager
 from logging import Logger, LoggerAdapter, getLogger
+from pathlib import Path
 from typing import Any, Iterator, List, cast
 
 # pylint: disable-next=no-name-in-module
@@ -29,6 +31,7 @@ from app.lib.channel.beats_stream_timeline_control import (
     BeatsStreamTimelineControlActionData,
     BeatsStreamTimelineControlStateData,
 )
+from app.lib.channel.metrics import export_csv, timestamped_csv_path
 from app.lib.channel.slides_stream_control import SlidesStreamControlStateData
 from app.lib.dto.component.beats_stream.beat import Beat, BeatOrigin
 from app.lib.dto.component.metadata.metadata import Metadata
@@ -386,6 +389,21 @@ class MainWindow(QMainWindow):
     def reset_tap_tempo(self) -> None:
         """Эмитить сигнал сброса тап-темпо."""
         self.signal_reset_tap.emit()
+
+    def dump_channel_metrics(self) -> None:
+        """Выгрузить метрики каналов в CSV (диагностика по шорткату).
+
+        Файл пишется в системный каталог временных файлов; путь — в лог
+        уровня info, потому что диалогов и уведомлений у действия нет.
+        """
+        directory = Path(tempfile.gettempdir())
+        path = timestamped_csv_path(directory)
+        try:
+            export_csv(path)
+        except OSError:
+            self.logger.exception("channel metrics export failed")
+            return
+        self.logger.info("channel metrics exported: %s", path)
 
     def enter_fullscreen(self) -> None:
         """Развернуть окно на весь экран с вариантом по умолчанию (делегат)."""

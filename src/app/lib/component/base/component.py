@@ -18,7 +18,9 @@ from app.lib.channel.base import (
 )
 from app.lib.channel.connection_role import ConnectionRole
 from app.lib.channel.host import HostChannel
+from app.lib.channel.metrics import record_sent
 from app.lib.dto.component.base import BaseComponentConfig
+from app.lib.dto.connection.envelope import wrap
 from app.lib.dto.connection.protocol import Protocol
 
 logger = logging.getLogger(__name__)
@@ -47,6 +49,25 @@ def _signal_name(channel: "BaseChannel[Any]", signal) -> str:
         if getattr(channel, decl.name) is signal:
             return decl.name
     return repr(signal)
+
+
+def _declares_payload(channel_cls: type, signal_name: str) -> bool:
+    """Несёт ли сигнал payload (конверт) — по декларации канала.
+
+    Неизвестный сигнал считается payload-сигналом: так ``send`` не теряет
+    аргумент у канала, который декларацию не расширяет (тестовые моки).
+
+    Args:
+        channel_cls: Класс канала.
+        signal_name: Имя сигнала.
+
+    Returns:
+        ``True``, если сигнал заворачивается в ``MessageEnvelope``.
+    """
+    for decl in getattr(channel_cls, "signal_decl", ()):
+        if decl.name == signal_name:
+            return bool(decl.payload)
+    return True
 
 
 T = TypeVar("T", bound=BaseComponentConfig)
@@ -109,24 +130,44 @@ class BaseComponent(QObject, Generic[T]):
         )
         self._host_channel: HostChannel | None = None
 
-    def send(self, channel: BaseChannel[Any], signal, /, *args) -> None:
+    def send(
+        self,
+        channel: BaseChannel[Any],
+        signal,
+        /,
+        *args,
+        t_created_ns: int | None = None,
+    ) -> None:
         """Отправить сигнал по каналу с проверкой готовности.
 
+        Payload заворачивается в конверт ``MessageEnvelope``: метку отправки
+        ставит эта единственная воронка (а не вызывающий код), метку создания
+        — компонент, знающий момент рождения события. Сигналы без payload
+        (``SignalDecl.payload == False``) уходят без конверта.
+
         Args:
-            channel: Канал-линк, по которому отправляется сигнал.
+            channel: Канал, по которому отправляется сигнал.
             signal: Qt-сигнал канала.
-            args: Аргументы сигнала.
+            args: Аргументы сигнала (не более одного — payload).
+            t_created_ns: Монотонное время рождения события; ``None`` —
+                считать моментом отправки.
 
         Raises:
             ExceptionChannelNotReady: линковка ещё не завершена — сигнал
                 был бы потерян молча.
         """
+        signal_name = _signal_name(channel, signal)
         try:
-            channel.check_ready(_signal_name(channel, signal))
+            channel.check_ready(signal_name)
         except ExceptionChannelNotReady:
             self.logger.exception("premature send on channel %s", channel.objectName())
             raise
-        signal.emit(*args)
+        record_sent(str(getattr(channel, "protocol", "")), signal_name)
+        if _declares_payload(type(channel), signal_name):
+            payload = args[0] if args else None
+            signal.emit(wrap(payload, t_created_ns=t_created_ns))
+        else:
+            signal.emit()
 
     def connect_channel(
         self, role: ConnectionRole, channel: "BaseChannel[Any]"

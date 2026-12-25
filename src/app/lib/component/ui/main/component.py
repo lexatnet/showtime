@@ -287,7 +287,7 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
             mw = MainWindow(logger=self.logger, config=self.config.main_window)
             mw.signal_display_previous_slide.connect(self.display_prev_slide)
             mw.signal_display_next_slide.connect(self.display_next_slide)
-            mw.signal_exit.connect(self.host_channel.signal_exit)
+            mw.signal_exit.connect(self.on_exit_request)
             mw.signal_toggle_pause.connect(self.on_toggle_pause)
             mw.signal_tap.connect(self.tap_tempo)
             mw.signal_reset_tap.connect(self.reset_tap_tempo)
@@ -295,6 +295,10 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
             mw.signal_timeline_action.connect(self.send_timeline_action)
             self._ui_main_window = mw
         return self._ui_main_window
+
+    def on_exit_request(self) -> None:
+        """Запросить завершение у хоста (``signal_exit`` без payload)."""
+        self.send(self.host_channel, self.host_channel.signal_exit)
 
     def on_signal_slides_stream_slide(self, slide: Slide) -> None:
         """Загрузить метаданные слайда и показать его."""

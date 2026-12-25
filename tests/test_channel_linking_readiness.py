@@ -12,6 +12,7 @@ from app.lib.channel.metadata_control import (
 )
 from app.lib.component.ui.main.component import MainUIComponent
 from app.lib.dto.component.ui.main.config import MainUIComponentConfig
+from app.lib.dto.connection.envelope import unwrap
 
 
 @pytest.fixture
@@ -76,7 +77,7 @@ def test_send_after_linking_delivers(qapp, channel, caplog):
         ),
     )
     received: list[AllTagsResponse] = []
-    channel.signal_all_tags.connect(received.append)
+    channel.signal_all_tags.connect(lambda env: received.append(unwrap(env)))
     channel.mark_linking_complete()
 
     with caplog.at_level("WARNING"):

@@ -41,16 +41,21 @@ class SlidesSourceChannel(BaseChannel["SlidesSourceChannel"]):
     - SOURCE_TO_TARGET — ответы: ``signal_state``, ``signal_slides``.
     """
 
-    signal_get_state = Signal()
-    signal_state = Signal(SlidesSourceStateData)
-    signal_get_slides = Signal()
-    signal_slides = Signal(SlidesData)
+    signal_get_state = Signal()  # без payload: запрос состояния
+    signal_state = Signal(object)  # SlidesSourceStateData
+    signal_get_slides = Signal()  # без payload: запрос списка слайдов
+    signal_slides = Signal(object)  # SlidesData
 
     signal_decl = [
-        SignalDecl("signal_get_state", SignalDirection.TARGET_TO_SOURCE),
-        SignalDecl("signal_state", SignalDirection.SOURCE_TO_TARGET),
-        SignalDecl("signal_get_slides", SignalDirection.TARGET_TO_SOURCE),
-        SignalDecl("signal_slides", SignalDirection.SOURCE_TO_TARGET),
+        SignalDecl("signal_get_state", SignalDirection.TARGET_TO_SOURCE, False),
+        SignalDecl(
+            "signal_state",
+            SignalDirection.SOURCE_TO_TARGET,
+            True,
+            SlidesSourceStateData,
+        ),
+        SignalDecl("signal_get_slides", SignalDirection.TARGET_TO_SOURCE, False),
+        SignalDecl("signal_slides", SignalDirection.SOURCE_TO_TARGET, True, SlidesData),
     ]
 
     def __init__(

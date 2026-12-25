@@ -1,3 +1,5 @@
+from enum import Enum
+
 import pytest
 
 from app.lib.channel.base import SignalDirection
@@ -88,3 +90,81 @@ def test_control_channels_command_s2t_state_t2s():
         assert decl["signal_get_state"] is S2T
         assert decl["signal_action"] is S2T
         assert decl["signal_state"] is T2S
+
+
+# --- контракт payload_type ---------------------------------------------------
+#
+# Сигналы объявлены Signal(object) (по каналу ходят и конверт, и развёрнутый
+# payload), поэтому Qt тип не проверяет. Тип объявляется в SignalDecl и
+# сверяется здесь: объявлен у каждого payload-сигнала и совпадает с тем, что
+# реально отдаёт трамплин доставки на сквозной связке каналов.
+
+
+def _all_channel_classes():
+    """Все классы каналов из карты протоколов (без дублей), по алфавиту."""
+    return sorted(set(protocol_to_channels_map.values()), key=lambda cls: cls.__name__)
+
+
+def _sample_payload(payload_type):
+    """Экземпляр объявленного типа без вызова конструктора предметного DTO.
+
+    ``object.__new__`` даёт настоящий экземпляр класса (для isinstance этого
+    достаточно) и не требует знать обязательные поля каждого DTO. Примитивы
+    и перечисления так не создать — берём их собственные «пустые» значения.
+    """
+    if issubclass(payload_type, Enum):
+        return next(iter(payload_type))
+    try:
+        return object.__new__(payload_type)
+    except TypeError:
+        return payload_type()
+
+
+@pytest.mark.parametrize("channel_cls", _all_channel_classes(), ids=lambda cls: cls.__name__)
+def test_payload_type_declared(channel_cls):
+    """У payload-сигнала тип объявлен; у сигнала без payload типа нет."""
+    for decl in channel_cls.signal_decl:
+        if decl.payload:
+            assert isinstance(decl.payload_type, type), (
+                f"{channel_cls.__name__}.{decl.name}: payload без payload_type"
+            )
+        else:
+            assert decl.payload_type is None, (
+                f"{channel_cls.__name__}.{decl.name}: тип у сигнала без payload"
+            )
+
+
+@pytest.mark.parametrize("channel_cls", _all_channel_classes(), ids=lambda cls: cls.__name__)
+def test_delivered_payload_matches_declared_type(qapp, channel_cls):
+    """Трамплин доставки отдаёт получателю объект объявленного типа.
+
+    Сквозная связка: канал-источник → линк → канал-приёмник; эмитим пробный
+    payload на стороне источника сигнала (по его направлению) и читаем на
+    стороне получателя.
+    """
+    link = channel_cls(parent=None, objectName="link")
+    source = channel_cls(parent=None, objectName="source-end")
+    target = channel_cls(parent=None, objectName="target-end")
+    link.connect_source_channel(source)
+    link.connect_target_channel(target)
+
+    for decl in channel_cls.signal_decl:
+        if not decl.payload:
+            continue
+        sample = _sample_payload(decl.payload_type)
+        received = []
+        if decl.direction is S2T:
+            sender, receiver = source, target
+        else:
+            sender, receiver = target, source
+        getattr(receiver, decl.name).connect(received.append)
+
+        getattr(sender, decl.name).emit(sample)
+
+        assert received == [sample], (
+            f"{channel_cls.__name__}.{decl.name}: сигнал не дошёл до получателя"
+        )
+        assert received[0] is sample, (
+            f"{channel_cls.__name__}.{decl.name}: доставлен не тот объект"
+        )
+        assert isinstance(received[0], decl.payload_type)

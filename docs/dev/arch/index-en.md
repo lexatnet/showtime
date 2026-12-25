@@ -108,6 +108,56 @@ Forbidden:
 
 A script is validated in the `Script`/`Expression` constructor — dangerous code fails at config load, not inside a Qt slot at runtime.
 
+## Message envelope and channel metrics
+
+Every message on a channel carries a `MessageEnvelope`
+(`app/lib/dto/connection/envelope.py`): the payload plus process-wide monotonic
+timestamps (`time.monotonic_ns()` — `QElapsedTimer` has its own anchor per
+object, so readings from different anchors cannot be compared).
+
+- `t_created_ns` — when the event was born; set by the component that knows the
+  moment (hook, decode, beat computation).
+- `t_sent_ns` — when it was sent; set by the single funnel
+  `BaseComponent.send`, not by the caller (otherwise some channels would stay
+  untagged).
+- `t_due_ns` — the deadline at the receiver; carried by timing protocols only,
+  absent in control/status channels.
+
+The envelope travels on link channels only. On the "link → component channel"
+edge a trampoline (`BaseChannel._make_delivery`) unwraps it, so component slots
+receive exactly the same payload as before (the `signal.connect(self.on_...)`
+signatures did not change). Signals without a payload (`signal_get_state`,
+`signal_get_slides`, `signal_exit`, `signal_connected`) are declared
+`SignalDecl(..., payload=False)`: they carry no envelope — there is nothing to
+timestamp.
+
+The `SignalDecl.payload_type` field declares the payload type (`float`,
+`Status`, `Beat`…). Qt does not check it, since the signal is declared
+`Signal(object)`; the contract test (`tests/test_channels_decl.py`) verifies
+that every payload signal declares a type and that the delivery trampoline
+hands that exact type to the receiver on a full source → link → target wiring.
+
+Metrics (`app/lib/channel/metrics.py`) are collected per (protocol, signal) and
+are diagnostics, not a behavioural contract:
+
+| metric | formula | shows |
+|---|---|---|
+| age | `t_sent − t_created` | how long the source thought before sending |
+| queue | `t_slot − t_sent` | waiting in a queue (cross-thread delivery only) |
+| handler | `t_done − t_slot` | handler duration (direct delivery only) |
+| sent / received | counters | `sent_without_receipt` reveals emits from the TARGET side |
+
+Inside a single thread Qt delivers a signal to a slot directly — there is no
+queue, and `queue` is zero there; a real queue exists only on the
+worker → GUI hop. For queued delivery `handler` is not measured: `emit`
+returns immediately.
+
+Export — the `dump_channel_metrics` action (shortcut in the config): the CSV
+goes to the system temporary directory and the path is logged at info level.
+Histograms have fixed buckets, percentiles are approximated by the bucket upper
+bound, and no value lists are kept so that the metrics do not become a leak on
+the hot path.
+
 ## Threading model
 
 For a long time the whole application lived in a single Qt thread; the

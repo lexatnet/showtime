@@ -228,6 +228,7 @@ class ShortcutEngine(QObject):
             "show_tags_dialog",
             "vote_slide",
             "push_slide_metadata",
+            "dump_channel_metrics",
         }
     )
 

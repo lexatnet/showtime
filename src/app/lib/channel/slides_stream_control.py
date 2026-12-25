@@ -43,14 +43,24 @@ class SlidesStreamControlChannel(BaseChannel["SlidesStreamControlChannel"]):
     - TARGET_TO_SOURCE — состояние: ``signal_state`` (эмитит слайдстрим).
     """
 
-    signal_get_state = Signal()
-    signal_state = Signal(SlidesStreamControlStateData)
-    signal_action = Signal(SlidesStreamControlActionData)
+    signal_get_state = Signal()  # без payload: запрос состояния
+    signal_state = Signal(object)  # SlidesStreamControlStateData
+    signal_action = Signal(object)  # SlidesStreamControlActionData
 
     signal_decl = [
-        SignalDecl("signal_get_state", SignalDirection.SOURCE_TO_TARGET),
-        SignalDecl("signal_state", SignalDirection.TARGET_TO_SOURCE),
-        SignalDecl("signal_action", SignalDirection.SOURCE_TO_TARGET),
+        SignalDecl("signal_get_state", SignalDirection.SOURCE_TO_TARGET, False),
+        SignalDecl(
+            "signal_state",
+            SignalDirection.TARGET_TO_SOURCE,
+            True,
+            SlidesStreamControlStateData,
+        ),
+        SignalDecl(
+            "signal_action",
+            SignalDirection.SOURCE_TO_TARGET,
+            True,
+            SlidesStreamControlActionData,
+        ),
     ]
 
     def __init__(

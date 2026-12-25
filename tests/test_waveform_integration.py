@@ -19,6 +19,7 @@ from app.lib.component.audio_stream.component import AudioStreamComponent
 from app.lib.dto.component.audio_stream.config import AudioStreamComponentConfig
 from app.lib.dto.component.audio_stream.waveform_chunk import WaveformChunkData
 from app.lib.dto.component.component_type import ComponentType
+from app.lib.dto.connection.envelope import unwrap
 
 pytest.importorskip("aubio")
 
@@ -31,7 +32,9 @@ class WaveformSink:
         channel.signal_waveform.connect(self._on_chunk)
 
     def _on_chunk(self, chunk: WaveformChunkData) -> None:
-        self.chunks.append(chunk)
+        # канал несёт конверт; слот компонента видит payload — sink играет
+        # роль UI-стороны и разворачивает конверт сам
+        self.chunks.append(unwrap(chunk))
 
 
 def _make_component(name: str = "audio1") -> AudioStreamComponent:
@@ -163,7 +166,7 @@ def test_audio_component_marks_beat_origin_audio(qapp):
     link = BeatsStreamChannel(parent=None, objectName="ui/beats-stream")
     beats: list[Beat] = []
     try:
-        link.signal_beat.connect(beats.append)
+        link.signal_beat.connect(lambda envelope: beats.append(unwrap(envelope)))
         audio.connect_channel(ConnectionRole.SOURCE, link)
         link.mark_linking_complete()
         audio.start()

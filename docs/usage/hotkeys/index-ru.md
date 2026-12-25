@@ -73,6 +73,7 @@ dock-панелях). В диалогах и в окне редактора ко
 | `reset_tap_tempo` | сброс tap tempo |
 | `toggle_pause` | пауза/продолжение |
 | `push_slide_metadata` | сохранить метаданные текущего слайда |
+| `dump_channel_metrics` | выгрузить метрики каналов в CSV (диагностика; путь — в лог) |
 | `reset_beat_progress` | сброс прогресса бита |
 | `next_beat` | следующий бит |
 | `prev_beat` | предыдущий бит |

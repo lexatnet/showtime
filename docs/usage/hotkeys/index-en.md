@@ -75,6 +75,7 @@ List of available `action` values:
 | `reset_tap_tempo` | reset tap tempo |
 | `toggle_pause` | pause/resume |
 | `push_slide_metadata` | save current slide metadata |
+| `dump_channel_metrics` | dump channel metrics to CSV (diagnostics; path is logged) |
 | `reset_beat_progress` | reset beat progress |
 | `next_beat` | next beat |
 | `prev_beat` | previous beat |

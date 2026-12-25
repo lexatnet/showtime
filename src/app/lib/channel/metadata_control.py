@@ -57,18 +57,40 @@ class MetadataControlChannel(BaseChannel["MetadataControlChannel"]):
       ``signal_all_tags``.
     """
 
-    signal_get_all_tags = Signal(GetAllTagsRequest)
-    signal_all_tags = Signal(AllTagsResponse)
-    signal_get_metadata = Signal(GetMetadataRequest)
-    signal_metadata = Signal(GetMetadataResponse)
-    signal_set_metadata = Signal(SetMetadataRequest)
+    signal_get_all_tags = Signal(object)  # GetAllTagsRequest
+    signal_all_tags = Signal(object)  # AllTagsResponse
+    signal_get_metadata = Signal(object)  # GetMetadataRequest
+    signal_metadata = Signal(object)  # GetMetadataResponse
+    signal_set_metadata = Signal(object)  # SetMetadataRequest
 
     signal_decl = [
-        SignalDecl("signal_get_all_tags", SignalDirection.SOURCE_TO_TARGET),
-        SignalDecl("signal_all_tags", SignalDirection.TARGET_TO_SOURCE),
-        SignalDecl("signal_get_metadata", SignalDirection.SOURCE_TO_TARGET),
-        SignalDecl("signal_metadata", SignalDirection.TARGET_TO_SOURCE),
-        SignalDecl("signal_set_metadata", SignalDirection.SOURCE_TO_TARGET),
+        SignalDecl(
+            "signal_get_all_tags",
+            SignalDirection.SOURCE_TO_TARGET,
+            True,
+            GetAllTagsRequest,
+        ),
+        SignalDecl(
+            "signal_all_tags", SignalDirection.TARGET_TO_SOURCE, True, AllTagsResponse
+        ),
+        SignalDecl(
+            "signal_get_metadata",
+            SignalDirection.SOURCE_TO_TARGET,
+            True,
+            GetMetadataRequest,
+        ),
+        SignalDecl(
+            "signal_metadata",
+            SignalDirection.TARGET_TO_SOURCE,
+            True,
+            GetMetadataResponse,
+        ),
+        SignalDecl(
+            "signal_set_metadata",
+            SignalDirection.SOURCE_TO_TARGET,
+            True,
+            SetMetadataRequest,
+        ),
     ]
 
     def __init__(

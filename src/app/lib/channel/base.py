@@ -23,19 +23,30 @@
     # Внутри _connect_peer по signal_decl сигналы соединяются так:
     #   signal_action   (SOURCE_TO_TARGET)  ui → channel → slides_stream
     #   signal_state    (TARGET_TO_SOURCE)  slides_stream → channel → ui
+
+Конверт сообщения (``MessageEnvelope``: payload + метки монотонного времени)
+ходит ТОЛЬКО по каналам-линкам. На границе линк → канал компонента стоит
+трамплин ``_make_delivery``: он разворачивает конверт, поэтому слоты
+компонентов получают ровно тот payload, что и раньше, и вдобавок снимает
+метрики задержек (см. ``app/lib/channel/metrics.py``). Обратное направление
+(канал компонента → линк) соединяется напрямую: конверт собирает
+``BaseComponent.send``.
 """
 
 from collections import namedtuple
+from collections.abc import Callable
 from enum import StrEnum, auto
 from typing import Any, ClassVar, Generic, TypeVar
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtCore import QObject
+from PySide6.QtCore import QObject, QThread
 
+from app.lib.dto.connection.envelope import MessageEnvelope, now_ns, unwrap
 from app.lib.dto.connection.protocol import Protocol
 
 from .connectable import Connectable
 from .connection_role import ConnectionRole
+from .metrics import record_received
 
 
 class ExceptionConnectSourceAsTarget(Exception):
@@ -129,21 +140,38 @@ class SignalDirection(StrEnum):
     TARGET_TO_SOURCE = auto()
 
 
-# Декларация одного сигнала в signal_decl: имя + направление потока
-# (см. SignalDirection). Именованный кортеж — чтобы обращаться к полям
-# по имени, а не по позиции.
-SignalDecl = namedtuple("SignalDecl", ["name", "direction"])
+# Декларация одного сигнала в signal_decl: имя, направление потока
+# (см. SignalDirection), признак «сигнал несёт payload» и тип payload.
+# Именованный кортеж — чтобы обращаться к полям по имени, а не по позиции.
+SignalDecl = namedtuple(
+    "SignalDecl",
+    ["name", "direction", "payload", "payload_type"],
+    defaults=(True, None),
+)
 SignalDecl.__doc__ = """\
 Декларация одного сигнала в ``BaseChannel.signal_decl``.
 
 Поля:
-    name      — имя Qt-сигнала (атрибут-сигнал класса канала);
-    direction — направление потока (см. SignalDirection).
+    name         — имя Qt-сигнала (атрибут-сигнал класса канала);
+    direction    — направление потока (см. SignalDirection);
+    payload      — несёт ли сигнал полезную нагрузку. ``True`` (по умолчанию):
+                   сигнал объявлен ``Signal(object)`` и передаёт конверт
+                   ``MessageEnvelope``; ``False``: сигнал без аргументов
+                   (``Signal()``, запросы вроде ``signal_get_state``), конверта
+                   нет — у такого события нет ни payload, ни возраста;
+    payload_type — тип полезной нагрузки (``Status``, ``float``, ``Beat``…);
+                   ``None`` у сигналов без payload.
+
+``payload_type`` — контракт, а не рантайм-проверка: сигналы объявлены
+``Signal(object)`` (по одному каналу ходят и конверт, и развёрнутый payload),
+поэтому Qt тип не проверяет. Тип сверяется контрактным тестом
+(``tests/test_channels_decl.py``): у каждого payload-сигнала тип объявлен,
+и трамплин доставки отдаёт получателю объект именно этого типа.
 
 Пример:
     signal_decl = [
-        SignalDecl("signal_get_state", SignalDirection.SOURCE_TO_TARGET),
-        SignalDecl("signal_state", SignalDirection.TARGET_TO_SOURCE),
+        SignalDecl("signal_get_state", SignalDirection.SOURCE_TO_TARGET, False),
+        SignalDecl("signal_state", SignalDirection.TARGET_TO_SOURCE, True, str),
     ]
 """
 
@@ -170,10 +198,10 @@ class BaseChannel(QObject, Generic[TChannel]):
 
     Пример подкласса:
         class SlidesStreamChannel(BaseChannel["SlidesStreamChannel"]):
-            signal_slide = Signal(Slide)
+            signal_slide = Signal(object)  # payload — Slide
 
             signal_decl = [
-                SignalDecl("signal_slide", SignalDirection.SOURCE_TO_TARGET),
+                SignalDecl("signal_slide", SignalDirection.SOURCE_TO_TARGET, True, Slide),
             ]
 
     Подкласс переопределяет ``signal_decl``; базовый класс по нему строит
@@ -189,6 +217,9 @@ class BaseChannel(QObject, Generic[TChannel]):
         self.protocol = protocol
         self._linking_complete = False
         self._peers: list[BaseChannel] = []
+        # Ссылки на трамплины доставки: PySide держит callable у соединения,
+        # но явное владение снимает вопрос «а вдруг соберут GC».
+        self._deliveries: list[Callable[..., None]] = []
 
     @property
     def linking_complete(self) -> bool:
@@ -255,6 +286,11 @@ class BaseChannel(QObject, Generic[TChannel]):
         тем, чей конец подключается: источник (peer_is_source=True) или
         приёмник. Поток идёт от источника к приёмнику всегда — какой из
         каналов источник, зависит от роли конца.
+
+        Направление «канал компонента → линк» соединяется напрямую (конверт
+        собирает ``BaseComponent.send``); направление «линк → канал
+        компонента» идёт через трамплин ``_make_delivery``, который
+        разворачивает конверт и снимает метрики доставки.
         """
         for sig in type(self).signal_decl:
             local = getattr(self, sig.name)
@@ -265,9 +301,71 @@ class BaseChannel(QObject, Generic[TChannel]):
                 peer_is_source
             )
             if peer_to_local:
+                # Отправка: конверт уже собран в send, пробрасываем как есть.
                 peer.connect(local)
             else:
-                local.connect(peer)
+                # Доставка: разворачиваем конверт на входе в канал компонента.
+                delivery = self._make_delivery(sig, channel)
+                self._deliveries.append(delivery)
+                local.connect(delivery)
+
+    def _make_delivery(self, sig: SignalDecl, peer: TChannel) -> Callable[..., None]:
+        """Собрать трамплин доставки для одного сигнала (линк → компонент).
+
+        Трамплин получает от линка конверт ``MessageEnvelope`` и отдаёт в
+        сигнал канала компонента голый payload (слоты компонентов не знают
+        про конверт). Заодно снимает метрики пары (протокол, сигнал):
+        ``age``/``queue`` — по меткам конверта, ``handler`` — по времени
+        синхронного вызова слотов.
+
+        Для сигналов без payload (``SignalDecl.payload == False``) трамплин
+        просто ретранслирует сигнал без аргументов: конверта у них нет, а
+        без полезной нагрузки нечего датировать.
+
+        Args:
+            sig: Декларация сигнала из ``signal_decl``.
+            peer: Канал компонента, в который идёт доставка.
+
+        Returns:
+            Callable для ``connect``: один аргумент у payload-сигналов,
+            без аргументов — у остальных.
+        """
+        protocol = str(self.protocol)
+        name = sig.name
+        peer_signal = getattr(peer, sig.name)
+
+        if not sig.payload:
+
+            def deliver_bare() -> None:
+                peer_signal.emit()
+                record_received(protocol, name)
+
+            return deliver_bare
+
+        def deliver(value: Any) -> None:
+            t_slot = now_ns()
+            # Прямая доставка = тот же поток: только тогда emit синхронно
+            # прогоняет слоты и handler осмыслен. При queued-доставке
+            # (поток получателя другой) emit возвращается сразу — время
+            # обработчика отдаётся не по адресу, его не пишем.
+            direct = QThread.currentThread() is peer.thread()
+            peer_signal.emit(unwrap(value))
+            envelope = value if isinstance(value, MessageEnvelope) else None
+            age_ns = None
+            queue_ns = None
+            if envelope is not None:
+                age_ns = max(0, envelope.t_sent_ns - envelope.t_created_ns)
+                queue_ns = max(0, t_slot - envelope.t_sent_ns)
+            handler_ns = max(0, now_ns() - t_slot) if direct else None
+            record_received(
+                protocol,
+                name,
+                age_ns=age_ns,
+                queue_ns=queue_ns,
+                handler_ns=handler_ns,
+            )
+
+        return deliver
 
 
 __all__ = [

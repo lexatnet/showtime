@@ -8,6 +8,7 @@ from PySide6.QtCore import QCoreApplication
 
 from app.lib.channel.slides_source import SlidesSourceState
 from app.lib.dto.component.component_type import ComponentType
+from app.lib.dto.connection.envelope import unwrap
 
 
 def _spin_events(timeout_s: float = 2.0) -> None:
@@ -53,8 +54,8 @@ def test_get_slides_answers_loading_then_ready_with_slides(tmp_path, qapp):
     channel = component.slides_source_channel
     states: list[SlidesSourceState] = []
     packages: list[int] = []
-    channel.signal_state.connect(lambda d: states.append(d.state))
-    channel.signal_slides.connect(lambda d: packages.append(len(d.slides)))
+    channel.signal_state.connect(lambda env: states.append(unwrap(env).state))
+    channel.signal_slides.connect(lambda env: packages.append(len(unwrap(env).slides)))
 
     channel.signal_get_slides.emit()
     # LOADING приходит синхронно; READY — из worker'а. Быстрый worker может
@@ -72,7 +73,7 @@ def test_get_slides_drops_stale_result(tmp_path, qapp):
     component, slides_dir = _make_component(tmp_path, qapp)
     channel = component.slides_source_channel
     packages: list[int] = []
-    channel.signal_slides.connect(lambda d: packages.append(len(d.slides)))
+    channel.signal_slides.connect(lambda env: packages.append(len(unwrap(env).slides)))
 
     # два запроса подряд; устаревший результат первого должен быть отброшен
     channel.signal_get_slides.emit()

@@ -54,14 +54,24 @@ class BeatsStreamTimelineControlChannel(
     - TARGET_TO_SOURCE — состояние: ``signal_state`` (эмитит генератор).
     """
 
-    signal_get_state = Signal()
-    signal_state = Signal(BeatsStreamTimelineControlStateData)
-    signal_action = Signal(BeatsStreamTimelineControlActionData)
+    signal_get_state = Signal()  # без payload: запрос состояния
+    signal_state = Signal(object)  # BeatsStreamTimelineControlStateData
+    signal_action = Signal(object)  # BeatsStreamTimelineControlActionData
 
     signal_decl = [
-        SignalDecl("signal_get_state", SignalDirection.SOURCE_TO_TARGET),
-        SignalDecl("signal_state", SignalDirection.TARGET_TO_SOURCE),
-        SignalDecl("signal_action", SignalDirection.SOURCE_TO_TARGET),
+        SignalDecl("signal_get_state", SignalDirection.SOURCE_TO_TARGET, False),
+        SignalDecl(
+            "signal_state",
+            SignalDirection.TARGET_TO_SOURCE,
+            True,
+            BeatsStreamTimelineControlStateData,
+        ),
+        SignalDecl(
+            "signal_action",
+            SignalDirection.SOURCE_TO_TARGET,
+            True,
+            BeatsStreamTimelineControlActionData,
+        ),
     ]
 
     def __init__(

@@ -15,10 +15,10 @@ class BeatsStreamChannel(BaseChannel["BeatsStreamChannel"]):
     приёмникам (слайдстрим, UI, монитор) — направление SOURCE_TO_TARGET.
     """
 
-    signal_beat = Signal(Beat)
+    signal_beat = Signal(object)  # Beat
 
     signal_decl = [
-        SignalDecl("signal_beat", SignalDirection.SOURCE_TO_TARGET),
+        SignalDecl("signal_beat", SignalDirection.SOURCE_TO_TARGET, True, Beat),
     ]
 
     def __init__(
