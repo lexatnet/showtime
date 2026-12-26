@@ -15,6 +15,9 @@ class Timeline:
         self._current_pattern_beat_index = 0
         self._flow = flow
         self._bpm = bpm
+        # прогресс внутри бита от BeatClock (phase-режим): None — прогресс
+        # считается по тикам, как в off/tempo
+        self._clock_beat_progress: float | None = None
 
     # def tick(self) -> Beat | None:
     #     if self._bpm.next_beat(self._ticks_count):
@@ -62,8 +65,46 @@ class Timeline:
             raise RuntimeError("Beat not found")
         return beat
 
+    def advance_beat(self) -> Beat:
+        """Бит по сетке клока: выдать текущий бит паттерна и продвинуть его.
+
+        Phase-режим не ведёт тик-счётчик: бит приходит от внешнего
+        расписания (`BeatClock`), а прогресс внутри бита — от клока через
+        `set_clock_progress`. Без этого прогресс паттерна замирал бы на нуле,
+        потому что `tick()` совмещает выдачу бита и счёт тиков.
+        """
+        return self.get_beat()
+
+    def step_beat_back(self) -> None:
+        """Шаг паттерна назад на один бит (ручной PREV_BEAT в phase-режиме).
+
+        Индекс в `get_beat`/`advance_beat` — «следующий к выдаче», поэтому
+        шаг назад — вернуть индекс на только что выданный бит; на границе
+        паттерна — последний бит предыдущего паттерна.
+        """
+        self.reset_beat_progress()
+        if self._current_pattern_beat_index > 0:
+            self._current_pattern_beat_index -= 1
+            return
+        self.set_prev_pattern_as_current()
+        self._current_pattern_beat_index = max(self.current_pattern.length - 1, 0)
+
+    def set_clock_progress(self, progress: float | None) -> None:
+        """Прогресс внутри текущего бита от `BeatClock`, 0..1 (None — по тикам).
+
+        Тик-цикл в phase-режиме не работает, поэтому единственный источник
+        прогресса — расписание клока; вызывается компонентом при каждом
+        пере-арме таймера эмиссии.
+        """
+        if progress is None:
+            self._clock_beat_progress = None
+            return
+        self._clock_beat_progress = min(max(progress, 0.0), 1.0)
+
     def reset_beat_progress(self) -> None:
         self._ticks_count = 0
+        if self._clock_beat_progress is not None:
+            self._clock_beat_progress = 0.0
 
     def set_next_beat_as_current(self) -> None:
         self.reset_beat_progress()
@@ -105,10 +146,19 @@ class Timeline:
 
     @property
     def beat_progress(self):
+        if self._clock_beat_progress is not None:
+            return self._clock_beat_progress
         return self._ticks_count / self._bpm.ticks_in_beat
 
     @property
     def pattern_progress(self):
+        if self._clock_beat_progress is not None:
+            # индекс — «следующий к выдаче», только что выданный на единицу
+            # меньше; 0 — бит ещё не выдавался
+            beat_index = max(self._current_pattern_beat_index - 1, 0)
+            return (
+                beat_index + self._clock_beat_progress
+            ) / self.current_pattern.length
         return (
             self._ticks_count
             + self._bpm.ticks_in_beat * self._current_pattern_beat_index

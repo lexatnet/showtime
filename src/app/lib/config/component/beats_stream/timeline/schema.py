@@ -1,5 +1,5 @@
 from marshmallow import ValidationError, fields
-from marshmallow.validate import Length, Range
+from marshmallow.validate import Length, OneOf, Range
 
 from app.lib.config.component.base.schema import BaseComponentConfigSchema, hooks_field
 from app.lib.dto.component.beats_stream.timeline.config import (
@@ -8,6 +8,9 @@ from app.lib.dto.component.beats_stream.timeline.config import (
 )
 
 BEATS_STREAM_HOOK_NAMES = ["on_next_beat", "on_next_pattern", "on_end"]
+# режимы синхронизации таймлайна с аудио: off — тик-цикл, tempo — клэмп
+# измеренного BPM, phase — темп и фаза по BeatClock
+AUDIO_SYNC_MODES = ["off", "tempo", "phase"]
 
 
 def _validate_structure(value: list[int]) -> None:
@@ -38,6 +41,13 @@ class TimelineComponentConfigSchema(BaseComponentConfigSchema):
     bpm_max = fields.Float(
         load_default=200.0, dump_default=200.0, validate=Range(min=1, max=500)
     )
+    # audio_sync: режим синхронизации таймлайна с аудио (план phase sync)
+    audio_sync = fields.String(
+        load_default="off",
+        dump_default="off",
+        validate=OneOf(AUDIO_SYNC_MODES),
+    )
+    sync_offset_ms = fields.Float(load_default=0.0, dump_default=0.0)
 
     def dump_patterns(self, obj) -> dict[str, list[int]]:
         # PatternConfig -> {"<name>": structure}; ключ задаётся в конфиге,

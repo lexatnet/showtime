@@ -25,3 +25,12 @@ class TimelineBeatsStreamComponentConfig(BaseComponentConfig):
     follow_bpm: bool = False
     bpm_min: float = 60.0
     bpm_max: float = 200.0
+    # audio_sync: режим синхронизации с аудио (план phase sync, D9):
+    # "off" — биты по таймеру, темп из конфига;
+    # "tempo" — измеренный BPM ограничивается bpm_min..bpm_max (follow_bpm);
+    # "phase" — биты эмитятся по сетке BeatClock, темп и фаза измеренные.
+    audio_sync: str = "off"
+    # sync_offset_ms: остаточная подстройка эмиссии (визуальный трим):
+    # t_emit = точка сетки − sync_offset_ms. Задержка захвата вычтена в
+    # audio_stream, это отдельный винт (D13).
+    sync_offset_ms: float = 0.0

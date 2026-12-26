@@ -1,4 +1,6 @@
 import logging
+import math
+import time
 import uuid
 
 # pylint: disable-next=no-name-in-module
@@ -31,10 +33,18 @@ from app.lib.dto.component.beats_stream.timeline.status import Status
 from app.lib.dto.connection.protocol import Protocol
 from app.lib.time_interval import TimeInterval
 
+from .beat_clock import NS_PER_MS, BeatClock, BeatClockConfig
 from .beats_per_minute import BeatsPerMinute
 from .pattern import Pattern
 from .tick_scheduler import TickScheduler
 from .timeline import Timeline
+
+# опоздание эмиссии, после которого бит уже не «сразу по сетке» (ретро-догонов
+# нет, бит выдаётся как есть) — порог только для диагностики
+PHASE_LATE_MS = 20.0
+# переслать измеренный BPM в UI только при заметном изменении, иначе надпись
+# мигает на каждом бите
+MEASURED_BPM_EPSILON = 0.05
 
 
 def create_pattern(name: str, pattern_config: PatternConfig):
@@ -55,9 +65,11 @@ class TimelineBeatsStreamComponent(
             BeatsStreamTimelineControlChannel | None
         ) = None
         self._audio_clock_channel: AudioClockChannel | None = None
-        # последний измеренный бит аудио: пока только диагностика и данные
-        # для фазовой петли (BeatClock) следующих этапов
+        # последний измеренный бит аудио: точка ре-лока и данные для фазовой
+        # петли (BeatClock)
         self._last_audio_beat: BeatTiming | None = None
+        # фазовая петля: период и расписание битов от измеренных битов аудио
+        self._beat_clock: BeatClock | None = None
         self._timer: QTimer | None = None
         self._bpm: BeatsPerMinute | None = None
         self._timeline: Timeline | None = None
@@ -104,13 +116,15 @@ class TimelineBeatsStreamComponent(
         return self._last_audio_beat
 
     def on_signal_audio_beat(self, timing: BeatTiming) -> None:
-        """Измеренный бит аудио: запомнить. Темп НЕ применяется.
+        """Измеренный бит аудио: в phase-режиме — вход фазовой петли.
 
-        Подстройка темпа и фазы — этапы 3–4 плана phase sync (`BeatClock` и
-        эмиссия по сетке); до тех пор измерение только копится, чтобы
-        поведение таймлайна не менялось.
+        В off/tempo измерение только копится (поведение таймлайна не
+        меняется). В phase бит кормит `BeatClock`: клок правит период и фазу,
+        а эмиссия идёт по его расписанию, а не по факту прихода измерения.
         """
         self._last_audio_beat = timing
+        if self.phase_sync:
+            self._feed_phase_clock(timing)
         if self.logger.isEnabledFor(logging.DEBUG):
             self.logger.debug(
                 "audio beat: t_beat_ns=%d bpm=%.2f accent=%.2f",
@@ -118,6 +132,180 @@ class TimelineBeatsStreamComponent(
                 timing.bpm,
                 timing.accent,
             )
+
+    # --- режимы синхронизации с аудио ------------------------------------
+
+    @property
+    def audio_sync(self) -> str:
+        """Режим синхронизации с аудио: off | tempo | phase.
+
+        `follow_bpm` читается как `audio_sync="tempo"` (совместимость
+        конфигов, D9): явный `audio_sync` главнее.
+        """
+        mode = self.config.audio_sync
+        if mode == "off" and self.config.follow_bpm:
+            return "tempo"
+        return mode
+
+    @property
+    def phase_sync(self) -> bool:
+        """Биты эмитятся по сетке `BeatClock`, темп и фаза — измеренные."""
+        return self.audio_sync == "phase"
+
+    @property
+    def beat_clock(self) -> BeatClock:
+        """Фазовая петля таймлайна (создаётся при первом обращении)."""
+        if self._beat_clock is None:
+            clock = BeatClock(
+                config=BeatClockConfig(
+                    bpm_min=self.config.bpm_min,
+                    bpm_max=self.config.bpm_max,
+                ),
+            )
+            clock.reset(self.config.bpm)
+            self._beat_clock = clock
+        return self._beat_clock
+
+    @property
+    def _sync_offset_ns(self) -> int:
+        """Визуальный трим: эмиссия раньше точки сетки (D13)."""
+        return int(round(self.config.sync_offset_ms * NS_PER_MS))
+
+    def _feed_phase_clock(self, timing: BeatTiming) -> None:
+        """Скормить измеренный бит клоку и применить измеренный темп."""
+        clock = self.beat_clock
+        accepted = clock.feed(timing.t_beat_ns, timing.bpm, timing.accent)
+        if not accepted:
+            return
+        measured = clock.bpm
+        if abs(measured - self.bpm.value) >= MEASURED_BPM_EPSILON:
+            # В phase измерение главнее ручного темпа (D7): значение BPM в
+            # состоянии — измеренное, якорь сетки клок держит сам.
+            self._apply_measured_bpm(measured)
+        if self.status == Status.STARTED:
+            self._schedule_next_beat()
+
+    def _apply_measured_bpm(self, bpm: float) -> None:
+        """Записать BPM без перезапуска якоря (phase-режим)."""
+        self.logger.debug("measured bpm %.2f (was %.2f)", bpm, self.bpm.value)
+        self.bpm.value = bpm
+        self.send(
+            self.beats_stream_control_channel,
+            self.beats_stream_control_channel.signal_bpm_updated,
+            bpm,
+        )
+
+    # --- эмиссия по сетке клока ------------------------------------------
+
+    def _schedule_next_beat(self) -> None:
+        """Поставить single-shot таймер на следующую точку сетки (phase)."""
+        clock = self.beat_clock
+        now_ns = time.monotonic_ns()
+        due_ns = clock.next_beat_ns() - self._sync_offset_ns
+        period_ns = clock.period_ns
+        self.timeline.set_clock_progress(
+            0.0 if period_ns <= 0 else 1.0 - (due_ns - now_ns) / period_ns
+        )
+        # QTimer работает в целых миллисекундах: округляем вверх, чтобы бит не
+        # уходил раньше точки сетки
+        delay_ms = max(0, math.ceil((due_ns - now_ns) / NS_PER_MS))
+        timer = self.timer
+        timer.setSingleShot(True)
+        timer.setInterval(delay_ms)
+        timer.start()
+
+    def emit_phase_beat(self) -> None:
+        """Слот таймера в phase-режиме: бит по расписанию сетки.
+
+        Опоздание не догоняется пачкой (ретро-догонов нет); если сетка ушла
+        вперёд больше чем на полупериод, бит пропускается по политике
+        просрочки `beats_stream`, а сетка продолжается. Пере-арм таймера — в
+        `finally`: исключение в эмиссии не должно останавливать сетку.
+        """
+        if self.status != Status.STARTED:
+            return
+        clock = self.beat_clock
+        now_ns = time.monotonic_ns()
+        due_ns = clock.next_beat_ns() - self._sync_offset_ns
+        try:
+            late_ns = now_ns - due_ns
+            if late_ns > clock.period_ns / 2:
+                self.logger.warning(
+                    "phase: beat skipped, late %.1f ms (period %.1f ms)",
+                    late_ns / NS_PER_MS,
+                    clock.period_ns / NS_PER_MS,
+                )
+            else:
+                if late_ns > PHASE_LATE_MS * NS_PER_MS:
+                    self.logger.debug(
+                        "phase: late %.1f ms, emitted as is", late_ns / NS_PER_MS
+                    )
+                beat = self.timeline.advance_beat()
+                beat.t_ns = due_ns
+                self.send(
+                    self.beats_stream_channel,
+                    self.beats_stream_channel.signal_beat,
+                    beat,
+                )
+        finally:
+            clock.on_beat_emitted(now_ns)
+            self._schedule_next_beat()
+
+    def _emit_phase_beat_now(self) -> None:
+        """Немедленная эмиссия по ручной команде (NEXT_BEAT в phase)."""
+        now_ns = time.monotonic_ns()
+        beat = self.timeline.advance_beat()
+        beat.t_ns = now_ns
+        self.send(
+            self.beats_stream_channel,
+            self.beats_stream_channel.signal_beat,
+            beat,
+        )
+        # точка сетки отработана сейчас: расписание сдвигается на период,
+        # сама сетка (фаза) не переставляется
+        self.beat_clock.on_beat_emitted(now_ns)
+        if self.status == Status.STARTED:
+            self._schedule_next_beat()
+
+    def _relock_phase_clock(self) -> None:
+        """RESET_BEAT в phase: сетка — на ближайшем распознанном бите."""
+        clock = self.beat_clock
+        beat = self._last_audio_beat
+        clock.reset(self.bpm.value)
+        if beat is not None:
+            clock.feed(beat.t_beat_ns, beat.bpm, beat.accent)
+        if self.status == Status.STARTED:
+            self._schedule_next_beat()
+
+    def on_signal_phase_action(
+        self, action: BeatsStreamTimelineControlActionData
+    ) -> None:
+        """Ручные NEXT/PREV/RESET_BEAT в phase-режиме.
+
+        Сдвиг сетки на период бесполезен (она периодична), поэтому команды
+        переопределены: NEXT_BEAT — выдать следующий бит паттерна сразу,
+        PREV_BEAT — шаг паттерна назад, RESET_BEAT — ре-лок сетки к
+        последнему распознанному биту и сброс прогресса.
+        """
+        if action.action == BeatsStreamTimelineControlAction.RESET_BEAT:
+            self.timeline.reset_beat_progress()
+            self._relock_phase_clock()
+        elif action.action == BeatsStreamTimelineControlAction.NEXT_BEAT:
+            self._emit_phase_beat_now()
+        elif action.action == BeatsStreamTimelineControlAction.PREV_BEAT:
+            self.timeline.step_beat_back()
+        elif action.action == BeatsStreamTimelineControlAction.RESET_PATTERN:
+            self.timeline.reset_pattern_progress()
+            if self.status == Status.STARTED:
+                self._schedule_next_beat()
+        elif action.action == BeatsStreamTimelineControlAction.NEXT_PATTERN:
+            self.timeline.set_next_pattern_as_current()
+            self.timeline.reset_beat_progress()
+        elif action.action == BeatsStreamTimelineControlAction.PREV_PATTERN:
+            self.timeline.set_prev_pattern_as_current()
+            self.timeline.reset_beat_progress()
+        else:
+            self.logger.warning("Unknown timeline action: %s", action.action)
 
     def connect_beats_stream_timeline_control_channel(
         self, role: ConnectionRole, channel: BeatsStreamTimelineControlChannel
@@ -153,6 +341,9 @@ class TimelineBeatsStreamComponent(
     ) -> None:
 
         self.logger.debug("on_signal_beats_stream_timeline_control_action")
+        if self.phase_sync:
+            self.on_signal_phase_action(action)
+            return
         if action.action == BeatsStreamTimelineControlAction.RESET_BEAT:
             self.timeline.reset_beat_progress()
             # reset timer interval
@@ -212,6 +403,10 @@ class TimelineBeatsStreamComponent(
         return self._timer
 
     def tick(self) -> None:
+        """Слот таймера: тик-цикл (off/tempo) либо бит по сетке (phase)."""
+        if self.phase_sync:
+            self.emit_phase_beat()
+            return
         # горячий путь: debug-гвард, чтобы не форматировать сообщение
         # и extra на каждый тик при выключенном DEBUG-уровне
         if self.logger.isEnabledFor(logging.DEBUG):
@@ -233,10 +428,18 @@ class TimelineBeatsStreamComponent(
                 )
 
     def start(self) -> None:
+        if self.phase_sync:
+            self.logger.info("start (phase)")
+            # якорь не перезапускается: сетка клока продолжает фазу, а точки,
+            # прошедшие на паузе, `next_beat_ns` пропускает без догона пачкой
+            self.status = Status.STARTED
+            self._schedule_next_beat()
+            return
         self.logger.info("start")
         # якорь времени заново: первый тик — немедленно (advance(0) == 1)
         self._elapsed.start()
         self._scheduler.reset(interval_ms=self.timer_interval.milliseconds)
+        self.timer.setSingleShot(False)
         self.timer.start(self.timer_interval.milliseconds)
         self.status = Status.STARTED
         self.tick()
@@ -281,6 +484,17 @@ class TimelineBeatsStreamComponent(
         return self._bpm
 
     def set_bpm(self, bpm: float):
+        if self.phase_sync:
+            # phase (D7): ручной темп пере-базирует период клока, но не трогает
+            # якорь сетки; серия измеренных битов вернёт измеренный темп
+            self.bpm.value = bpm
+            self.beat_clock.set_base_bpm(bpm)
+            self.send(
+                self.beats_stream_control_channel,
+                self.beats_stream_control_channel.signal_bpm_updated,
+                bpm,
+            )
+            return
         self.bpm.value = bpm
         # якорь времени заново: интервал сменился — прежняя сетка тиков
         # больше не имеет смысла, планируем от текущего момента
