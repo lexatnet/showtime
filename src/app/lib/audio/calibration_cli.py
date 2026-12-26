@@ -10,9 +10,19 @@ import json
 import logging
 from datetime import datetime
 
-from .calibration_overlay import overlay_path, resolve_device_id, save_profile
+from .calibration_overlay import (
+    load_profiles,
+    overlay_file,
+    overlay_path,
+    resolve_device_id,
+    save_profile,
+)
 from .calibration_run import CalibrationRunResult, CalibrationSettings, run_calibration
-from .latency_calibration import make_profile
+from .latency_calibration import (
+    capture_latency_state,
+    format_capture_latency_state,
+    make_profile,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -117,6 +127,15 @@ def main(
         f"устройство {device_id}, кликов {settings.clicks} через "
         f"{settings.interval_ms:.0f} мс, latency_msec {settings.latency_msec}"
     )
+    # эффективное значение и источник — те же данные, что видит UI и лог
+    # загрузки конфига (CaptureLatencyState), чтобы «из конфига» и «из файла
+    # калибровки» не расходились между поверхностями
+    overlay = overlay_file(config_path)
+    profiles = load_profiles(overlay) if overlay is not None else []
+    state = capture_latency_state(
+        component.get("capture_latency_ms"), profiles, device_id
+    )
+    out(format_capture_latency_state(state))
     out("клики уйдут в текущий выход — убедитесь, что играет тишина/пауза")
     try:
         result = run(settings)
@@ -145,6 +164,15 @@ def main(
             return 2
     written = save_profile(target, profile)
     out(f"профиль записан: {written}")
+    saved_overlay = overlay_file(config_path)
+    saved_profiles = load_profiles(saved_overlay) if saved_overlay else [profile]
+    out(
+        format_capture_latency_state(
+            capture_latency_state(
+                component.get("capture_latency_ms"), saved_profiles, device_id
+            )
+        )
+    )
     out(
         "capture_latency_ms в конфиге оставьте null: overlay применяется только "
         "при null, а явное число перекрывает калибровку"

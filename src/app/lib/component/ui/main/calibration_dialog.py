@@ -5,7 +5,7 @@
 - прогон кликов — ``audio.calibration_run.run_calibration`` (тот же путь, что
   у ``showtime --calibrate``: клики в текущий выход, захват монитора тем же
   ``latency_msec``, датировка прихода скользящей моделью);
-- «эффективное значение и источник» — ``latency_calibration.choose_capture_latency``
+- «эффективное значение и источник» — ``latency_calibration.capture_latency_state``
   (``config`` / ``calibration`` / ``foreign_device`` / ``default``);
 - запись профиля — ``calibration_overlay.save_profile``, сброс —
   ``remove_profile``; пользовательский конфиг не трогается никогда, потому что
@@ -59,8 +59,8 @@ from app.lib.audio.calibration_run import (
 from app.lib.audio.latency_calibration import (
     CalibrationProfile,
     CalibrationSummary,
-    choose_capture_latency,
-    find_profile,
+    CaptureLatencyState,
+    capture_latency_state,
     make_profile,
 )
 from app.lib.dto.component.audio_stream.config import AudioStreamComponentConfig
@@ -360,14 +360,17 @@ class CalibrationDialog(QDialog):
             path = overlay_file(self._target.config_path)
             if path is not None:
                 profiles = self._profiles_loader(path)
-        value, origin = choose_capture_latency(
-            self._target.config_value, profiles, self._target.device_id
+        state = capture_latency_state(
+            self._target.config_value,
+            profiles,
+            self._target.device_id,
+            default_ms=self._target.default_ms,
         )
-        self._value = value
-        self._origin = origin
-        self.state_label.setText(self._describe_state(profiles, value, origin))
+        self._value = state.value
+        self._origin = state.origin
+        self.state_label.setText(self._describe_state(state))
         warnings: list[str] = []
-        if origin == "foreign_device":
+        if state.origin == "foreign_device":
             foreign = ", ".join(sorted({item.device_id for item in profiles}))
             warnings.append(
                 _(
@@ -375,7 +378,7 @@ class CalibrationDialog(QDialog):
                     "the default by source type is used."
                 ).format(devices=foreign)
             )
-        if origin == "config":
+        if state.origin == "config":
             warnings.append(
                 _(
                     "An explicit capture_latency_ms in the config wins over the calibration file."
@@ -388,22 +391,23 @@ class CalibrationDialog(QDialog):
         self.warning_label.setText("\n".join(warnings))
         self.warning_label.setVisible(bool(warnings))
 
-    def _describe_state(
-        self,
-        profiles: list[CalibrationProfile],
-        value: float | None,
-        origin: str,
-    ) -> str:
-        """Строка «эффективное значение и источник» без догадок."""
-        if origin == "config" and value is not None:
-            return _("From the config: {value} ms").format(value=f"{value:.2f}")
-        profile = find_profile(profiles, self._target.device_id)
-        if origin == "calibration" and profile is not None:
+    def _describe_state(self, state: CaptureLatencyState) -> str:
+        """Строка «эффективное значение и источник» из общего состояния.
+
+        Данные (значение, источник, метод, разброс) собирает
+        ``capture_latency_state`` — то же состояние используют CLI и лог;
+        здесь только перевод строки.
+        """
+        if state.origin == "config" and state.value is not None:
+            return _("From the config: {value} ms").format(value=f"{state.value:.2f}")
+        profile = state.profile
+        if state.origin == "calibration" and profile is not None:
             return _(
                 "From the calibration file: {value} ms "
-                "(measured {when}, spread {spread} ms)"
+                "(method {method}, measured {when}, spread {spread} ms)"
             ).format(
                 value=f"{profile.capture_latency_ms:.2f}",
+                method=profile.method,
                 when=profile.measured_at or "—",
                 spread=f"{profile.spread_ms:.2f}",
             )

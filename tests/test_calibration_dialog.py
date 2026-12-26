@@ -122,6 +122,8 @@ def test_state_from_calibration_file(qapp, config_path):
     assert dialog.origin == "calibration"
     assert "44.00" in dialog.state_label.text()
     assert "2026-12-26T12:00:00" in dialog.state_label.text()
+    # метод измерения назван: лупбэк не выдаётся за системное число
+    assert "loopback" in dialog.state_label.text()
 
 
 def test_state_foreign_device_warns(qapp, config_path):

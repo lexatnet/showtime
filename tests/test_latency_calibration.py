@@ -34,10 +34,12 @@ from app.lib.audio.latency_calibration import (
     CalibrationProfile,
     CalibrationSummary,
     ClickSample,
+    capture_latency_state,
     choose_capture_latency,
     detect_clicks,
     estimate_output_latency_ms,
     find_profile,
+    format_capture_latency_state,
     make_profile,
     pair_clicks,
     profile_matches,
@@ -152,6 +154,52 @@ def test_choose_capture_latency_priority_config_over_overlay():
     assert choose_capture_latency(None, [profile], "dev") == (42.0, "calibration")
     assert choose_capture_latency(None, [profile], "other") == (None, "foreign_device")
     assert choose_capture_latency(None, [], "dev") == (None, "default")
+
+
+def _state_profile(device_id: str = "dev", spread_ms: float = 1.25) -> CalibrationProfile:
+    return CalibrationProfile(
+        device_id=device_id,
+        source="pulse",
+        capture_latency_ms=42.0,
+        latency_msec=10,
+        roundtrip_ms=42.5,
+        spread_ms=spread_ms,
+        method="loopback",
+        measured_at="2026-12-26T12:00:00",
+    )
+
+
+def test_capture_latency_state_covers_four_origins():
+    profile = _state_profile()
+    from_config = capture_latency_state(30.0, [profile], "dev", default_ms=30.0)
+    assert from_config.is_applied
+    assert from_config.value == 30.0
+    assert format_capture_latency_state(from_config) == (
+        "capture_latency_ms 30.00 мс — из конфига"
+    )
+
+    from_file = capture_latency_state(None, [profile], "dev", default_ms=30.0)
+    assert from_file.is_applied
+    assert from_file.origin == "calibration"
+    assert from_file.profile == profile
+    line = format_capture_latency_state(from_file)
+    # метод измерения и разброс — часть строки, не догадка «системное число»
+    assert "из файла калибровки" in line
+    assert "метод loopback" in line
+    assert "42.00" in line and "1.25" in line
+
+    foreign = capture_latency_state(None, [profile], "other", default_ms=30.0)
+    assert not foreign.is_applied
+    assert foreign.origin == "foreign_device"
+    foreign_line = format_capture_latency_state(foreign)
+    assert "другом устройстве" in foreign_line
+    assert "дефолт по типу источника 30.00 мс" in foreign_line
+
+    default = capture_latency_state(None, [], "dev", default_ms=30.0)
+    assert not default.is_applied
+    default_line = format_capture_latency_state(default)
+    assert "платформа задержку не отдаёт" in default_line
+    assert "дефолт по типу источника 30.00 мс" in default_line
 
 
 def test_find_profile_prefers_last_measurement():
@@ -569,6 +617,37 @@ def test_cli_writes_profile_next_to_config(tmp_path):
     raw = json.loads(Path(cfg_path).read_text(encoding="utf-8"))
     assert raw["components"][0]["source"] == "pulse"
     assert "capture_latency_ms" not in raw["components"][0]
+    text = "\n".join(printed)
+    # до прогона значение не задано — строка называет причину, а не «0 мс»
+    assert "платформа задержку не отдаёт" in text
+    # после записи — строка из файла калибровки с методом и разбросом
+    assert "из файла калибровки (метод loopback" in text
+
+
+def test_cli_prints_effective_value_from_config(tmp_path):
+    cfg_path = write_config(
+        tmp_path,
+        components=[
+            {
+                "type": "audio_stream",
+                "name": "audio",
+                "source": "pulse",
+                "capture_latency_ms": 12.5,
+            }
+        ],
+        connections=[],
+    )
+    lines: list[str] = []
+    code = main(
+        str(cfg_path),
+        assume_yes=True,
+        run=_fake_run,
+        out=lines.append,
+    )
+    assert code == 0
+    assert any(
+        "capture_latency_ms 12.50 мс — из конфига" in line for line in lines
+    ), lines
 
 
 def test_cli_declining_does_not_write(tmp_path):

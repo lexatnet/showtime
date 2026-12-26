@@ -289,6 +289,72 @@ def choose_capture_latency(
     return None, "default"
 
 
+@dataclass(frozen=True)
+class CaptureLatencyState:
+    """Эффективное значение задержки захвата и откуда оно взялось.
+
+    Один источник данных для всех поверхностей: диалог калибровки, CLI
+    ``--calibrate`` и info-лог загрузки конфига. Формулировки у поверхностей
+    свои (UI переводится через gettext, CLI и лог — русский текст без
+    каталога), но значение, источник, метод и разброс берутся здесь.
+    """
+
+    value: float | None
+    origin: str
+    default_ms: float | None = None
+    profile: CalibrationProfile | None = None
+
+    @property
+    def is_applied(self) -> bool:
+        """Значение реально работает (конфиг или своя калибровка)."""
+        return self.value is not None and self.origin in ("config", "calibration")
+
+
+def capture_latency_state(
+    config_value: float | None,
+    profiles: list[CalibrationProfile],
+    device_id: str,
+    default_ms: float | None = None,
+) -> CaptureLatencyState:
+    """Собрать состояние «значение + источник» из конфига и профилей overlay."""
+    value, origin = choose_capture_latency(config_value, profiles, device_id)
+    profile = find_profile(profiles, device_id) if origin == "calibration" else None
+    return CaptureLatencyState(
+        value=value, origin=origin, default_ms=default_ms, profile=profile
+    )
+
+
+def format_capture_latency_state(state: CaptureLatencyState) -> str:
+    """Строка «значение и источник» для CLI и лога (русский, без gettext).
+
+    Для ``calibration`` называется метод измерения и разброс: цифру, снятую
+    лупбэком, нельзя выдавать за системное значение.
+    """
+    if state.origin == "config" and state.value is not None:
+        return f"capture_latency_ms {state.value:.2f} мс — из конфига"
+    if state.origin == "calibration" and state.profile is not None:
+        profile = state.profile
+        return (
+            f"capture_latency_ms {profile.capture_latency_ms:.2f} мс — из файла "
+            f"калибровки (метод {profile.method}, измерено "
+            f"{profile.measured_at or '—'}, разброс {profile.spread_ms:.2f} мс)"
+        )
+    default = (
+        f"дефолт по типу источника {state.default_ms:.2f} мс"
+        if state.default_ms is not None
+        else "дефолт по типу источника"
+    )
+    if state.origin == "foreign_device":
+        return (
+            f"capture_latency_ms не применён — калибровка снята на другом "
+            f"устройстве; {default}"
+        )
+    return (
+        f"capture_latency_ms не задан — {default}: платформа задержку не "
+        "отдаёт, число появляется только калибровкой"
+    )
+
+
 __all__ = [
     "CLICK_REFRACTORY_MS",
     "CLICK_THRESHOLD_RATIO",
@@ -298,11 +364,14 @@ __all__ = [
     "OVERLAY_VERSION",
     "CalibrationProfile",
     "CalibrationSummary",
+    "CaptureLatencyState",
     "ClickSample",
+    "capture_latency_state",
     "choose_capture_latency",
     "detect_clicks",
     "estimate_output_latency_ms",
     "find_profile",
+    "format_capture_latency_state",
     "make_profile",
     "pair_clicks",
     "profile_matches",

@@ -28,7 +28,8 @@ from app.lib.dto.component.audio_stream.config import AudioStreamComponentConfig
 from .latency_calibration import (
     OVERLAY_VERSION,
     CalibrationProfile,
-    choose_capture_latency,
+    capture_latency_state,
+    format_capture_latency_state,
     profile_matches,
 )
 
@@ -290,16 +291,14 @@ def apply_overlay(
         if not isinstance(component, AudioStreamComponentConfig):
             continue
         device_id = device_resolver(component.source, component.device)
-        value, origin = choose_capture_latency(
-            component.capture_latency_ms, profiles, device_id
-        )
-        if origin == "calibration" and value is not None:
-            component.capture_latency_ms = value
+        state = capture_latency_state(component.capture_latency_ms, profiles, device_id)
+        if state.value is not None and state.origin == "calibration":
+            component.capture_latency_ms = state.value
             notes.append(
-                f"{component.name}: capture_latency_ms={value:.1f} "
-                f"из калибровки ({path.name}, {device_id})"
+                f"{component.name}: {format_capture_latency_state(state)} "
+                f"({path.name}, устройство {device_id})"
             )
-        elif origin == "foreign_device":
+        elif state.origin == "foreign_device":
             foreign = sorted({item.device_id for item in profiles})
             notes.append(
                 f"{component.name}: калибровка снята на другом устройстве "

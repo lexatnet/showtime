@@ -547,8 +547,8 @@ msgstr "{value} мс (latency_msec)"
 msgid "From the config: {value} ms"
 msgstr "Из конфига: {value} мс"
 
-msgid "From the calibration file: {value} ms (measured {when}, spread {spread} ms)"
-msgstr "Из файла калибровки: {value} мс (измерено {when}, разброс {spread} мс)"
+msgid "From the calibration file: {value} ms (method {method}, measured {when}, spread {spread} ms)"
+msgstr "Из файла калибровки: {value} мс (метод {method}, измерено {when}, разброс {spread} мс)"
 
 msgid "Default by source type: {value} ms"
 msgstr "Дефолт по типу источника: {value} мс"
