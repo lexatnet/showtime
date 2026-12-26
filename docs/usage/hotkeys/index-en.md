@@ -76,6 +76,7 @@ List of available `action` values:
 | `toggle_pause` | pause/resume |
 | `push_slide_metadata` | save current slide metadata |
 | `dump_channel_metrics` | dump channel metrics to CSV (diagnostics; path is logged) |
+| `show_calibration_dialog` | calibrate capture latency: measure, apply, reset |
 | `reset_beat_progress` | reset beat progress |
 | `next_beat` | next beat |
 | `prev_beat` | previous beat |
@@ -84,8 +85,8 @@ List of available `action` values:
 | `prev_pattern` | previous pattern |
 
 The right-click context menu mirrors the main actions: "Panels" (toggle
-panels), "Show mode" (fullscreen variants, overlay, overlay editing) and
-"Open configuration…".
+panels), "Show mode" (fullscreen variants, overlay, overlay editing),
+"Open configuration…" and "Calibrate capture latency…".
 
 ## Action flow
 

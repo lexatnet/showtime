@@ -36,6 +36,10 @@ def build_context_menu(window: "MainWindow", parent_menu: QMenu) -> None:
     assert config_action is not None
     config_action.triggered.connect(window.open_config_editor)
 
+    calibration_action = parent_menu.addAction(_("Calibrate capture latency…"))
+    assert calibration_action is not None
+    calibration_action.triggered.connect(window.show_calibration_dialog)
+
 
 def _fill_panels(window: "MainWindow", menu: QMenu) -> None:
     """Вложенное меню «Панели»: подменю панелей + ленивое создание (A10)."""

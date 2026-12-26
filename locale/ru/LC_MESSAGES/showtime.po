@@ -528,3 +528,99 @@ msgstr "Биты опаздывают относительно музыки — 
 msgid "Beats run ahead of the music — decrease the offset by {step} ms"
 msgstr "Биты спешат относительно музыки — уменьшите сдвиг на {step} мс"
 
+# --- калибровка задержки: диалог (calibration_dialog.py) ---
+msgid "Capture latency calibration"
+msgstr "Калибровка задержки захвата"
+
+msgid "Component"
+msgstr "Компонент"
+
+msgid "Source"
+msgstr "Источник"
+
+msgid "Buffer quantum"
+msgstr "Квант буфера"
+
+msgid "{value} ms (latency_msec)"
+msgstr "{value} мс (latency_msec)"
+
+msgid "From the config: {value} ms"
+msgstr "Из конфига: {value} мс"
+
+msgid "From the calibration file: {value} ms (measured {when}, spread {spread} ms)"
+msgstr "Из файла калибровки: {value} мс (измерено {when}, разброс {spread} мс)"
+
+msgid "Default by source type: {value} ms"
+msgstr "Дефолт по типу источника: {value} мс"
+
+msgid "The calibration was measured on another device ({devices}); the default by source type is used."
+msgstr "Калибровка снята на другом устройстве ({devices}); применён дефолт по типу источника."
+
+msgid "An explicit capture_latency_ms in the config wins over the calibration file."
+msgstr "Явный capture_latency_ms в конфиге главнее файла калибровки."
+
+msgid "The config path is unknown: the measurement cannot be saved."
+msgstr "Путь конфига неизвестен: измерение нельзя сохранить."
+
+msgid "Platform latency API is not available on PipeWire's pulse layer: the result carries the output buffer, error up to one graph quantum."
+msgstr "API задержки на pulse-слое PipeWire недоступен: в итог входит буфер вывода, погрешность до кванта графа."
+
+msgid "WASAPI reports the capture latency itself: the result is accurate to about 1 ms."
+msgstr "WASAPI отдаёт задержку захвата сам: итог точен примерно до 1 мс."
+
+msgid "The synth source has no sound path — nothing to calibrate."
+msgstr "У источника synth нет звукового пути — калибровать нечего."
+
+msgid "Measure"
+msgstr "Измерить"
+
+msgid "#"
+msgstr "№"
+
+msgid "Submitted, ms"
+msgstr "Подача, мс"
+
+msgid "Arrival, ms"
+msgstr "Приход, мс"
+
+msgid "Round trip, ms"
+msgstr "Round trip, мс"
+
+msgid "Reset to default"
+msgstr "Сбросить к дефолту"
+
+msgid "Close"
+msgstr "Закрыть"
+
+msgid "Measuring: {clicks} clicks through the current output — keep silence."
+msgstr "Идёт замер: {clicks} кликов в текущий выход — соблюдайте тишину."
+
+msgid "Round trip median {roundtrip} ms, spread {spread} ms, T_out {t_out} ms → T_cap {t_cap} ms (kept {kept}, rejected {rejected})."
+msgstr "Round trip: медиана {roundtrip} мс, разброс {spread} мс, T_out {t_out} мс → T_cap {t_cap} мс (принято {kept}, выбросов {rejected})."
+
+msgid "The measurement did not add up: {notes}"
+msgstr "Измерение не сложилось: {notes}"
+
+msgid "Calibration failed: {message}"
+msgstr "Калибровка не удалась: {message}"
+
+msgid "Trim {trim:+d} ms → capture_latency_ms {value} ms."
+msgstr "Подкрутка {trim:+d} мс → capture_latency_ms {value} мс."
+
+msgid "Saved {value} ms to {path} (applied to the running audio stream)."
+msgstr "Записано {value} мс в {path} (применено к работающему audio_stream)."
+
+msgid "The profile was not written: {error}"
+msgstr "Профиль не записан: {error}"
+
+msgid "Calibration profile removed: the default by source type applies."
+msgstr "Профиль калибровки удалён: действует дефолт по типу источника."
+
+msgid "There is no calibration profile for this device."
+msgstr "Профиля калибровки для этого устройства нет."
+
+msgid "The profile was not removed: {error}"
+msgstr "Профиль не удалён: {error}"
+
+msgid "Calibrate capture latency…"
+msgstr "Калибровать задержку захвата…"

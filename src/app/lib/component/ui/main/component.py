@@ -1,6 +1,6 @@
 """UI-компонент главного окна: связывает каналы с MainWindow."""
 
-from typing import Callable
+from typing import TYPE_CHECKING, Callable
 
 from app.lib.channel.audio_stream_control import (
     AudioControlAction,
@@ -45,6 +45,7 @@ from app.lib.channel.slides_stream_control import (
     SlidesStreamControlStateData,
 )
 from app.lib.component.ui.base import BaseUIComponent
+from app.lib.dto.component.audio_stream.config import AudioStreamComponentConfig
 from app.lib.dto.component.beats_stream.beat import Beat
 from app.lib.dto.component.beats_stream.timeline.status import Status as TimelineStatus
 from app.lib.dto.component.metadata.metadata import Metadata
@@ -55,6 +56,9 @@ from app.lib.dto.connection.protocol import Protocol
 from .main_window import MainWindow
 from .status import Status as MainUIStatus
 from .tap_receptor import TapReceptor
+
+if TYPE_CHECKING:
+    from .calibration_dialog import CalibrationTarget
 
 
 # pylint: disable-next=too-many-instance-attributes,too-many-public-methods
@@ -296,12 +300,62 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
             mw.signal_reset_tap.connect(self.reset_tap_tempo)
             mw.signal_set_slide_metadata.connect(self.set_slide_metadata)
             mw.signal_timeline_action.connect(self.send_timeline_action)
+            # калибровка захвата: цель собирает компонент (у окна нет доступа
+            # к чужим компонентам), принятое значение применяется тут же
+            mw.calibration_provider = self.calibration_target
+            mw.calibration_applier = self.apply_capture_latency
             self._ui_main_window = mw
         return self._ui_main_window
 
     def on_exit_request(self) -> None:
         """Запросить завершение у хоста (``signal_exit`` без payload)."""
         self.send(self.host_channel, self.host_channel.signal_exit)
+
+    def calibration_target(self) -> "CalibrationTarget | None":
+        """Что калибровать: первый ``audio_stream`` хоста.
+
+        ``capture_latency_ms`` берётся из ФАЙЛА конфига (не из DTO: overlay при
+        загрузке уже мог записать туда измеренное значение, и источник
+        выглядел бы «из конфига»).
+
+        Returns:
+            Цель калибровки или ``None``, если в конфиге нет захвата.
+        """
+        # импорт ленивый: audio_stream тянет aubio и numpy, а ui-компонент
+        # грузится во всех тестах и в редакторе конфига
+        from app.lib.component.audio_stream.component import (
+            DEFAULT_CAPTURE_LATENCY_MS,
+        )
+
+        from .calibration_dialog import build_target
+
+        components = getattr(self.parent(), "components", None)
+        if components is None:
+            return None
+        for component in components:
+            config = getattr(component, "config", None)
+            if not isinstance(config, AudioStreamComponentConfig):
+                continue
+            default_ms = DEFAULT_CAPTURE_LATENCY_MS.get(config.source, 0.0)
+            return build_target(config, self.config_path, default_ms)
+        return None
+
+    def apply_capture_latency(self, value: float | None) -> None:
+        """Применить измеренную поправку к работающему захвату.
+
+        ``capture_latency_ms`` читается на каждом бите, поэтому следующий
+        распознанный бит считается уже с новым числом — перезапуск не нужен.
+        ``None`` возвращает дефолт по типу источника (сброс калибровки).
+        """
+        components = getattr(self.parent(), "components", None)
+        if components is None:
+            return
+        for component in components:
+            config = getattr(component, "config", None)
+            if not isinstance(config, AudioStreamComponentConfig):
+                continue
+            config.capture_latency_ms = value
+            self.logger.info("capture_latency_ms applied to %s: %s", config.name, value)
 
     def on_signal_slides_stream_slide(self, slide: Slide) -> None:
         """Загрузить метаданные слайда и показать его."""

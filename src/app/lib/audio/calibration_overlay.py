@@ -29,6 +29,7 @@ from .latency_calibration import (
     OVERLAY_VERSION,
     CalibrationProfile,
     choose_capture_latency,
+    profile_matches,
 )
 
 logger = logging.getLogger(__name__)
@@ -142,6 +143,68 @@ def save_profile(
         return fallback
 
 
+def overlay_file(config_file_path: str | Path) -> Path | None:
+    """Существующий overlay-файл конфига: рядом с конфигом или в app-data.
+
+    Запись пытается лечь рядом с конфигом, а при каталоге только для чтения
+    уходит в app-data (``save_profile``); читать надо оба места, иначе
+    профиль «записан», но никогда не применяется.
+    """
+    primary = overlay_path(config_file_path)
+    if primary.exists():
+        return primary
+    fallback = default_app_data_dir() / primary.name
+    return fallback if fallback.exists() else None
+
+
+def remove_profile(
+    path: str | Path,
+    device_id: str,
+    app_data_dir: Path | None = None,
+) -> bool:
+    """Удалить из overlay профиль устройства (сброс калибровки).
+
+    Сброс — это удаление записи СВОЕГО устройства: профили других устройств и
+    пользовательский конфиг не трогаются. Когда записей не осталось, файл
+    удаляется целиком — «калибровки нет» и «калибровка пустая» не должны
+    отличаться.
+
+    Returns:
+        ``True``, если запись была и удалена; ``False`` — профиля не было.
+    """
+    target = Path(path)
+    if not target.exists():
+        fallback = (app_data_dir or default_app_data_dir()) / target.name
+        if not fallback.exists():
+            return False
+        return remove_profile(fallback, device_id, app_data_dir)
+    profiles = load_profiles(target)
+    kept = [item for item in profiles if not profile_matches(item, device_id)]
+    if len(kept) == len(profiles):
+        return False
+    if not kept:
+        try:
+            target.unlink()
+        except OSError as error:
+            logger.warning("calibration overlay %s is not removable: %s", target, error)
+            return False
+        logger.info("calibration overlay %s removed: no profiles left", target)
+        return True
+    payload = json.dumps(dump_overlay(kept), ensure_ascii=False, indent=2) + "\n"
+    try:
+        _atomic_write(target, payload)
+    except OSError as error:
+        fallback_dir = app_data_dir or default_app_data_dir()
+        logger.warning(
+            "calibration overlay %s is not writable (%s) — writing to %s",
+            target,
+            error,
+            fallback_dir,
+        )
+        _atomic_write(fallback_dir / target.name, payload)
+    return True
+
+
 def _atomic_write(target: Path, payload: str) -> None:
     """Записать текст атомарно: temp в каталоге цели → fsync → replace."""
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -216,8 +279,8 @@ def apply_overlay(
     Returns:
         Заметки о применённых и непринятых профилях — для лога и UI.
     """
-    path = overlay_path(config_file_path)
-    if not path.exists():
+    path = overlay_file(config_file_path)
+    if path is None:
         return []
     profiles = load_profiles(path)
     if not profiles:
@@ -257,7 +320,9 @@ __all__ = [
     "default_app_data_dir",
     "dump_overlay",
     "load_profiles",
+    "overlay_file",
     "overlay_path",
+    "remove_profile",
     "resolve_default_pulse_sink",
     "resolve_device_id",
     "save_profile",

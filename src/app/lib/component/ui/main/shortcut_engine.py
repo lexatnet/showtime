@@ -229,6 +229,7 @@ class ShortcutEngine(QObject):
             "vote_slide",
             "push_slide_metadata",
             "dump_channel_metrics",
+            "show_calibration_dialog",
         }
     )
 

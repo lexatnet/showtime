@@ -6,7 +6,7 @@ import tempfile
 from contextlib import contextmanager
 from logging import Logger, LoggerAdapter, getLogger
 from pathlib import Path
-from typing import Any, Iterator, List, cast
+from typing import TYPE_CHECKING, Any, Callable, Iterator, List, cast
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import QByteArray, Qt, Signal, Slot
@@ -46,6 +46,7 @@ from app.lib.dto.component.ui.main.config import (
 )
 from app.lib.i18n import _
 
+from ..common.geometry_memo import GeometryMemo, run_dialog_with_geometry
 from .beat_info import BeatInfo
 from .bpm_info import BpmInfo
 from .display import Display
@@ -61,6 +62,9 @@ from .slides_stream_info import SlidesStreamInfo
 from .status import Status
 from .tags_controller import TagsController
 from .waveform_info import WaveformInfo
+
+if TYPE_CHECKING:
+    from .calibration_dialog import CalibrationTarget
 
 
 # pylint: disable-next=too-many-instance-attributes,too-many-public-methods
@@ -129,6 +133,14 @@ class MainWindow(QMainWindow):
         # путь конфиг-файла (пробрасывается компонентом при создании окна,
         # этап A5/A8): окно конфигурации читает файл и пишет через Save
         self.config_path: str | None = None
+        # калибровка захвата: цель и живое применение даёт UI-компонент
+        # (окно не знает ни про host, ни про audio_stream), геометрия диалога
+        # запоминается между показами
+        self.calibration_provider: Callable[[], "CalibrationTarget | None"] | None = (
+            None
+        )
+        self.calibration_applier: Callable[[float | None], None] | None = None
+        self._calibration_memo = GeometryMemo()
         # контекстное меню (этап A8): правая кнопка на дисплее/окне
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self.show_context_menu)
@@ -404,6 +416,27 @@ class MainWindow(QMainWindow):
             self.logger.exception("channel metrics export failed")
             return
         self.logger.info("channel metrics exported: %s", path)
+
+    def show_calibration_dialog(self) -> None:
+        """Открыть диалог калибровки задержки захвата (шорткат и меню).
+
+        Цель калибровки (компонент, устройство, значение из файла) собирает
+        UI-компонент: у окна нет доступа к другим компонентам. Нет
+        ``audio_stream`` в конфиге — калибровать нечего, действие молча
+        игнорируется с записью в лог.
+        """
+        target = self.calibration_provider() if self.calibration_provider else None
+        if target is None:
+            self.logger.warning("calibration: no audio_stream component in config")
+            return
+        # диалог тянет numpy и путь калибровки — импорт ленивый, как у
+        # остальных диалогов окна
+        from .calibration_dialog import CalibrationDialog
+
+        dialog = CalibrationDialog(
+            target, parent=self, applier=self.calibration_applier
+        )
+        run_dialog_with_geometry(dialog, self._calibration_memo)
 
     def enter_fullscreen(self) -> None:
         """Развернуть окно на весь экран с вариантом по умолчанию (делегат)."""

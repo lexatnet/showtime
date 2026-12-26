@@ -18,7 +18,9 @@ from app.lib.audio.calibration_overlay import (
     default_app_data_dir,
     dump_overlay,
     load_profiles,
+    overlay_file,
     overlay_path,
+    remove_profile,
     resolve_device_id,
     save_profile,
 )
@@ -267,6 +269,64 @@ def test_save_profile_falls_back_to_app_data_when_dir_read_only(tmp_path, monkey
     monkeypatch.undo()
     assert [item.device_id for item in load_profiles(written)] == ["dev"]
     assert not path.exists()
+
+
+def test_remove_profile_keeps_other_devices(tmp_path):
+    path = overlay_path(tmp_path / "showtime-config.json")
+    save_profile(path, _profile("dev", 44.0))
+    save_profile(path, _profile("hdmi", 61.0))
+    assert remove_profile(path, "dev") is True
+    profiles = load_profiles(path)
+    assert [item.device_id for item in profiles] == ["hdmi"]
+    assert path.exists()
+
+
+def test_remove_last_profile_deletes_file(tmp_path):
+    path = overlay_path(tmp_path / "showtime-config.json")
+    save_profile(path, _profile("dev", 44.0))
+    assert remove_profile(path, "dev") is True
+    assert not path.exists()
+
+
+def test_remove_missing_profile_is_noop(tmp_path):
+    path = overlay_path(tmp_path / "showtime-config.json")
+    assert remove_profile(path, "dev") is False
+    save_profile(path, _profile("hdmi", 61.0))
+    assert remove_profile(path, "dev") is False
+    assert [item.device_id for item in load_profiles(path)] == ["hdmi"]
+
+
+def test_overlay_file_falls_back_to_app_data(tmp_path, monkeypatch):
+    from app.lib.audio import calibration_overlay
+
+    monkeypatch.setattr(calibration_overlay, "default_app_data_dir", lambda: tmp_path / "appdata")
+    config_path = tmp_path / "cfg" / "showtime-config.json"
+    assert overlay_file(config_path) is None
+    assert overlay_file(overlay_path(config_path)) is None
+    fallback = tmp_path / "appdata" / overlay_path(config_path).name
+    fallback.parent.mkdir(parents=True)
+    fallback.write_text(
+        json.dumps(dump_overlay([_profile("dev", 44.0)])), encoding="utf-8"
+    )
+    assert overlay_file(config_path) == fallback
+
+
+def test_apply_overlay_reads_app_data_fallback(tmp_path, monkeypatch):
+    from app.lib.audio import calibration_overlay
+
+    monkeypatch.setattr(calibration_overlay, "default_app_data_dir", lambda: tmp_path / "appdata")
+    config_path = tmp_path / "cfg" / "showtime-config.json"
+    fallback = tmp_path / "appdata" / overlay_path(config_path).name
+    fallback.parent.mkdir(parents=True)
+    fallback.write_text(
+        json.dumps(dump_overlay([_profile("own", 44.0)])), encoding="utf-8"
+    )
+    component = AudioStreamComponentConfigSchema().load(
+        {"type": "audio_stream", "name": "a", "source": "pulse"}
+    )
+    notes = apply_overlay([component], config_path, device_resolver=lambda *_: "own")
+    assert component.capture_latency_ms == pytest.approx(44.0)
+    assert any("own" in note for note in notes)
 
 
 def test_default_app_data_dir_is_absolute():

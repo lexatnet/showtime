@@ -67,6 +67,24 @@ class TestContextMenu:
         assert "&Panels" in texts
         assert "&Display mode" in texts
         assert "Open configuration…" in texts
+        assert "Calibrate capture latency…" in texts
+        menu.deleteLater()
+
+    def test_calibration_action_triggers_window(self, window, qapp, monkeypatch):
+        """Пункт меню вызывает действие окна (диалог не открывается в тесте)."""
+        from PySide6.QtWidgets import QMenu
+
+        from app.lib.component.ui.main.context_menu import build_context_menu
+
+        calls: list[int] = []
+        monkeypatch.setattr(window, "show_calibration_dialog", lambda: calls.append(1))
+        menu = QMenu()
+        build_context_menu(window, menu)
+        action = next(
+            a for a in menu.actions() if a.text() == "Calibrate capture latency…"
+        )
+        action.trigger()
+        assert calls == [1]
         menu.deleteLater()
 
     def test_panels_submenu_checked(self, window, qapp):

@@ -278,6 +278,43 @@ buffer mode. The profile therefore stores `latency_msec` and `device_id`:
 - writing is atomic (temp + rename), a repeated calibration replaces only its
   own device entry.
 
+## Calibrating from the UI
+
+The same measurement is available in the running app: right-click →
+"Calibrate capture latency…", or the `show_calibration_dialog` action (assign a
+key in the `ui_main` config; no default key). The dialog computes nothing itself — it shows the state, runs the
+same measurement and writes the same overlay file:
+
+![Capture latency calibration dialog](../../../../images/screenshot-calibration-dialog.png)
+
+1. **State** — the effective `capture_latency_ms` and its source: "from the
+   config", "from the calibration file" (with the date and spread), "default by
+   source type", or "the calibration was measured on another device" (the value
+   is not applied then, and the warning names the device it was measured on).
+2. **Measure** — 8 clicks 500 ms apart into the current output; the sound is
+   audible, so calibrate while paused. Capture goes the same way as in the show
+   (`latency_msec` from the component). The run happens in the background: the
+   window stays responsive and the table fills in when done.
+3. **Click table** — "submitted / arrival / round trip" for each hit plus the
+   summary: median, spread, `T_out` and `T_cap` (outliers are dropped by
+   median ± 3·MAD — a warm-up click stays visible in the table but does not
+   move the median).
+4. **Apply** — writes the profile to `<config-stem>.calibration.json`, exactly
+   like the CLI, and applies the value to the running `audio_stream`
+   immediately: the next recognised beat is computed with the new correction,
+   no restart needed. The user config is not modified.
+5. **Reset to default** — removes the profile of THIS device from the overlay
+   (other entries and the config file are untouched) and returns to the default
+   by source type. When no entries are left, the overlay file is deleted.
+6. **Late (+5 ms) / Early (−5 ms)** — nudges the accepted value by 5 ms (e.g.
+   when the sound path floats). This is a correction of the sound path — the
+   visual `sync_offset_ms` trim of the timeline lives separately and never
+   replaces the measurement by eye (D13).
+
+The accuracy line under the state says honestly what the platform provides: on
+PipeWire's pulse layer the output buffer is included (error up to one graph
+quantum), on WASAPI/classic PulseAudio it is about 1 ms.
+
 ## Wiring in the configuration
 
 The component is a **source** for two protocols and a **target** for one:
