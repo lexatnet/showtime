@@ -14,7 +14,12 @@
   не снимается (``emit`` возвращается сразу, работа идёт позже);
 - ``sent``/``received`` — счётчики. ``sent_without_receipt`` вскрывает emit
   из TARGET-стороны канала: сигнал уходит в свой канал и ни одному
-  получателю не доставляется (раньше такое гасилось ``try/except`` молча).
+  получателю не доставляется (раньше такое гасилось ``try/except`` молча);
+- ``due_count``/``late``/``late_*`` — политика просрочки timing-сигналов:
+  сколько доставок несли срок ``t_due_ns``, сколько из них пришло позже
+  срока и насколько позже (гистограмма только по опоздавшим). Опоздание
+  меряется на границе линка; что с ним делает получатель — его политика
+  (``beats_stream`` пропускает, ``slides_stream`` показывает сразу).
 
 Гистограмма фиксированная (границы корзин), а не список значений: иначе
 метрики сами станут утечкой памяти на горячем пути. Перцентиль приближённый —
@@ -67,6 +72,10 @@ CSV_COLUMNS: tuple[str, ...] = (
     "handler_p50_ms",
     "handler_p95_ms",
     "handler_max_ms",
+    "due_count",
+    "late",
+    "late_p95_ms",
+    "late_max_ms",
 )
 
 
@@ -168,9 +177,15 @@ class SignalMetrics:
 
     sent: int = 0
     received: int = 0
+    #: сколько доставок несли срок ``t_due_ns``
+    due_count: int = 0
+    #: сколько из них пришло позже срока
+    late: int = 0
     age: DurationHistogram = field(default_factory=DurationHistogram)
     queue: DurationHistogram = field(default_factory=DurationHistogram)
     handler: DurationHistogram = field(default_factory=DurationHistogram)
+    #: опоздание относительно срока, только по просроченным доставкам
+    lateness: DurationHistogram = field(default_factory=DurationHistogram)
 
     @property
     def sent_without_receipt(self) -> int:
@@ -195,6 +210,7 @@ class SignalMetrics:
         age = self.age.stats()
         queue = self.queue.stats()
         handler = self.handler.stats()
+        lateness = self.lateness.stats()
         return {
             "protocol": protocol,
             "signal": signal,
@@ -213,6 +229,10 @@ class SignalMetrics:
             "handler_p50_ms": _round_ms(handler.p50_ms),
             "handler_p95_ms": _round_ms(handler.p95_ms),
             "handler_max_ms": _round_ms(handler.max_ms),
+            "due_count": str(self.due_count),
+            "late": str(self.late),
+            "late_p95_ms": _round_ms(lateness.p95_ms),
+            "late_max_ms": _round_ms(lateness.max_ms),
         }
 
 
@@ -255,6 +275,7 @@ class ChannelMetrics:
         age_ns: int | None = None,
         queue_ns: int | None = None,
         handler_ns: int | None = None,
+        lateness_ns: int | None = None,
     ) -> None:
         """Учесть доставку сообщения получателю.
 
@@ -265,6 +286,10 @@ class ChannelMetrics:
             queue_ns: ``t_slot − t_sent``; ``None`` — очереди не было/нет метки.
             handler_ns: ``t_done − t_slot``; ``None`` — доставка queued, время
                 обработчика не измерено.
+            lateness_ns: ``t_slot − t_due``; ``None`` — срока у сообщения не
+                было. Положительное значение — доставка позже срока (идёт в
+                счётчик ``late`` и в гистограмму опозданий), отрицательное —
+                пришло раньше и в опоздания не попадает.
         """
         with self._lock:
             metric = self._slot(protocol, signal)
@@ -275,6 +300,11 @@ class ChannelMetrics:
                 metric.queue.add_ns(queue_ns)
             if handler_ns is not None:
                 metric.handler.add_ns(handler_ns)
+            if lateness_ns is not None:
+                metric.due_count += 1
+                if lateness_ns > 0:
+                    metric.late += 1
+                    metric.lateness.add_ns(lateness_ns)
 
     def rows(self) -> list[dict[str, str]]:
         """Снять снимок метрик строками CSV (сортировка — протокол, сигнал).
@@ -340,6 +370,7 @@ def record_received(
     age_ns: int | None = None,
     queue_ns: int | None = None,
     handler_ns: int | None = None,
+    lateness_ns: int | None = None,
 ) -> None:
     """Учесть доставку в процессном сборщике (короткий путь для трамплина)."""
     METRICS.record_received(
@@ -348,6 +379,7 @@ def record_received(
         age_ns=age_ns,
         queue_ns=queue_ns,
         handler_ns=handler_ns,
+        lateness_ns=lateness_ns,
     )
 
 

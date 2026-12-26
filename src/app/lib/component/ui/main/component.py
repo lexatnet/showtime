@@ -311,10 +311,17 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
     def on_signal_slides_stream_prediction(
         self, prediction: SlidesStreamPredictionData
     ) -> None:
-        """Пре-декодировать кандидатов следующего слайда (мгновенный показ)."""
+        """Пре-декодировать кандидатов следующего слайда (мгновенный показ).
+
+        Срок ``prediction.t_due_ns`` — время следующей точки сетки: подготовку
+        к нему ставит сам дисплей, чтобы декод не попадал в кадр перехода, а
+        также чтобы получить метрику «подготовлено вовремя».
+        """
         paths = [slide.path for slide in prediction.slides]
         if paths:
-            self.ui_main_window.display.prepare_slides(paths)
+            self.ui_main_window.display.prepare_slides(
+                paths, t_due_ns=prediction.t_due_ns
+            )
 
     def on_signal_slides_stream_control_state(
         self, state: SlidesStreamControlStateData

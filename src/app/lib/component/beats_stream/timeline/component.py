@@ -279,6 +279,9 @@ class TimelineBeatsStreamComponent(
                     )
                 beat = self.timeline.advance_beat()
                 beat.t_ns = due_ns
+                # lookahead для потребителей: следующая точка той же сетки
+                # (с тем же тримом) — под неё готовится переход слайда
+                beat.next_ns = due_ns + int(round(clock.period_ns))
                 self.send(
                     self.beats_stream_channel,
                     self.beats_stream_channel.signal_beat,
@@ -293,6 +296,7 @@ class TimelineBeatsStreamComponent(
         now_ns = time.monotonic_ns()
         beat = self.timeline.advance_beat()
         beat.t_ns = now_ns
+        beat.next_ns = now_ns + int(round(self.beat_clock.period_ns))
         self.send(
             self.beats_stream_channel,
             self.beats_stream_channel.signal_beat,

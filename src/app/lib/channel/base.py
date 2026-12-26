@@ -353,9 +353,14 @@ class BaseChannel(QObject, Generic[TChannel]):
             envelope = value if isinstance(value, MessageEnvelope) else None
             age_ns = None
             queue_ns = None
+            lateness_ns = None
             if envelope is not None:
                 age_ns = max(0, envelope.t_sent_ns - envelope.t_created_ns)
                 queue_ns = max(0, t_slot - envelope.t_sent_ns)
+                if envelope.t_due_ns is not None:
+                    # политика просрочки — свойство получателя, здесь только
+                    # измерение: пришло раньше срока (минус) или позже (плюс)
+                    lateness_ns = t_slot - envelope.t_due_ns
             handler_ns = max(0, now_ns() - t_slot) if direct else None
             record_received(
                 protocol,
@@ -363,6 +368,7 @@ class BaseChannel(QObject, Generic[TChannel]):
                 age_ns=age_ns,
                 queue_ns=queue_ns,
                 handler_ns=handler_ns,
+                lateness_ns=lateness_ns,
             )
 
         return deliver

@@ -146,6 +146,14 @@ are diagnostics, not a behavioural contract:
 | queue | `t_slot − t_sent` | waiting in a queue (cross-thread delivery only) |
 | handler | `t_done − t_slot` | handler duration (direct delivery only) |
 | sent / received | counters | `sent_without_receipt` reveals emits from the TARGET side |
+| due / late | `t_slot − t_due` | late policy of timing events: how many deliveries carried a deadline, how many missed it and by how much |
+
+Lateness is measured at the link boundary from the envelope `t_due_ns`
+(`due_count`, `late`, `late_p95_ms`, `late_max_ms` columns): `beats_stream`
+drops delayed beats, `slides_stream` shows the slide immediately and keeps the
+delay as a number only. Two consumers live past the deadline — slides get it in
+the envelope and in the payload (`SlidesStreamPredictionData`), the timeline
+gets it from the `BeatClock` grid.
 
 Inside a single thread Qt delivers a signal to a slot directly — there is no
 queue, and `queue` is zero there; a real queue exists only on the

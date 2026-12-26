@@ -272,7 +272,13 @@ def shortcut_engine_context() -> set[str]:
 
 
 def slides_stream_context() -> tuple[set[str], set[str]]:
-    """(функции контекста hook-скриптов, имена beat.* из on_recept_beat)."""
+    """(функции контекста hook-скриптов, имена beat.* из хуков бита).
+
+    Значения бита перечисляются в двух хуках: ``on_recept_beat`` (все биты) и
+    ``on_prediction`` (то же плюс lookahead ``beat.next_ns``) — сверка идёт по
+    объединению, иначе новый ключ предсказания выглядел бы «придуманным в
+    доках».
+    """
     from app.lib.component.slides_stream.base.api import BaseSlidesStreamAPI
 
     # статическая часть контекста (9 хелперов) строится в
@@ -282,8 +288,9 @@ def slides_stream_context() -> tuple[set[str], set[str]]:
     src_ctx = inspect.getsource(BaseSlidesStreamAPI._get_script_context)
     funcs = set(re.findall(r'^\s{12}"(\w+)":', src_static, flags=re.M))
     funcs |= set(re.findall(r'"(\w+)":\s*hook_context', src_ctx))
-    src_recept = inspect.getsource(BaseSlidesStreamAPI.on_recept_beat)
-    beats = {f"beat.{name}" for name in re.findall(r'context\.add\("beat\.(\w+)"', src_recept)}
+    src_beats = inspect.getsource(BaseSlidesStreamAPI.on_recept_beat)
+    src_beats += inspect.getsource(BaseSlidesStreamAPI.on_prediction)
+    beats = {f"beat.{name}" for name in re.findall(r'context\.add\("beat\.(\w+)"', src_beats)}
     return funcs, beats
 
 

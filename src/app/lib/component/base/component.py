@@ -137,6 +137,7 @@ class BaseComponent(QObject, Generic[T]):
         /,
         *args,
         t_created_ns: int | None = None,
+        t_due_ns: int | None = None,
     ) -> None:
         """Отправить сигнал по каналу с проверкой готовности.
 
@@ -149,6 +150,9 @@ class BaseComponent(QObject, Generic[T]):
             channel: Канал, по которому отправляется сигнал.
             signal: Qt-сигнал канала.
             args: Аргументы сигнала (не более одного — payload).
+            t_due_ns: Срок события у получателя (только timing-протоколы:
+                ``beats_stream``, ``audio_clock``, ``slides_stream``);
+                ``None`` — срока нет.
             t_created_ns: Монотонное время рождения события; ``None`` —
                 считать моментом отправки.
 
@@ -165,7 +169,7 @@ class BaseComponent(QObject, Generic[T]):
         record_sent(str(getattr(channel, "protocol", "")), signal_name)
         if _declares_payload(type(channel), signal_name):
             payload = args[0] if args else None
-            signal.emit(wrap(payload, t_created_ns=t_created_ns))
+            signal.emit(wrap(payload, t_created_ns=t_created_ns, t_due_ns=t_due_ns))
         else:
             signal.emit()
 

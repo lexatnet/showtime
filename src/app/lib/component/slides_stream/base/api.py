@@ -101,6 +101,11 @@ class BaseSlidesStreamAPI[
         передаёт кандидатов через хелпер ``predict(slides)`` — порядок
         в списке = порядок вероятности.
 
+        В контексте есть ``beat.next_ns`` — срок следующей точки сетки в
+        монотонных нс (lookahead): предсказание относится к показу через
+        бит, и подготовить переход за 0 мс нельзя. Значение отсутствует,
+        если источник будущее не знает (распознанный бит, off/tempo).
+
         Returns:
             Кандидаты (может быть пустым — тогда UI просто не греет кеш).
         """
@@ -115,6 +120,11 @@ class BaseSlidesStreamAPI[
                     "beat.pattern_accent",
                     ContextValue(float, beat.pattern_accent),
                 )
+                # lookahead: срок следующей точки сетки — под него готовим и
+                # переход, поэтому скрипт решает слайд для N+1, а не для
+                # текущего бита
+                if beat.next_ns is not None:
+                    context.add("beat.next_ns", int(beat.next_ns))
             self.on_prediction_script.exec(
                 context=self._get_script_context(hook_context=context)
             )

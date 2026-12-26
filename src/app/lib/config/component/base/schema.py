@@ -8,6 +8,7 @@ logger = logging.getLogger(__name__)
 # hook-события, потребляемые рантаймом (slides_stream/base/api.py)
 SLIDES_STREAM_HOOK_NAMES = [
     "on_after_metadata_loaded",
+    "on_prediction",
     "on_recept_beat",
 ]
 

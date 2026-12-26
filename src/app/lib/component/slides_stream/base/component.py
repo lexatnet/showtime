@@ -184,18 +184,39 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
             self.emit_current_slide()
 
     def emit_current_slide(self):
+        """Отправить текущий слайд и предсказание следующего показа.
+
+        Оба события — timing: несут срок ``t_due_ns`` (D11). У слайда это
+        момент, когда он должен быть на экране (``Beat.t_ns``), у предсказания
+        — время следующей точки сетки (``Beat.next_ns``), к которому кеш
+        пиксельных карт обязан успеть с подготовкой. Срок есть только у
+        генерируемого бита phase-режима; у распознанного бита и в off/tempo
+        будущее неизвестно — ``None`` (поведение старых конфигов не меняется,
+        UI готовит слайды сразу, как раньше).
+
+        Политика просрочки ``slides_stream`` — показать сразу и посчитать
+        опоздание метриками канала (пропуск, как в ``beats_stream``, тут
+        смысла не имеет: показать устаревший слайд хуже, чем не показать
+        новый).
+        """
         if self.current_slide:
+            beat = self._last_beat
+            due_ns = beat.t_ns if beat is not None else None
+            next_ns = beat.next_ns if beat is not None else None
             self.send(
                 self.slides_stream_channel,
                 self.slides_stream_channel.signal_slide,
                 self.current_slide,
+                t_due_ns=due_ns,
             )
             self.send(
                 self.slides_stream_channel,
                 self.slides_stream_channel.signal_prediction,
                 SlidesStreamPredictionData(
-                    slides=self.api.on_prediction(beat=self._last_beat)
+                    slides=self.api.on_prediction(beat=beat),
+                    t_due_ns=next_ns,
                 ),
+                t_due_ns=next_ns,
             )
             self.send_state()
 

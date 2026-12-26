@@ -22,6 +22,14 @@ class SlidesStreamPredictionData:
     """
 
     slides: list[Slide] = field(default_factory=list)
+    #: Срок показа предсказанных слайдов: время следующей точки сетки
+    #: (``Beat.next_ns``) в монотонных нс; ``None`` — срок неизвестен
+    #: (распознанный бит, off/tempo-режим таймлайна).
+    #:
+    #: Дублирует транспортный ``envelope.t_due_ns`` намеренно (D16): политика
+    #: просрочки и метрики считаются на границе линка по конверту, а слоты
+    #: компонентов конверт не видят — им срок нужен в payload.
+    t_due_ns: int | None = None
 
 
 class SlidesStreamChannel(BaseChannel["SlidesStreamChannel"]):

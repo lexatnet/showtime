@@ -1,9 +1,19 @@
 """Отображение слайда в главном окне с выбираемой стратегией масштабирования."""
 
 import logging
+import math
+import time
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtCore import QEasingCurve, QPointF, QRectF, QSize, Qt, QTimeLine
+from PySide6.QtCore import (
+    QEasingCurve,
+    QPointF,
+    QRectF,
+    QSize,
+    Qt,
+    QTimeLine,
+    QTimer,
+)
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtGui import (
@@ -42,6 +52,15 @@ logger = logging.getLogger(__name__)
 #: ширина была около BLUR_MIN_WIDTH: цена падает, картинка не меняется
 #: (на 5120x1354 разница с полным размытием — mean <1/255).
 BLUR_MIN_WIDTH = 800
+
+#: Оценка показа слайда: от «картинка декодирована» до «картинка на экране»,
+#: мс (постановка на сцену, размытие фона, отрисовка). Медиана `display_slide`
+#: в jank_probe — 16–18 мс, берём с запасом. Подготовку к сроку `t_due_ns`
+#: начинаем не позже `t_due − RENDER_LEAD_MS`: готовить в момент бита поздно,
+#: рисовать в момент бита — тоже.
+RENDER_LEAD_MS = 20.0
+
+_NS_PER_MS = 1_000_000
 
 
 def _blur_divisor(target: QSize) -> int:
@@ -144,6 +163,14 @@ class Display(QWidget):
         self._ken_burns_timeline: QTimeLine | None = None
         self._gradient_mask_item: QGraphicsPixmapItem | None = None
         self._pixmap_cache = SlidePixmapCache()
+        # срок подготовки по каждому пути (из предсказания) и отложенный
+        # запуск подготовки: не в момент бита, а к дедлайну
+        self._prepare_deadlines: dict[str, int] = {}
+        self._prepare_timer: QTimer | None = None
+        self._pending_prepare: list[str] | None = None
+        #: сколько кандидатов декодировано до срока показа и сколько позже
+        self.prepared_in_time = 0
+        self.prepared_late = 0
 
     @property
     def scale_mode(self) -> MainUIDisplayScaleMode:
@@ -219,9 +246,87 @@ class Display(QWidget):
 
         self._apply_layout()
 
-    def prepare_slides(self, paths: list[str]) -> None:
-        """Пре-декодировать слайды в фоне (кандидаты предсказания)."""
-        self._pixmap_cache.prepare(paths)
+    def prepare_slides(self, paths: list[str], t_due_ns: int | None = None) -> None:
+        """Пре-декодировать слайды в фоне (кандидаты предсказания).
+
+        ``t_due_ns`` — срок показа предсказанных слайдов (следующая точка
+        сетки, ``SlidesStreamPredictionData.t_due_ns``). Задача — успеть
+        декодировать не позже ``t_due − RENDER_LEAD_MS``, поэтому подготовка
+        откладывается на свободное время после текущего перехода и не
+        начинается в момент бита. Каждый готовый кандидат сверяется со сроком
+        и учитывается в счётчиках ``prepared_in_time`` / ``prepared_late`` —
+        это и есть метрика «подготовлено вовремя».
+
+        ``t_due_ns is None`` (старые конфиги, off/tempo-режим) — подготовка
+        сразу, как было до появления сроков.
+        """
+        if not paths:
+            return
+        if t_due_ns is None:
+            self._cancel_pending_prepare()
+            self._run_prepare(paths)
+            return
+        due_ns = int(t_due_ns)
+        for path in paths:
+            self._prepare_deadlines[path] = due_ns
+        start_ns = due_ns - int(RENDER_LEAD_MS * _NS_PER_MS)
+        delay_ns = start_ns - time.monotonic_ns()
+        if delay_ns <= 0:
+            self._cancel_pending_prepare()
+            self._run_prepare(paths)
+            return
+        self._pending_prepare = list(paths)
+        timer = self.prepare_timer
+        timer.start(max(0, math.ceil(delay_ns / _NS_PER_MS)))
+
+    @property
+    def prepare_timer(self) -> QTimer:
+        """Single-shot таймер отложенной подготовки (создаётся лениво)."""
+        if self._prepare_timer is None:
+            timer = QTimer(self)
+            timer.setSingleShot(True)
+            timer.setTimerType(Qt.TimerType.PreciseTimer)
+            timer.timeout.connect(self._start_pending_prepare)
+            self._prepare_timer = timer
+        return self._prepare_timer
+
+    @property
+    def prepare_stats(self) -> tuple[int, int]:
+        """Счётчики метрики подготовки: (вовремя, с опозданием)."""
+        return self.prepared_in_time, self.prepared_late
+
+    def _cancel_pending_prepare(self) -> None:
+        """Снять отложенную подготовку: новое предсказание главнее."""
+        self._pending_prepare = None
+        if self._prepare_timer is not None:
+            self._prepare_timer.stop()
+
+    def _start_pending_prepare(self) -> None:
+        """Слот таймера: срок близко — запустить подготовку кандидатов."""
+        paths = self._pending_prepare
+        self._pending_prepare = None
+        if paths:
+            self._run_prepare(paths)
+
+    def _run_prepare(self, paths: list[str]) -> None:
+        """Поставить кандидатов в фоновый декод."""
+        self._pixmap_cache.prepare(paths, on_ready=self._on_prepared)
+
+    def _on_prepared(self, path: str, ok: bool) -> None:
+        """Кандидат декодирован (GUI-поток): сверить со сроком показа."""
+        due_ns = self._prepare_deadlines.pop(path, None)
+        if due_ns is None or not ok:
+            return
+        now_ns = time.monotonic_ns()
+        if now_ns <= due_ns:
+            self.prepared_in_time += 1
+        else:
+            self.prepared_late += 1
+        logger.debug(
+            "Prepared slide %s, %+.1f ms to deadline",
+            path,
+            (due_ns - now_ns) / _NS_PER_MS,
+        )
 
     def set_display_config(self, config: MainUIDisplayConfig) -> None:
         """Задать конфигурацию отображения и переложить текущий слайд."""

@@ -192,6 +192,22 @@ def test_phase_mode_emits_beats_on_measured_grid(tmp_path, qapp, paced_synth):
     gaps = [later - earlier for earlier, later in zip(marks, marks[1:], strict=False)]
     assert min(gaps) > period_ns / 2, f"двойные биты: зазоры {gaps} против {period_ns}"
 
+    # lookahead: у каждого бита есть следующая точка сетки (потребитель
+    # готовит переход к N+1). До лока шаг считается от базового 100 BPM
+    # (600 мс), после — от измеренного периода
+    lookaheads = [
+        (beat.t_ns, beat.next_ns - beat.t_ns)
+        for _, beat in emitted
+        if beat.next_ns is not None and beat.t_ns is not None
+    ]
+    assert len(lookaheads) == len(emitted), "бит без next_ns в phase-режиме"
+    steady_spans = [span for t_ns, span in lookaheads if t_ns >= floor_ns]
+    assert steady_spans, "после лока нет битов с next_ns"
+    assert all(
+        abs(span - period_ns) <= period_ns * 0.1 for span in steady_spans
+    ), f"next_ns не на измеренный период впереди: {steady_spans} / {period_ns}"
+    assert all(span > 0 for _, span in lookaheads), "next_ns не впереди t_ns"
+
     # паттерн продвигается: бит выдаёт клок, тик-счётчик в phase не ведётся
     parts = [beat.pattern_part.value for _, beat in emitted]
     assert len(set(parts)) >= 3, f"паттерн стоит на месте: {parts}"
@@ -223,8 +239,10 @@ def test_off_mode_keeps_timer_grid(tmp_path, qapp, paced_synth):
 
     assert len(emitted) >= 2, f"таймлайн эмитил всего {len(emitted)} битов"
     beats = [beat for _, beat in emitted]
-    # off: метка сетки не ставится, момент бита — момент эмиссии
+    # off: метка сетки не ставится, момент бита — момент эмиссии; будущего
+    # режим не знает — срока следующей точки тоже нет
     assert all(beat.t_ns is None for beat in beats)
+    assert all(beat.next_ns is None for beat in beats)
     # темп из конфига, таймер бита — 600 мс при 100 BPM
     assert timeline.bpm.value == pytest.approx(TIMELINE_BPM)
     stamps = [stamp for stamp, _ in emitted]

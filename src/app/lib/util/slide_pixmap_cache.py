@@ -97,22 +97,44 @@ class SlidePixmapCache(QObject):
         task.run(pool=default_pool())
         return None
 
-    def prepare(self, paths: list[str]) -> None:
-        """Пре-декод слайдов в фоне (без колбэков, без отмены текущей загрузки)."""
+    def prepare(
+        self,
+        paths: list[str],
+        on_ready: Callable[[str, bool], None] | None = None,
+    ) -> None:
+        """Пре-декод слайдов в фоне (без отмены текущей загрузки).
+
+        Args:
+            paths: Пути слайдов для подготовки.
+            on_ready: Необязательный колбэк ``(path, ok)`` в GUI-потоке, когда
+                картинка стала доступна из кеша. Для уже закэшированных путей
+                вызывается сразу (подготовка не нужна), для остальных — после
+                фонового декода. Нужен, чтобы получатель мог сверить
+                фактическое время подготовки с дедлайном показа.
+        """
         for path in paths:
             if self._cache_peek(path) is not None:
+                if on_ready is not None:
+                    on_ready(path, True)
                 continue
             logger.debug("Preload slide %s", path)
-            self._preload_one(path)
+            self._preload_one(path, on_ready)
 
-    def _preload_one(self, path: str) -> None:
+    def _preload_one(
+        self,
+        path: str,
+        on_ready: Callable[[str, bool], None] | None = None,
+    ) -> None:
         """Фоновый декод одного слайда: результат в кеш (GUI-поток)."""
 
         def decode() -> QImage | None:
             return self._decode(path)
 
         def on_decoded(image: QImage | None) -> None:
+            ok = image is not None and not image.isNull()
             self._store(path=path, image=image)
+            if on_ready is not None:
+                on_ready(path, ok)
 
         AsyncTask(decode).on_finished(on_decoded).run(pool=default_pool())
 

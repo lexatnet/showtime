@@ -20,6 +20,19 @@ The slide stream is passed to [`ui_main`](../../ui/main/index-en.md) via the `sl
 
 Together with each slide the stream passes a **prediction** of the next show (`signal_prediction`): a list of candidate slides ordered by likelihood. The UI pre-decodes them in advance (image decoding runs in a background thread; the pixmap cache is an LRU with a memory limit), so a slide change is usually shown instantly. The exact next slide may depend on the parameters of the future beat — see the [`on_prediction`](#on_prediction) hook.
 
+### Show deadline (`t_due`)
+
+Both slide stream events are timing events: they carry the `t_due` deadline (a `MessageEnvelope` field).
+
+- For a slide the deadline is the moment it must be on screen: the beat grid point (`Beat.t_ns`).
+- For a prediction it is the deadline of the next show: the next grid point (`Beat.next_ns`). It is duplicated in the `SlidesStreamPredictionData.t_due_ns` payload because the receiver never sees the envelope.
+
+What the UI does with the prediction deadline: candidate decoding is scheduled not at the beat but ahead of the deadline — no later than `t_due − 20 ms` (the estimate of showing: putting on the scene, blur background, painting). The actual preparation time is compared with the deadline and goes into the "prepared in time / late" counters.
+
+Late policy: the slide is shown immediately even if the deadline has passed (not showing a new slide is worse than showing it later), and the delay is counted at the channel boundary — the `late`, `late_p95_ms`, `late_max_ms` columns of the metrics dump (`dump_channel_metrics`).
+
+The deadline exists only where the source knows the future: for generated beats in the timeline `phase` mode (`audio_sync: "phase"`, see [`beats_stream_timeline`](../../beats_stream/timeline/index-en.md)). For recognized beats and in `off`/`tempo` modes there is no deadline (`None`) and the behaviour is unchanged: the slide changes on beat arrival and candidates are decoded immediately.
+
 Connection diagram:
 
 ```mermaid
@@ -163,6 +176,14 @@ Why this matters: the UI decodes candidate images in advance in a
 background thread (an LRU pixmap cache with a memory limit). If the
 prediction comes true, the next slide is shown instantly, with no file
 read/decode delay. If not, the slide is decoded asynchronously as usual.
+
+Time lookahead: the context also provides `beat.next_ns` — the time of the
+**next** grid point (monotonic nanoseconds). A prediction is about the show one
+beat ahead, and a transition cannot be prepared and painted in the 0 ms before
+a beat, so the script decides the slide and the effect for N+1 rather than for
+the current beat. The value is present only when the source knows the future —
+the timeline `phase` mode; in `off`/`tempo` and for recognized beats it is
+absent, so test `load_from_context('beat.next_ns')` for truthiness.
 
 When to predict several variants: if the next slide depends on the
 parameters of the future beat (e.g. "on the strong beat show slide A, on a

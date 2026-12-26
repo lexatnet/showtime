@@ -221,9 +221,11 @@ def test_form_hooks_editor_for_slides_stream(qapp):
     assert isinstance(dialog._hooks_editor, HooksEditor)
     assert dialog._json_edit is None
     table = dialog._hooks_editor._table
-    assert table.rowCount() == 2
+    # три hook-события слайдстрима: метаданные, предсказание, приём бита
+    assert table.rowCount() == 3
     assert table.item(0, 0).text() == "on_after_metadata_loaded"
-    assert table.item(1, 1).text() == "/path/to/script.py"
+    assert table.item(1, 0).text() == "on_prediction"
+    assert table.item(2, 1).text() == "/path/to/script.py"
     dialog._accept()
     assert dialog.result_component["hooks"] == {
         "on_recept_beat": "/path/to/script.py"
