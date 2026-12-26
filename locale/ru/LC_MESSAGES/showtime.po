@@ -622,5 +622,11 @@ msgstr "Профиля калибровки для этого устройств
 msgid "The profile was not removed: {error}"
 msgstr "Профиль не удалён: {error}"
 
+msgid "The measurement is unstable (spread {spread} ms > {limit} ms): repeat it in silence. The value is applied as is."
+msgstr "Измерение нестабильно (разброс {spread} мс > {limit} мс): повторите в тишине. Значение применяется как есть."
+
+msgid "Bluetooth device: the latency drifts by tens of ms, phase sync is of little use here. The value is applied as is."
+msgstr "Bluetooth-устройство: задержка плавает на десятки мс, phase малопригоден. Значение применяется как есть."
+
 msgid "Calibrate capture latency…"
 msgstr "Калибровать задержку захвата…"

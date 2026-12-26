@@ -30,14 +30,23 @@ from app.lib.dto.component.component_type import ComponentType
 ROUNDTRIPS_MS = (19.8, 20.4, 19.5, 20.1, 45.0, 19.9, 20.2, 20.0)
 
 
-def _profile(device_id: str, value: float = 44.0) -> CalibrationProfile:
+@pytest.fixture(autouse=True)
+def no_pactl(monkeypatch):
+    """Диалог не ходит в ``pactl`` в тестах: свойства устройства подменяются."""
+    monkeypatch.setattr(
+        "app.lib.component.ui.main.calibration_dialog.device_properties",
+        lambda _device_id: None,
+    )
+
+
+def _profile(device_id: str, value: float = 44.0, spread_ms: float = 1.5) -> CalibrationProfile:
     return CalibrationProfile(
         device_id=device_id,
         source="pulse",
         capture_latency_ms=value,
         latency_msec=10,
         roundtrip_ms=value,
-        spread_ms=1.5,
+        spread_ms=spread_ms,
         measured_at="2026-12-26T12:00:00",
     )
 
@@ -124,6 +133,42 @@ def test_state_from_calibration_file(qapp, config_path):
     assert "2026-12-26T12:00:00" in dialog.state_label.text()
     # метод измерения назван: лупбэк не выдаётся за системное число
     assert "loopback" in dialog.state_label.text()
+
+
+def test_unstable_measurement_warns_but_value_applies(qapp, config_path):
+    save_profile(overlay_path(config_path), _profile("dev.monitor", 44.0, spread_ms=0.85))
+    stable = CalibrationDialog(make_target(config_path), runner=fake_runner)
+    assert stable.origin == "calibration"
+    assert "unstable" not in stable.warning_label.text().lower()
+    assert "44.00" in stable.state_label.text()
+
+    save_profile(overlay_path(config_path), _profile("dev.monitor", 44.0, spread_ms=9.0))
+    noisy = CalibrationDialog(make_target(config_path), runner=fake_runner)
+    assert "unstable" in noisy.warning_label.text().lower()
+    assert "9.00" in noisy.warning_label.text()
+    # значение остаётся рабочим: предупреждение не отменяет калибровку
+    assert noisy.origin == "calibration"
+    assert "44.00" in noisy.state_label.text()
+
+
+def test_bluetooth_profile_warns_and_value_applies(qapp, config_path):
+    device = "bluez_output.AC_80_0A_11_22_33.1.monitor"
+    save_profile(overlay_path(config_path), _profile(device, 180.0))
+    dialog = CalibrationDialog(make_target(config_path, device_id=device), runner=fake_runner)
+    assert dialog.origin == "calibration"
+    assert "180.00" in dialog.state_label.text()
+    assert "bluetooth" in dialog.warning_label.text().lower()
+
+
+def test_neutral_device_name_uses_pactl_properties(qapp, config_path):
+    save_profile(overlay_path(config_path), _profile("dev.monitor", 44.0))
+    dialog = CalibrationDialog(
+        make_target(config_path),
+        runner=fake_runner,
+        properties_loader=lambda _device_id: {"device.api": "bluetooth"},
+    )
+    assert dialog.origin == "calibration"
+    assert "bluetooth" in dialog.warning_label.text().lower()
 
 
 def test_state_foreign_device_warns(qapp, config_path):

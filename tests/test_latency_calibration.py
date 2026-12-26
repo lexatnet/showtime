@@ -1,5 +1,6 @@
 """Калибровка задержки захвата: логика, overlay и CLI (без звука и Qt)."""
 
+import ast
 import json
 import statistics
 from pathlib import Path
@@ -31,6 +32,7 @@ from app.lib.audio.calibration_run import (
     play_click_track,
 )
 from app.lib.audio.latency_calibration import (
+    SPREAD_WARN_MS,
     CalibrationProfile,
     CalibrationSummary,
     ClickSample,
@@ -40,6 +42,7 @@ from app.lib.audio.latency_calibration import (
     estimate_output_latency_ms,
     find_profile,
     format_capture_latency_state,
+    is_bluetooth_device,
     make_profile,
     pair_clicks,
     profile_matches,
@@ -202,6 +205,50 @@ def test_capture_latency_state_covers_four_origins():
     assert "дефолт по типу источника 30.00 мс" in default_line
 
 
+def test_unstable_measurement_is_named_in_source_line():
+    stable = _state_profile(spread_ms=0.85)
+    stable_state = capture_latency_state(None, [stable], "dev", default_ms=30.0)
+    assert not stable_state.is_unstable
+    assert "нестабильно" not in format_capture_latency_state(stable_state)
+
+    noisy = _state_profile(spread_ms=9.0)
+    noisy_state = capture_latency_state(None, [noisy], "dev", default_ms=30.0)
+    assert noisy_state.is_unstable
+    # предупреждение не отменяет значение: профиль применяется как есть
+    assert noisy_state.is_applied
+    line = format_capture_latency_state(noisy_state)
+    assert "измерение нестабильно" in line
+    assert "9.00" in line and f"{SPREAD_WARN_MS:.2f}" in line
+
+
+def test_bluetooth_device_detected_by_name_and_properties():
+    assert is_bluetooth_device("bluez_output.AC_80_0A_11_22_33.1.monitor")
+    assert not is_bluetooth_device("alsa_output.pci.analog-stereo.monitor")
+    assert is_bluetooth_device("usb-headset", {"device.api": "bluetooth"})
+    assert is_bluetooth_device("usb-headset", {"device.icon_name": "audio-card-bluetooth"})
+    assert is_bluetooth_device("usb-headset", {"device.bus": "bluez"})
+    assert not is_bluetooth_device("usb-headset", {"device.api": "alsa"})
+    assert not is_bluetooth_device("", None)
+
+
+def test_bluetooth_profile_warns_and_still_applies():
+    device = "bluez_output.AC_80_0A_11_22_33.1.monitor"
+    profile = CalibrationProfile(
+        device_id=device,
+        source="pulse",
+        capture_latency_ms=180.0,
+        latency_msec=30,
+        roundtrip_ms=180.0,
+        spread_ms=1.0,
+        measured_at="2026-12-26T12:00:00",
+    )
+    state = capture_latency_state(None, [profile], device, default_ms=30.0)
+    assert state.is_applied and state.is_bluetooth
+    line = format_capture_latency_state(state)
+    assert "180.00" in line
+    assert "bluetooth" in line and "phase" in line
+
+
 def test_find_profile_prefers_last_measurement():
     first = CalibrationProfile(
         device_id="dev",
@@ -237,14 +284,14 @@ def test_find_profile_prefers_last_measurement():
 # ------------------------------ overlay -----------------------------------
 
 
-def _profile(device_id: str, value: float = 44.0) -> CalibrationProfile:
+def _profile(device_id: str, value: float = 44.0, spread_ms: float = 1.5) -> CalibrationProfile:
     return CalibrationProfile(
         device_id=device_id,
         source="pulse",
         capture_latency_ms=value,
         latency_msec=10,
         roundtrip_ms=value,
-        spread_ms=1.5,
+        spread_ms=spread_ms,
         measured_at="2026-12-26T12:00:00",
     )
 
@@ -431,6 +478,98 @@ def test_apply_overlay_without_file_is_noop(tmp_path):
     )
     assert apply_overlay([component], cfg_path) == []
     assert component.capture_latency_ms is None
+
+
+def test_apply_overlay_warns_on_noisy_measurement(tmp_path):
+    cfg_path = tmp_path / "showtime-config.json"
+    save_profile(overlay_path(cfg_path), _profile("own", 44.0, spread_ms=9.0))
+    component = AudioStreamComponentConfigSchema().load(
+        {"type": "audio_stream", "name": "a", "source": "pulse"}
+    )
+    notes = apply_overlay(
+        [component],
+        cfg_path,
+        device_resolver=lambda *_: "own",
+        properties_resolver=lambda _device_id: None,
+    )
+    # значение применяется, шум только помечается
+    assert component.capture_latency_ms == pytest.approx(44.0)
+    assert any("измерение нестабильно" in note for note in notes), notes
+
+
+def test_apply_overlay_warns_on_bluetooth_profile_without_pactl(tmp_path):
+    cfg_path = tmp_path / "showtime-config.json"
+    device = "bluez_output.AC_80_0A_11_22_33.1.monitor"
+    save_profile(overlay_path(cfg_path), _profile(device, 180.0))
+    component = AudioStreamComponentConfigSchema().load(
+        {"type": "audio_stream", "name": "a", "source": "pulse"}
+    )
+
+    def forbidden(_device_id: str):
+        raise AssertionError("bluetooth по имени bluez_* не требует pactl")
+
+    notes = apply_overlay(
+        [component],
+        cfg_path,
+        device_resolver=lambda *_: device,
+        properties_resolver=forbidden,
+    )
+    assert component.capture_latency_ms == pytest.approx(180.0)
+    assert any("bluetooth" in note and "phase" in note for note in notes), notes
+
+
+def test_apply_overlay_asks_properties_only_for_neutral_name(tmp_path):
+    cfg_path = tmp_path / "showtime-config.json"
+    save_profile(overlay_path(cfg_path), _profile("dev", 44.0))
+    component = AudioStreamComponentConfigSchema().load(
+        {"type": "audio_stream", "name": "a", "source": "pulse"}
+    )
+    asked: list[str] = []
+
+    def properties(device_id: str):
+        asked.append(device_id)
+        return {"device.api": "bluetooth"}
+
+    notes = apply_overlay(
+        [component], cfg_path, device_resolver=lambda *_: "dev", properties_resolver=properties
+    )
+    assert asked == ["dev"]
+    assert any("bluetooth" in note for note in notes), notes
+
+
+def test_device_properties_reads_pactl_and_caches(monkeypatch):
+    from app.lib.audio import calibration_overlay
+
+    payload = json.dumps(
+        [
+            {"name": "alsa_output.x", "properties": {"device.api": "alsa"}},
+            {"name": "bluez_output.AC", "properties": {"device.api": "bluetooth"}},
+        ]
+    )
+    calls: list[list[str]] = []
+
+    class _Result:
+        returncode = 0
+        stderr = ""
+
+        def __init__(self, stdout: str) -> None:
+            self.stdout = stdout
+
+    def fake_run(argv, **_kwargs):
+        calls.append(list(argv))
+        return _Result(payload)
+
+    monkeypatch.setattr(calibration_overlay.shutil, "which", lambda _name: "/usr/bin/pactl")
+    monkeypatch.setattr(calibration_overlay.subprocess, "run", fake_run)
+    monkeypatch.setattr(calibration_overlay, "_device_properties_cache", {})
+
+    # профиль хранит имя sink'а с суффиксом .monitor, в pactl имя без него
+    properties = calibration_overlay.device_properties("bluez_output.AC.monitor")
+    assert properties == {"device.api": "bluetooth"}
+    requested = len(calls)
+    assert calibration_overlay.device_properties("bluez_output.AC.monitor") == properties
+    assert len(calls) == requested  # кэш: повторного subprocess нет
+    assert calibration_overlay.device_properties("") is None
 
 
 def test_config_load_applies_overlay(tmp_path, monkeypatch):
@@ -740,3 +879,66 @@ def test_summary_with_no_kept_samples_reported():
         rejected_ms=(),
     )
     assert summary.rejected == 0
+
+
+# --------------------- запрет рантайм-автоподстройки (Q3) -------------------
+
+SRC_ROOT = Path(__file__).resolve().parents[1] / "src"
+
+# Кто может писать постоянную: применение калибровки из UI и overlay при
+# загрузке конфига. Фазовая петля и таймлайн — не могут: средняя фазовая
+# ошибка неотличима от неверной постоянной, петля впитает сдвиг и «сойдётся»
+# к чужой сетке. Новый писатель — повод пересмотреть этот список, а не
+# молча добавить файл.
+_CAPTURE_LATENCY_WRITERS = {
+    "app/lib/audio/calibration_overlay.py",
+    "app/lib/component/ui/main/component.py",
+}
+
+
+def _capture_latency_write_lines(tree: ast.AST) -> list[int]:
+    """Строки, где присваивается ``<что-то>.capture_latency_ms``."""
+    lines: list[int] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            targets = node.targets
+        elif isinstance(node, ast.AnnAssign) and node.value is not None:
+            targets = [node.target]
+        else:
+            continue
+        for target in targets:
+            if isinstance(target, ast.Attribute) and target.attr == "capture_latency_ms":
+                lines.append(node.lineno)
+    return lines
+
+
+def test_no_runtime_autotuning_of_capture_latency():
+    writers: dict[str, list[int]] = {}
+    callers: list[str] = []
+    for path in sorted(SRC_ROOT.rglob("*.py")):
+        rel = path.relative_to(SRC_ROOT).as_posix()
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        lines = _capture_latency_write_lines(tree)
+        if lines:
+            writers[rel] = lines
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "apply_capture_latency"
+            ):
+                callers.append(f"{rel}:{node.lineno}")
+    assert set(writers) == _CAPTURE_LATENCY_WRITERS, writers
+    # из фазовой ошибки поправку не применяет никто: вызовов в src нет
+    assert callers == [], callers
+    # петля и таймлайн не знают о постоянной вовсе
+    timeline_dir = "app/lib/component/beats_stream/timeline/"
+    timeline_files = [
+        path
+        for path in sorted(SRC_ROOT.rglob("*.py"))
+        if path.relative_to(SRC_ROOT).as_posix().startswith(timeline_dir)
+    ]
+    assert timeline_files
+    for path in timeline_files:
+        text = path.read_text(encoding="utf-8")
+        assert "capture_latency" not in text, path

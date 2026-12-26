@@ -252,6 +252,10 @@ Hence the honest per-platform accuracy:
 | PipeWire via the pulse layer | API returns 0 | loopback number, error up to a quantum |
 | macOS CoreAudio | `AudioTimeStamp.mHostTime` | ~1 ms (not a target now) |
 
+"Automatic" in this table is a property of the platform, not of the current
+implementation: our capture is `parec`/`soundcard` without a stream of its own,
+so the API values are not taken (see "Automatic latency measurement").
+
 What calibration does **not** measure:
 
 - `T_dac` (DAC/amplifier/headphones) — not measurable digitally; the audience
@@ -314,6 +318,52 @@ same measurement and writes the same overlay file:
 The accuracy line under the state says honestly what the platform provides: on
 PipeWire's pulse layer the output buffer is included (error up to one graph
 quantum), on WASAPI/classic PulseAudio it is about 1 ms.
+
+## Automatic latency measurement
+
+The question "let the app take the latency from the system" is not about a
+setting: it is about owning an object that carries a system timestamp. Showtime
+owns none on any platform:
+
+| platform | what the platform provides | how our capture works |
+|---|---|---|
+| PipeWire via the pulse layer (Linux) | `pactl` on our stream: `buffer_latency_usec` 0.0, `source_latency_usec` 0.0, `resample_method` = PipeWire; `pw-top` — the nominal quantum only | `parec` subprocess: no `pa_stream` of our own, `pa_stream_get_latency` has nothing to be called on |
+| classic PulseAudio | `pa_stream_get_latency` — for your OWN `pa_stream` | same `parec`, the API is out of reach |
+| Windows/WASAPI | `IAudioCaptureClient::GetBuffer` (`pu64QPCPosition`), `IAudioClient::GetStreamLatency`, `IAudioClock` | the `soundcard` recorder: its public API has none of these fields |
+
+Measured on this machine (PipeWire 1.6.2 through the pulse layer, 10 ms
+quantum): server "PulseAudio (on PipeWire 1.6.2)", `parec` is visible in
+`pactl -f json list source-outputs`, but both latency fields are 0.0 and the
+resampler is PipeWire. The zero is not "latency is zero" but "there is no
+number": substituting it would drop the correction entirely and leave the
+picture lagging by the whole audio path. The probe that tells the two apart is
+`scripts/latency_sources_probe.py` (it prints either "does not report" or
+"reports, usec").
+
+A second native capture client (ctypes/COM next to `parec`/`soundcard`) was
+rejected (D15): it wins about 1 ms on platforms with the API and nothing on the
+current one, while doubling the failure surface — a foreign library crash in the
+worker thread. So there is no system value, the number appears only through
+calibration, and the source is named on every surface: "from the config", "from
+the calibration file (method loopback, …)", "default by source type".
+
+The capture latency is **never adjusted at runtime**: `capture_latency_ms` does
+not follow the average phase error of the loop. Such a shift is
+indistinguishable from a real phase shift — the loop absorbs it and the sync
+"converges" to a wrong grid. The value is changed only by calibration (CLI
+`--calibrate`, the dialog, the overlay file) and by editing the config; the ban
+is enforced by a test that fails on any new writer of this field.
+
+A noisy measurement and a bluetooth device are visible before the sync starts
+looking broken:
+
+- profile round-trip σ above 5 ms — the warning "the measurement is unstable,
+  repeat it in silence" in the dialog and in the source line; the value is
+  still applied: this rates the measurement, it does not reject it;
+- the device looks like bluetooth (`bluez_output.*`/`bluetooth` in the name, or
+  the `pactl` properties `device.api`/`device.bus`/`device.icon_name`) — the
+  warning "the latency drifts, phase is barely usable". Phase mode does not
+  hold on such a device, and the number is a rough estimate at best.
 
 ## Wiring in the configuration
 

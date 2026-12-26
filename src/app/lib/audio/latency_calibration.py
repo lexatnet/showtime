@@ -31,6 +31,19 @@ OVERLAY_VERSION = 1
 # методы измерения; 'loopback' — клики в выход через монитор
 METHOD_LOOPBACK = "loopback"
 
+# стабильность измерения: σ round trip выше порога — шум в помещении или
+# плавающая задержка устройства (bluetooth). Значение всё равно применяется:
+# это не отбраковка замера, а предупреждение «повторите в тишине»
+SPREAD_WARN_MS = 5.0
+
+# признаки bluetooth-устройства: задержка плавает на десятки мс, phase по нему
+# сходится к плавающей сетке. Имя sink'а/monitor'а на PipeWire/PulseAudio
+# (``bluez_output.…``) либо свойства pactl (``device.api``/``device.bus``/
+# ``device.icon_name``) — имя проверяется без subprocess, свойства закрывают
+# нейтральные имена
+BLUETOOTH_MARKERS = ("bluez", "bluetooth")
+BLUETOOTH_PROPERTY_KEYS = ("device.api", "device.bus", "device.icon_name")
+
 
 @dataclass(frozen=True)
 class ClickSample:
@@ -289,6 +302,33 @@ def choose_capture_latency(
     return None, "default"
 
 
+def is_bluetooth_device(device_id: str, properties: dict | None = None) -> bool:
+    """Устройство похоже на bluetooth: по имени или свойствам pactl.
+
+    Имя проверяется всегда и без subprocess: у PipeWire/PulseAudio bluetooth-
+    sink'и называются ``bluez_output.<MAC>.1``. Свойства нужны для нейтральных
+    имён (``device.api``/``device.bus`` = ``bluetooth``, ``device.icon_name`` =
+    ``audio-card-bluetooth``) и берутся вызывающим из ``pactl``.
+
+    Args:
+        device_id: идентификатор устройства из профиля калибровки.
+        properties: свойства устройства из ``pactl`` (None — только по имени).
+
+    Returns:
+        ``True``, если задержка устройства, скорее всего, плавает.
+    """
+    name = (device_id or "").lower()
+    if any(marker in name for marker in BLUETOOTH_MARKERS):
+        return True
+    if not properties:
+        return False
+    for key in BLUETOOTH_PROPERTY_KEYS:
+        value = str(properties.get(key, "")).lower()
+        if "bluetooth" in value or "bluez" in value:
+            return True
+    return False
+
+
 @dataclass(frozen=True)
 class CaptureLatencyState:
     """Эффективное значение задержки захвата и откуда оно взялось.
@@ -296,18 +336,35 @@ class CaptureLatencyState:
     Один источник данных для всех поверхностей: диалог калибровки, CLI
     ``--calibrate`` и info-лог загрузки конфига. Формулировки у поверхностей
     свои (UI переводится через gettext, CLI и лог — русский текст без
-    каталога), но значение, источник, метод и разброс берутся здесь.
+    каталога), но значение, источник, метод, разброс и предупреждения о
+    устройстве берутся здесь.
+
+    ``device_id`` и ``device_properties`` — про устройство, а не про значение:
+    по ним видно, что замер шумит (``is_unstable``) и что устройство
+    bluetooth (``is_bluetooth``).
     """
 
     value: float | None
     origin: str
     default_ms: float | None = None
     profile: CalibrationProfile | None = None
+    device_id: str = ""
+    device_properties: dict | None = None
 
     @property
     def is_applied(self) -> bool:
         """Значение реально работает (конфиг или своя калибровка)."""
         return self.value is not None and self.origin in ("config", "calibration")
+
+    @property
+    def is_unstable(self) -> bool:
+        """Профиль шумит: σ round trip выше ``SPREAD_WARN_MS``."""
+        return self.profile is not None and self.profile.spread_ms > SPREAD_WARN_MS
+
+    @property
+    def is_bluetooth(self) -> bool:
+        """Устройство похоже на bluetooth: задержка плавает, phase малопригоден."""
+        return is_bluetooth_device(self.device_id, self.device_properties)
 
 
 def capture_latency_state(
@@ -315,12 +372,18 @@ def capture_latency_state(
     profiles: list[CalibrationProfile],
     device_id: str,
     default_ms: float | None = None,
+    device_properties: dict | None = None,
 ) -> CaptureLatencyState:
     """Собрать состояние «значение + источник» из конфига и профилей overlay."""
     value, origin = choose_capture_latency(config_value, profiles, device_id)
     profile = find_profile(profiles, device_id) if origin == "calibration" else None
     return CaptureLatencyState(
-        value=value, origin=origin, default_ms=default_ms, profile=profile
+        value=value,
+        origin=origin,
+        default_ms=default_ms,
+        profile=profile,
+        device_id=device_id,
+        device_properties=device_properties,
     )
 
 
@@ -328,40 +391,55 @@ def format_capture_latency_state(state: CaptureLatencyState) -> str:
     """Строка «значение и источник» для CLI и лога (русский, без gettext).
 
     Для ``calibration`` называется метод измерения и разброс: цифру, снятую
-    лупбэком, нельзя выдавать за системное значение.
+    лупбэком, нельзя выдавать за системное значение. Шумный замер и
+    bluetooth-устройство помечаются предупреждением в той же строке — значение
+    при этом остаётся рабочим.
     """
+    notes: list[str] = []
     if state.origin == "config" and state.value is not None:
-        return f"capture_latency_ms {state.value:.2f} мс — из конфига"
-    if state.origin == "calibration" and state.profile is not None:
+        line = f"capture_latency_ms {state.value:.2f} мс — из конфига"
+    elif state.origin == "calibration" and state.profile is not None:
         profile = state.profile
-        return (
+        line = (
             f"capture_latency_ms {profile.capture_latency_ms:.2f} мс — из файла "
             f"калибровки (метод {profile.method}, измерено "
             f"{profile.measured_at or '—'}, разброс {profile.spread_ms:.2f} мс)"
         )
-    default = (
-        f"дефолт по типу источника {state.default_ms:.2f} мс"
-        if state.default_ms is not None
-        else "дефолт по типу источника"
-    )
-    if state.origin == "foreign_device":
-        return (
-            f"capture_latency_ms не применён — калибровка снята на другом "
-            f"устройстве; {default}"
+        if state.is_unstable:
+            notes.append(
+                f"измерение нестабильно (σ {profile.spread_ms:.2f} мс > "
+                f"{SPREAD_WARN_MS:.2f}), повторите в тишине"
+            )
+    else:
+        default = (
+            f"дефолт по типу источника {state.default_ms:.2f} мс"
+            if state.default_ms is not None
+            else "дефолт по типу источника"
         )
-    return (
-        f"capture_latency_ms не задан — {default}: платформа задержку не "
-        "отдаёт, число появляется только калибровкой"
-    )
+        if state.origin == "foreign_device":
+            line = (
+                f"capture_latency_ms не применён — калибровка снята на другом "
+                f"устройстве; {default}"
+            )
+        else:
+            line = (
+                f"capture_latency_ms не задан — {default}: платформа задержку не "
+                "отдаёт, число появляется только калибровкой"
+            )
+    if state.is_bluetooth:
+        notes.append("устройство bluetooth: задержка плавает, phase малопригоден")
+    return "; ".join([line, *notes])
 
 
 __all__ = [
+    "BLUETOOTH_MARKERS",
     "CLICK_REFRACTORY_MS",
     "CLICK_THRESHOLD_RATIO",
     "DEFAULT_CLICK_COUNT",
     "DEFAULT_CLICK_INTERVAL_MS",
     "METHOD_LOOPBACK",
     "OVERLAY_VERSION",
+    "SPREAD_WARN_MS",
     "CalibrationProfile",
     "CalibrationSummary",
     "CaptureLatencyState",
@@ -372,6 +450,7 @@ __all__ = [
     "estimate_output_latency_ms",
     "find_profile",
     "format_capture_latency_state",
+    "is_bluetooth_device",
     "make_profile",
     "pair_clicks",
     "profile_matches",

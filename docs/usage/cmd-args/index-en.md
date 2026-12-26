@@ -39,7 +39,10 @@ show program version and exit
 
 `--calibrate`:  
 > measure the audio capture latency by click loopback and save the profile
-> next to the config, without opening a window
+> next to the config, without opening a window; before the run and after the
+> profile is written it prints the effective value and its source ("from the
+> config", "from the calibration file", "default by source type") together
+> with warnings about a noisy measurement and a bluetooth device
 > (see [audio_stream: capture latency calibration](../configuration/components/audio_stream/index-en.md))
 
 ## Shutdown

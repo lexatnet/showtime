@@ -11,6 +11,7 @@ import logging
 from datetime import datetime
 
 from .calibration_overlay import (
+    device_properties,
     load_profiles,
     overlay_file,
     overlay_path,
@@ -21,6 +22,7 @@ from .calibration_run import CalibrationRunResult, CalibrationSettings, run_cali
 from .latency_calibration import (
     capture_latency_state,
     format_capture_latency_state,
+    is_bluetooth_device,
     make_profile,
 )
 
@@ -132,8 +134,16 @@ def main(
     # калибровки» не расходились между поверхностями
     overlay = overlay_file(config_path)
     profiles = load_profiles(overlay) if overlay is not None else []
+    # bluetooth по имени bluez_* виден без subprocess: свойства pactl
+    # спрашиваем только для нейтральных имён
+    properties = (
+        None if is_bluetooth_device(device_id) else device_properties(device_id)
+    )
     state = capture_latency_state(
-        component.get("capture_latency_ms"), profiles, device_id
+        component.get("capture_latency_ms"),
+        profiles,
+        device_id,
+        device_properties=properties,
     )
     out(format_capture_latency_state(state))
     out("клики уйдут в текущий выход — убедитесь, что играет тишина/пауза")
@@ -169,7 +179,10 @@ def main(
     out(
         format_capture_latency_state(
             capture_latency_state(
-                component.get("capture_latency_ms"), saved_profiles, device_id
+                component.get("capture_latency_ms"),
+                saved_profiles,
+                device_id,
+                device_properties=properties,
             )
         )
     )

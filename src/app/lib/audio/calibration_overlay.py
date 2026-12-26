@@ -30,6 +30,7 @@ from .latency_calibration import (
     CalibrationProfile,
     capture_latency_state,
     format_capture_latency_state,
+    is_bluetooth_device,
     profile_matches,
 )
 
@@ -45,6 +46,7 @@ DEFAULT_WASAPI_DEVICE = "@DEFAULT_LOOPBACK@"
 SYNTH_DEVICE = "synth"
 
 _default_sink_cache: dict[str, str] = {}
+_device_properties_cache: dict[str, dict | None] = {}
 
 
 def overlay_path(config_file_path: str | Path) -> Path:
@@ -267,10 +269,63 @@ def resolve_device_id(source: str, device: str | None) -> str:
     return SYNTH_DEVICE
 
 
+def device_properties(device_id: str) -> dict | None:
+    """Свойства устройства из ``pactl`` (sink или source), кэш на процесс.
+
+    Идентификатор профиля — имя sink'а с суффиксом ``.monitor``, а в списке
+    ``sinks`` имя идёт без суффикса: сверяем оба варианта. Платформа не
+    ответила (нет ``pactl``, нет такого устройства) — ``None``, и вызывающий
+    остаётся на проверке по имени.
+    """
+    if not device_id:
+        return None
+    if device_id in _device_properties_cache:
+        return _device_properties_cache[device_id]
+    properties = _query_device_properties(device_id)
+    _device_properties_cache[device_id] = properties
+    return properties
+
+
+def _query_device_properties(device_id: str) -> dict | None:
+    """Один проход по ``pactl -f json list sinks|sources`` за свойствами."""
+    pactl = shutil.which("pactl")
+    if pactl is None:
+        return None
+    wanted = {device_id, device_id.removesuffix(".monitor")}
+    for kind in ("sinks", "sources"):
+        try:
+            result = subprocess.run(
+                [pactl, "-f", "json", "list", kind],
+                capture_output=True,
+                text=True,
+                timeout=_PACTL_TIMEOUT_SEC,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as error:
+            logger.warning("pactl list %s failed: %s", kind, error)
+            return None
+        if result.returncode != 0:
+            continue
+        try:
+            entries = json.loads(result.stdout or "[]")
+        except ValueError:
+            continue
+        if not isinstance(entries, list):
+            continue
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            if str(entry.get("name", "")) in wanted:
+                properties = entry.get("properties")
+                return properties if isinstance(properties, dict) else {}
+    return None
+
+
 def apply_overlay(
     components: list,
     config_file_path: str | Path,
     device_resolver=resolve_device_id,
+    properties_resolver=device_properties,
 ) -> list[str]:
     """Заполнить ``capture_latency_ms`` из overlay там, где он ``None``.
 
@@ -292,6 +347,16 @@ def apply_overlay(
             continue
         device_id = device_resolver(component.source, component.device)
         state = capture_latency_state(component.capture_latency_ms, profiles, device_id)
+        if state.origin == "calibration" and not is_bluetooth_device(device_id):
+            # свойства pactl — subprocess, поэтому спрашиваем только когда
+            # профиль применяется и имя устройства нейтральное (bluetooth по
+            # имени bluez_* видно и без запроса)
+            state = capture_latency_state(
+                component.capture_latency_ms,
+                profiles,
+                device_id,
+                device_properties=properties_resolver(device_id),
+            )
         if state.value is not None and state.origin == "calibration":
             component.capture_latency_ms = state.value
             notes.append(
@@ -300,11 +365,14 @@ def apply_overlay(
             )
         elif state.origin == "foreign_device":
             foreign = sorted({item.device_id for item in profiles})
-            notes.append(
+            note = (
                 f"{component.name}: калибровка снята на другом устройстве "
                 f"({', '.join(foreign)}), текущее {device_id} — применён "
                 "дефолт по типу источника"
             )
+            if state.is_bluetooth:
+                note += "; устройство bluetooth: задержка плавает, phase малопригоден"
+            notes.append(note)
     for note in notes:
         logger.info("calibration: %s", note)
     return notes
@@ -317,6 +385,7 @@ __all__ = [
     "SYNTH_DEVICE",
     "apply_overlay",
     "default_app_data_dir",
+    "device_properties",
     "dump_overlay",
     "load_profiles",
     "overlay_file",

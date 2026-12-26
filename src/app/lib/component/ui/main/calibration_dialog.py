@@ -44,6 +44,7 @@ from PySide6.QtWidgets import (
 
 from app.lib.audio.calibration_cli import find_audio_stream_component
 from app.lib.audio.calibration_overlay import (
+    device_properties,
     load_profiles,
     overlay_file,
     overlay_path,
@@ -57,10 +58,12 @@ from app.lib.audio.calibration_run import (
     run_calibration,
 )
 from app.lib.audio.latency_calibration import (
+    SPREAD_WARN_MS,
     CalibrationProfile,
     CalibrationSummary,
     CaptureLatencyState,
     capture_latency_state,
+    is_bluetooth_device,
     make_profile,
 )
 from app.lib.dto.component.audio_stream.config import AudioStreamComponentConfig
@@ -166,6 +169,7 @@ class CalibrationDialog(QDialog):
         saver=save_profile,
         remover=remove_profile,
         applier=None,
+        properties_loader=None,
     ) -> None:
         """Построить диалог по цели калибровки.
 
@@ -178,6 +182,9 @@ class CalibrationDialog(QDialog):
             remover: удаление профиля из overlay.
             applier: применение значения к работающему компоненту
                 (``None`` — значение только записывается в overlay).
+            properties_loader: свойства устройства из ``pactl`` (``None`` —
+                ``calibration_overlay.device_properties``): по ним видно, что
+                устройство bluetooth даже при нейтральном имени.
         """
         super().__init__(parent)
         self._target = target
@@ -186,6 +193,7 @@ class CalibrationDialog(QDialog):
         self._saver = saver
         self._remover = remover
         self._applier = applier
+        self._properties_loader = properties_loader or device_properties
         self._result: CalibrationRunResult | None = None
         self._trim_ms: int = 0
         self._running = False
@@ -366,10 +374,39 @@ class CalibrationDialog(QDialog):
             self._target.device_id,
             default_ms=self._target.default_ms,
         )
+        if state.origin == "calibration" and not is_bluetooth_device(
+            self._target.device_id
+        ):
+            # свойства pactl — subprocess, поэтому спрашиваем только когда
+            # применяется своя калибровка и имя устройства нейтральное
+            state = capture_latency_state(
+                self._target.config_value,
+                profiles,
+                self._target.device_id,
+                default_ms=self._target.default_ms,
+                device_properties=self._properties_loader(self._target.device_id),
+            )
         self._value = state.value
         self._origin = state.origin
         self.state_label.setText(self._describe_state(state))
         warnings: list[str] = []
+        if state.is_unstable and state.profile is not None:
+            warnings.append(
+                _(
+                    "The measurement is unstable (spread {spread} ms > {limit} ms): "
+                    "repeat it in silence. The value is applied as is."
+                ).format(
+                    spread=f"{state.profile.spread_ms:.2f}",
+                    limit=f"{SPREAD_WARN_MS:.2f}",
+                )
+            )
+        if state.is_bluetooth:
+            warnings.append(
+                _(
+                    "Bluetooth device: the latency drifts by tens of ms, phase sync "
+                    "is of little use here. The value is applied as is."
+                )
+            )
         if state.origin == "foreign_device":
             foreign = ", ".join(sorted({item.device_id for item in profiles}))
             warnings.append(
