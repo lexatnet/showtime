@@ -146,6 +146,23 @@ def test_constant_color_survives_blur(qapp):
     assert center[3] == 255
 
 
+def test_background_is_not_blocked(qapp):
+    """Фон не растянут ближайшим соседом: нет видимых границ блоков.
+
+    Легаси-альтернатива (``FastTransformation``) растягивает копию шириной
+    ~850 px в 6 раз: на границе блока шаг между соседними столбцами доходит
+    до 32–68 из 255, тогда как гладкий апскейл держится в единицах. Долю
+    нулевых шагов мерить нельзя — размытие и на градиенте даёт повторяющиеся
+    столбцы (90 % в обоих вариантах), поэтому критерий — максимальный шаг.
+    """
+    source = _gradient_image(5120, 1354)
+    target = QSize(5120, 1332)
+    background = blurred_background_image(source, target, 30.0)
+    channel = _as_array(background)[:, :, 0].astype(np.int32)
+    steps = np.abs(np.diff(channel, axis=1))
+    assert steps.max() <= 16, f"шаг на границе {steps.max()}"
+
+
 def test_blur_matches_legacy_effect(qapp):
     """Новый расчёт отличается от QGraphicsBlurEffect меньше порога."""
     source = _gradient_image(2048, 1152)
@@ -194,8 +211,9 @@ def test_blur_cost_fits_worker_budget(qapp):
     blurred_background_image(source, QSize(5120, 1332), 30.0)
     elapsed_ms = (time.perf_counter() - started) * 1000
     assert elapsed_ms < 120, f"{elapsed_ms:.1f} мс"
-    # служебная константа не должна тихо вырасти: от неё зависит цена
-    assert BLUR_MAX_WIDTH == 400
+    # геометрия копии не должна тихо помельчать: мелкий шаг даёт блочность
+    assert BLUR_MAX_WIDTH == 1200
+    assert blur_divisor(QSize(5120, 1332)) == 6
 
 
 @pytest.mark.parametrize("size", [QSize(0, 0), QSize(1, 1)])

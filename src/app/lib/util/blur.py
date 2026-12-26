@@ -33,10 +33,11 @@ BOX_PASSES = 3
 #: Радиус одного box-прохода от радиуса эффекта: подобрано сверкой с
 #: ``QGraphicsBlurEffect`` (см. ``tests/test_blur_background.py``).
 BOX_RADIUS_FACTOR = 0.6
-#: Верхняя граница ширины копии, по которой считается box-каскад: на ``numpy``
-#: цена растёт линейно с числом пикселей, а фон после размытия всё равно
-#: растягивается до размера дисплея — мельче копия картинку не портит.
-BLUR_MAX_WIDTH = 400
+#: Верхняя граница ширины копии, по которой считается box-каскад: страховка
+#: от «дисплея шире 8K», где делитель 8 даёт слишком много пикселей на numpy.
+#: До 9600 px ширины не срабатывает: там делитель и так не больше 8, как в
+#: легаси-геометрии.
+BLUR_MAX_WIDTH = 1200
 
 
 def blur_divisor(target: QSize) -> int:
@@ -82,13 +83,13 @@ def blurred_background_image(source: QImage, target: QSize, radius: float) -> QI
     left = max(0, (blurred.width() - width) // 2)
     top = max(0, (blurred.height() - height) // 2)
     cropped = blurred.copy(left, top, width, height)
-    # растягивание — ближайшим соседом: копия уже размыта, разница с гладким
-    # масштабированием остаётся в пределах единиц яркости (тест), а цена втрое
-    # меньше (4 мс против 13–20 на 5120x1332)
+    # растягивание — гладким масштабированием: ближайший сосед даёт видимые
+    # блоки размером в делитель (13 px на 5120x1332 — «пикселяция» фона),
+    # а в worker'е 13 мс на этот шаг есть
     return cropped.scaled(
         target,
         Qt.AspectRatioMode.IgnoreAspectRatio,
-        Qt.TransformationMode.FastTransformation,
+        Qt.TransformationMode.SmoothTransformation,
     )
 
 
@@ -122,21 +123,32 @@ def _box_blur(image: QImage, radius: float) -> QImage:
 
 
 def _box_axis(planes: np.ndarray, step: int, axis: int) -> np.ndarray:
-    """Скользящее среднее с нулевым заполнением по одной оси (cumsum)."""
+    """Скользящее среднее с нулевым заполнением по одной оси (cumsum).
+
+    Интегральная картина считается сразу в буфер с ведущим нулём, окна
+    берутся срезами: без временного ``concatenate`` и fancy-индексации
+    ``take`` это в 1.5–1.7 раза дешевле (на 800x461 три прохода — 38 мс
+    против 62).
+    """
     window = 2 * step + 1
+    length = planes.shape[axis]
     pad = [(0, 0)] * planes.ndim
     pad[axis] = (step, step)
     padded = np.pad(planes, pad)
-    cumulative = np.cumsum(padded, axis=axis, dtype=np.float32)
-    zeros_shape = list(padded.shape)
-    zeros_shape[axis] = 1
-    cumulative = np.concatenate(
-        [np.zeros(zeros_shape, dtype=np.float32), cumulative], axis=axis
-    )
-    length = planes.shape[axis]
-    high = np.take(cumulative, np.arange(window, window + length), axis=axis)
-    low = np.take(cumulative, np.arange(0, length), axis=axis)
-    return (high - low) / window
+    shape = list(padded.shape)
+    shape[axis] += 1
+    integral = np.empty(shape, dtype=np.float32)
+    body = [slice(None)] * planes.ndim
+    body[axis] = slice(1, None)
+    np.cumsum(padded, axis=axis, dtype=np.float32, out=integral[tuple(body)])
+    leading = [slice(None)] * planes.ndim
+    leading[axis] = slice(0, 1)
+    integral[tuple(leading)] = 0.0
+    high = [slice(None)] * planes.ndim
+    high[axis] = slice(window, window + length)
+    low = [slice(None)] * planes.ndim
+    low[axis] = slice(0, length)
+    return (integral[tuple(high)] - integral[tuple(low)]) * (np.float32(1.0) / window)
 
 
 __all__ = ["BLUR_MIN_WIDTH", "blur_divisor", "blurred_background_image"]
