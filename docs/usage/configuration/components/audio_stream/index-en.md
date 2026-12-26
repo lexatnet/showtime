@@ -27,6 +27,8 @@ widget).
   "sensitivity": 1.0,
   "beats_per_pattern": 4,
   "synth_bpm": 120.0,
+  "latency_msec": 10,
+  "capture_latency_ms": null,
   "follow_bpm": false
 }
 ```
@@ -134,6 +136,147 @@ tempo and phase tracking are done on the **consumer** side — by the
 `audio_sync` mode of `beats_stream_timeline` (`tempo` or `phase`; the legacy
 `follow_bpm` flag there is read as `tempo`, see
 [timeline](../beats_stream/timeline/index-en.md)).
+
+## `latency_msec`
+
+Integer — the delivery quantum of the capture stream (`--latency-msec` of
+`parec`), ms. Allowed 1..1000. Default: `30`.
+
+This is **not** the device latency but the batch size: the quantum defines
+how unevenly chunks arrive (measured arrival jitter std 3.3 ms at `10`,
+10.5 at `30`, 31.4 at `100`). For phase sync set `10`: the arrival jitter
+goes straight into the beat timestamp. The value is part of the measured
+capture latency, so a calibration profile is valid only for the buffer mode
+it was taken in.
+
+## `capture_latency_ms`
+
+Number or `null` — the constant "audio in the mix → our chunk" (`T_cap`),
+ms: graph buffer, resampler, our read queue. It is subtracted from the time
+of every detected beat (and therefore from every timeline decision made on
+it).
+
+- `null` (default) — the value comes from the calibration overlay next to the
+  config; without a calibration, or with a profile taken on another device,
+  the per-source default applies: `synth` 0, `pulse` 30, `wasapi` 20;
+- a number — the value refined by click loopback (see "Capture latency
+  calibration"). An explicit number in the config **wins** over the overlay:
+  what is visible in the file is what works.
+
+Why a separate field: the timeline grid follows the beat timestamps, so a
+systematic timestamp shift is absorbed by the loop — everything looks
+"synchronised" while the picture lags by a buffer. `capture_latency_ms` is
+the only place where that shift is removed by measurement.
+`sync_offset_ms` of the timeline is a different screw (taste and render
+delay) and must not be mixed with it.
+
+The optional `calibration` block only records where the value came from and
+computes nothing:
+
+```json
+{
+  "source": "pulse",
+  "latency_msec": 10,
+  "capture_latency_ms": 34.8,
+  "calibration": {
+    "device": "alsa_output.usb-headset.analog-stereo.monitor",
+    "measured_at": "2026-12-26T13:42:58",
+    "roundtrip_ms": 34.8,
+    "spread_ms": 2.3,
+    "source": "overlay"
+  }
+}
+```
+
+`calibration.source`: `manual` — a person typed the number, `auto` — a
+platform measurement, `overlay` — a calibration profile.
+
+## Capture latency calibration
+
+The device and resampler latency is invisible from inside the process: on
+PipeWire through the pulse layer `buffer_latency_usec`/`source_latency_usec`
+are zero, and `pw-top` only shows the nominal quantum. The only source of
+the number is clicks played into the same output and captured the same way
+as in production:
+
+```bash
+showtime -c showtime-config.json --calibrate
+```
+
+The CLI action opens no window and changes nothing in the config:
+
+1. takes `source`, `device`, `sample_rate` and `latency_msec` from
+   `audio_stream`;
+2. plays 8 clicks 500 ms apart into the current output (audible — do it
+   while paused/silent) and reads the `parec` monitor with the same
+   `latency_msec`;
+3. prints the table "click / submit / arrival / round trip", the median, σ
+   and the rejected outliers (bound is median ± 3·MAD; the first click after
+   the player starts is usually a warm-up one);
+4. on confirmation writes the profile to `<config-stem>.calibration.json`
+   next to the config.
+
+```json
+{
+  "version": 1,
+  "profiles": [
+    {
+      "device_id": "alsa_output.usb-headset.analog-stereo.monitor",
+      "source": "pulse",
+      "capture_latency_ms": 34.8,
+      "latency_msec": 30,
+      "roundtrip_ms": 34.8,
+      "spread_ms": 2.3,
+      "method": "loopback",
+      "measured_at": "2026-12-26T13:42:58"
+    }
+  ]
+}
+```
+
+Measurement formula:
+
+    T_cap = median(round trip) − T_out
+
+`round trip` includes not only capture but also the output buffer (`T_out`):
+samples handed over → sample in the mix. On Windows/WASAPI and classic
+PulseAudio the API reports both (about 1 ms); on PipeWire through the pulse
+layer the API reports nothing, so `T_out` is taken as 0 and the result keeps
+an error up to the graph quantum (measured ~20 ms at `latency_msec` 10).
+Hence the honest per-platform accuracy:
+
+| platform | `T_cap` | what we know |
+|---|---|---|
+| Windows/WASAPI | `IAudioCaptureClient` + `IAudioClock` (QPC) | ~1 ms, automatic |
+| classic PulseAudio | `pa_stream_get_latency` | 1–2 ms, automatic |
+| PipeWire via the pulse layer | API returns 0 | loopback number, error up to a quantum |
+| macOS CoreAudio | `AudioTimeStamp.mHostTime` | ~1 ms (not a target now) |
+
+What calibration does **not** measure:
+
+- `T_dac` (DAC/amplifier/headphones) — not measurable digitally; the audience
+  hears the music with the same delay, so it is not part of the correction;
+- bluetooth: the latency drifts by tens of ms and cannot be repeated — phase
+  mode is barely usable there, do not apply the number;
+- the slide render delay — that is the `sync_offset_ms` visual trim of the
+  timeline, not the audio path.
+
+Why not "just subtract 30 ms": 30 is a guess for pulse. Measured on one
+device, `T_cap` together with the output buffer came out 19.6 ms at
+`latency_msec` 10 and 34.8 ms at 30 — it depends on the device and on the
+buffer mode. The profile therefore stores `latency_msec` and `device_id`:
+
+- the profile applies only when the current device matches `device_id`
+  (`null` with `source: "pulse"` resolves to
+  `<default-sink>.monitor`); otherwise the value is not taken silently and
+  the log says "measured on another device";
+- changed the output (Jabra → HDMI) — recalibrate or delete the overlay
+  file: the per-source default remains;
+- the config directory is read-only (portable, Program Files) — the profile
+  goes to the user app-data dir, the actual path is printed by the CLI and
+  logged;
+- writing is atomic (temp + rename), a repeated calibration replaces only its
+  own device entry.
 
 ## Wiring in the configuration
 

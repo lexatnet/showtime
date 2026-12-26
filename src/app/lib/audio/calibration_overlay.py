@@ -1,0 +1,264 @@
+"""Overlay-файл калибровки: ``<config-stem>.calibration.json`` рядом с конфигом.
+
+Калибровка машинная и пер-устройство, поэтому живёт отдельно от
+пользовательского конфига: конфиг правят руками и редактором, он может лежать
+в git, а сброс калибровки — это удаление файла, не трогающее правки.
+
+Правила:
+
+- приоритет у конфига: явно заданный ``capture_latency_ms`` главнее overlay
+  (что видно в файле — то и работает), overlay заполняет только ``null``;
+- профиль применяется, только если его ``device_id`` совпадает с текущим
+  устройством; иначе значение не берётся молча, а помечается как «измерено на
+  другом устройстве»;
+- запись атомарная (temp + rename) в каталог конфига; каталог только для
+  чтения — писать в пользовательский app-data и логировать, куда именно.
+"""
+
+import json
+import logging
+import os
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+from app.lib.dto.component.audio_stream.config import AudioStreamComponentConfig
+
+from .latency_calibration import (
+    OVERLAY_VERSION,
+    CalibrationProfile,
+    choose_capture_latency,
+)
+
+logger = logging.getLogger(__name__)
+
+OVERLAY_SUFFIX = ".calibration.json"
+
+_PACTL_TIMEOUT_SEC = 5
+# имя устройства по умолчанию, когда платформа его не сообщает: строка
+# совпадает у калибровки и у рантайма, поэтому профиль остаётся применимым
+DEFAULT_PULSE_MONITOR = "@DEFAULT_MONITOR@"
+DEFAULT_WASAPI_DEVICE = "@DEFAULT_LOOPBACK@"
+SYNTH_DEVICE = "synth"
+
+_default_sink_cache: dict[str, str] = {}
+
+
+def overlay_path(config_file_path: str | Path) -> Path:
+    """Путь overlay-файла для конфига: stem + ``.calibration.json``."""
+    config_path = Path(config_file_path)
+    return config_path.with_name(config_path.stem + OVERLAY_SUFFIX)
+
+
+def default_app_data_dir() -> Path:
+    """Каталог app-data пользователя: запасное место для overlay-файла."""
+    if os.name == "nt":
+        base = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
+        return Path(base) / "showtime"
+    if os.environ.get("XDG_DATA_HOME"):
+        return Path(os.environ["XDG_DATA_HOME"]) / "showtime"
+    return Path.home() / ".local" / "share" / "showtime"
+
+
+def load_profiles(path: str | Path) -> list[CalibrationProfile]:
+    """Прочитать профили overlay-файла.
+
+    Отсутствие или порча файла калибровку не роняет: пустой список и запись в
+    лог. Битые отдельные записи пропускаются, остальные остаются рабочими.
+    """
+    file_path = Path(path)
+    if not file_path.exists():
+        return []
+    try:
+        with open(file_path, encoding="utf-8") as file:
+            data = json.load(file)
+    except (OSError, ValueError) as error:
+        logger.warning("calibration overlay %s unreadable: %s", file_path, error)
+        return []
+    raw_profiles = data.get("profiles") if isinstance(data, dict) else None
+    if not isinstance(raw_profiles, list):
+        logger.warning("calibration overlay %s has no profiles list", file_path)
+        return []
+    profiles: list[CalibrationProfile] = []
+    for raw in raw_profiles:
+        if not isinstance(raw, dict):
+            continue
+        try:
+            profiles.append(CalibrationProfile.from_dict(raw))
+        except ValueError as error:
+            logger.warning("calibration profile skipped: %s", error)
+    return profiles
+
+
+def dump_overlay(profiles: list[CalibrationProfile]) -> dict:
+    """Тело overlay-файла: версия формата и список профилей."""
+    return {
+        "version": OVERLAY_VERSION,
+        "profiles": [profile.to_dict() for profile in profiles],
+    }
+
+
+def save_profile(
+    path: str | Path,
+    profile: CalibrationProfile,
+    app_data_dir: Path | None = None,
+) -> Path:
+    """Записать профиль в overlay: заменить запись того же устройства.
+
+    Запись атомарная (temp в том же каталоге + ``os.replace``), чтобы
+    прерванный запуск не оставил полуфайл. Каталог только для чтения —
+    профиль уходит в app-data, путь логируется и возвращается: UI обязан
+    показать пользователю фактическое место.
+
+    Returns:
+        Путь, в который записан профиль (может отличаться от запрошенного).
+    """
+    target = Path(path)
+    profiles = [
+        item for item in load_profiles(target) if item.device_id != profile.device_id
+    ]
+    profiles.append(profile)
+    payload = json.dumps(dump_overlay(profiles), ensure_ascii=False, indent=2) + "\n"
+    try:
+        _atomic_write(target, payload)
+        return target
+    except OSError as error:
+        fallback_dir = app_data_dir or default_app_data_dir()
+        fallback = fallback_dir / target.name
+        logger.warning(
+            "calibration overlay %s is not writable (%s) — writing to %s",
+            target,
+            error,
+            fallback,
+        )
+        try:
+            _atomic_write(fallback, payload)
+        except OSError as fallback_error:
+            raise OSError(
+                f"cannot write calibration overlay: {target} ({error}), "
+                f"{fallback} ({fallback_error})"
+            ) from fallback_error
+        return fallback
+
+
+def _atomic_write(target: Path, payload: str) -> None:
+    """Записать текст атомарно: temp в каталоге цели → fsync → replace."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    handle, temp_name = tempfile.mkstemp(
+        prefix=target.name + ".", suffix=".tmp", dir=str(target.parent)
+    )
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as file:
+            file.write(payload)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(temp_name, target)
+    except BaseException:
+        try:
+            os.unlink(temp_name)
+        except OSError:
+            pass
+        raise
+
+
+def resolve_default_pulse_sink() -> str | None:
+    """Имя sink'а по умолчанию (для идентификатора устройства), кэш на процесс."""
+    if "default" in _default_sink_cache:
+        return _default_sink_cache["default"] or None
+    pactl = shutil.which("pactl")
+    sink: str | None = None
+    if pactl is not None:
+        try:
+            result = subprocess.run(
+                [pactl, "get-default-sink"],
+                capture_output=True,
+                text=True,
+                timeout=_PACTL_TIMEOUT_SEC,
+                check=False,
+            )
+            if result.returncode == 0:
+                sink = (result.stdout or "").strip() or None
+        except (OSError, subprocess.TimeoutExpired) as error:
+            logger.warning("pactl get-default-sink failed: %s", error)
+    _default_sink_cache["default"] = sink or ""
+    return sink
+
+
+def resolve_device_id(source: str, device: str | None) -> str:
+    """Идентификатор устройства для профиля калибровки.
+
+    Явный ``device`` берётся как есть; ``null`` у pulse разворачивается в
+    ``<default-sink>.monitor`` — иначе смена sink'а не отличила бы профили
+    разных устройств. Платформа не сообщает имя — остаётся строка-заглушка,
+    одинаковая у калибровки и рантайма.
+    """
+    if device:
+        return device
+    if source == "pulse":
+        sink = resolve_default_pulse_sink()
+        return f"{sink}.monitor" if sink else DEFAULT_PULSE_MONITOR
+    if source == "wasapi":
+        return DEFAULT_WASAPI_DEVICE
+    return SYNTH_DEVICE
+
+
+def apply_overlay(
+    components: list,
+    config_file_path: str | Path,
+    device_resolver=resolve_device_id,
+) -> list[str]:
+    """Заполнить ``capture_latency_ms`` из overlay там, где он ``None``.
+
+    Вызывается после загрузки конфига; значения конфига не перезаписываются.
+    Файла нет — ничего не происходит (и ``pactl`` не опрашивается).
+
+    Returns:
+        Заметки о применённых и непринятых профилях — для лога и UI.
+    """
+    path = overlay_path(config_file_path)
+    if not path.exists():
+        return []
+    profiles = load_profiles(path)
+    if not profiles:
+        return []
+    notes: list[str] = []
+    for component in components:
+        if not isinstance(component, AudioStreamComponentConfig):
+            continue
+        device_id = device_resolver(component.source, component.device)
+        value, origin = choose_capture_latency(
+            component.capture_latency_ms, profiles, device_id
+        )
+        if origin == "calibration" and value is not None:
+            component.capture_latency_ms = value
+            notes.append(
+                f"{component.name}: capture_latency_ms={value:.1f} "
+                f"из калибровки ({path.name}, {device_id})"
+            )
+        elif origin == "foreign_device":
+            foreign = sorted({item.device_id for item in profiles})
+            notes.append(
+                f"{component.name}: калибровка снята на другом устройстве "
+                f"({', '.join(foreign)}), текущее {device_id} — применён "
+                "дефолт по типу источника"
+            )
+    for note in notes:
+        logger.info("calibration: %s", note)
+    return notes
+
+
+__all__ = [
+    "DEFAULT_PULSE_MONITOR",
+    "DEFAULT_WASAPI_DEVICE",
+    "OVERLAY_SUFFIX",
+    "SYNTH_DEVICE",
+    "apply_overlay",
+    "default_app_data_dir",
+    "dump_overlay",
+    "load_profiles",
+    "overlay_path",
+    "resolve_default_pulse_sink",
+    "resolve_device_id",
+    "save_profile",
+]

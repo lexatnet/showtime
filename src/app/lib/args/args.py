@@ -43,6 +43,7 @@ class ArgNamespace(Protocol):
     logging_level: LoggingLevel
     gui: bool
     edit: bool
+    calibrate: bool
 
 
 parser = argparse.ArgumentParser(
@@ -122,6 +123,17 @@ parser.add_argument(
     dest="edit",
     default=False,
     help="open the configuration schema editor instead of running the app",
+    action="store_true",
+)
+
+parser.add_argument(
+    "--calibrate",
+    dest="calibrate",
+    default=False,
+    help=(
+        "measure the audio capture latency by click loopback and save the "
+        "profile next to the config file (needs a real capture source)"
+    ),
     action="store_true",
 )
 

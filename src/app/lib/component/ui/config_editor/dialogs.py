@@ -57,6 +57,8 @@ _DEFAULT_FIELDS: dict[str, dict[str, Any]] = {
         "sample_rate": 44100,
         "source": "synth",
         "synth_bpm": 120.0,
+        # квант выдачи стрима: для фазовой привязки нужен 10, а не дефолтные 30
+        "latency_msec": 30,
         "follow_bpm": False,
     },
 }

@@ -153,6 +153,12 @@ def main(args: ArgNamespace) -> None:
     save_pid()
     logger = logging.getLogger(__name__)
 
+    if getattr(args, "calibrate", False):
+        # калибровка — консольное действие: ни окна, ни хоста, ни wakepy
+        from app.lib.audio.calibration_cli import main as calibrate_main
+
+        sys.exit(calibrate_main(args.config_file_path))
+
     _apply_ui_language(args.config_file_path)
 
     if getattr(args, "edit", False):

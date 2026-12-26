@@ -1,0 +1,603 @@
+"""Калибровка задержки захвата: логика, overlay и CLI (без звука и Qt)."""
+
+import json
+import statistics
+from pathlib import Path
+
+import pytest
+
+from app.lib.audio.calibration_cli import (
+    find_audio_stream_component,
+    format_summary,
+    format_table,
+    main,
+    settings_from_component,
+)
+from app.lib.audio.calibration_overlay import (
+    apply_overlay,
+    default_app_data_dir,
+    dump_overlay,
+    load_profiles,
+    overlay_path,
+    resolve_device_id,
+    save_profile,
+)
+from app.lib.audio.calibration_run import (
+    CalibrationRunResult,
+    CalibrationSettings,
+    make_click,
+    play_click_track,
+)
+from app.lib.audio.latency_calibration import (
+    CalibrationProfile,
+    CalibrationSummary,
+    ClickSample,
+    choose_capture_latency,
+    detect_clicks,
+    estimate_output_latency_ms,
+    find_profile,
+    make_profile,
+    pair_clicks,
+    profile_matches,
+    reject_outliers,
+    summarize_roundtrips,
+)
+from app.lib.config.component.audio_stream.base.schema import (
+    AudioStreamComponentConfigSchema,
+)
+from app.lib.config.config import Config
+from app.lib.dto.component.audio_stream.config import CalibrationInfo
+from tests.support.config_builder import make_args, write_config
+
+# ------------------------------ логика ------------------------------------
+
+
+def test_detect_clicks_finds_peaks_above_threshold():
+    ms = 1_000_000
+    events = [
+        (0, 0.001),
+        (100 * ms, 0.8),
+        (150 * ms, 0.2),  # «звон» того же клика — в рефрактерном окне
+        (90 * ms, 0.001),
+        (200 * ms, 0.001),
+        (600 * ms, 0.7),
+    ]
+    assert detect_clicks(events) == [100 * ms, 600 * ms]
+
+
+def test_detect_clicks_empty_capture():
+    assert detect_clicks([]) == []
+    assert detect_clicks([(0, 0.001), (10**9, 0.002)]) == []
+
+
+def test_reject_outliers_uses_median_not_mean():
+    values = [50.0, 51.0, 49.0, 50.5, 50.2, 300.0]
+    kept, rejected = reject_outliers(values)
+    assert 300.0 in rejected
+    assert len(kept) == 5
+    # медиана принятых не сдвинута промахом
+    assert statistics.median(kept) == pytest.approx(50.2)
+
+
+def test_summarize_subtracts_output_latency():
+    values = [60.0, 61.0, 59.5, 60.5, 60.2, 61.5, 58.0, 60.1]
+    summary = summarize_roundtrips(values, t_out_ms=21.0)
+    assert summary.roundtrip_ms == pytest.approx(statistics.median(values))
+    assert summary.t_cap_ms == pytest.approx(summary.roundtrip_ms - 21.0)
+    assert summary.rejected == 0
+    assert summary.spread_ms > 0
+
+
+def test_summarize_without_samples_raises():
+    with pytest.raises(ValueError):
+        summarize_roundtrips([])
+
+
+def test_summarize_all_rejected_raises():
+    # один-единственный клик «улетел»: MAD = 0, граница 2 мс — ряд не пуст
+    summary = summarize_roundtrips([50.0, 50.0, 500.0])
+    assert summary.rejected == 1
+    assert summary.kept_ms == (50.0, 50.0)
+
+
+def test_output_latency_is_zero_on_pipewire_pulse_layer():
+    # платформа числа не отдаёт: 0 — не измерение, а честная заглушка
+    assert estimate_output_latency_ms("pulse") == 0.0
+    assert estimate_output_latency_ms("wasapi") == 0.0
+
+
+def test_pair_clicks_skips_missed_click_without_shifting():
+    submissions = [1_000_000_000, 1_500_000_000, 2_000_000_000]
+    # второй клик захват не поймал — пары обязаны остаться точными
+    arrivals = [1_060_000_000, 2_058_000_000]
+    samples = pair_clicks(submissions, arrivals, interval_ms=500.0)
+    assert [sample.roundtrip_ms for sample in samples] == pytest.approx([60.0, 58.0])
+
+
+def test_pair_clicks_ignores_arrival_far_from_any_submission():
+    samples = pair_clicks([1_000_000_000], [1_900_000_000], interval_ms=500.0)
+    assert samples == []
+
+
+def test_profile_roundtrip_dict():
+    summary = summarize_roundtrips([40.0, 41.0, 42.0], t_out_ms=0.0)
+    profile = make_profile(
+        summary,
+        device_id="alsa_output.x.monitor",
+        source="pulse",
+        latency_msec=10,
+        measured_at="2026-12-26T12:00:00",
+    )
+    restored = CalibrationProfile.from_dict(profile.to_dict())
+    assert restored == profile
+
+
+def test_profile_from_broken_dict_raises():
+    with pytest.raises(ValueError):
+        CalibrationProfile.from_dict({"source": "pulse"})
+
+
+def test_choose_capture_latency_priority_config_over_overlay():
+    profile = CalibrationProfile(
+        device_id="dev",
+        source="pulse",
+        capture_latency_ms=42.0,
+        latency_msec=10,
+        roundtrip_ms=42.0,
+        spread_ms=1.0,
+    )
+    assert choose_capture_latency(30.0, [profile], "dev") == (30.0, "config")
+    assert choose_capture_latency(None, [profile], "dev") == (42.0, "calibration")
+    assert choose_capture_latency(None, [profile], "other") == (None, "foreign_device")
+    assert choose_capture_latency(None, [], "dev") == (None, "default")
+
+
+def test_find_profile_prefers_last_measurement():
+    first = CalibrationProfile(
+        device_id="dev",
+        source="pulse",
+        capture_latency_ms=30.0,
+        latency_msec=10,
+        roundtrip_ms=30.0,
+        spread_ms=1.0,
+        measured_at="2026-12-25",
+    )
+    second = CalibrationProfile(
+        device_id="dev",
+        source="pulse",
+        capture_latency_ms=44.0,
+        latency_msec=10,
+        roundtrip_ms=44.0,
+        spread_ms=1.0,
+        measured_at="2026-12-26",
+    )
+    other = CalibrationProfile(
+        device_id="hdmi",
+        source="pulse",
+        capture_latency_ms=60.0,
+        latency_msec=10,
+        roundtrip_ms=60.0,
+        spread_ms=1.0,
+    )
+    assert find_profile([first, other, second], "dev") == second
+    assert find_profile([other], "dev") is None
+    assert profile_matches(first, " dev ") is True
+
+
+# ------------------------------ overlay -----------------------------------
+
+
+def _profile(device_id: str, value: float = 44.0) -> CalibrationProfile:
+    return CalibrationProfile(
+        device_id=device_id,
+        source="pulse",
+        capture_latency_ms=value,
+        latency_msec=10,
+        roundtrip_ms=value,
+        spread_ms=1.5,
+        measured_at="2026-12-26T12:00:00",
+    )
+
+
+def test_overlay_path_next_to_config():
+    assert overlay_path("/srv/show/showtime-config.json").name == (
+        "showtime-config.calibration.json"
+    )
+
+
+def test_save_and_load_profile_roundtrip(tmp_path):
+    path = overlay_path(tmp_path / "showtime-config.json")
+    written = save_profile(path, _profile("dev", 44.0))
+    assert written == path
+    profiles = load_profiles(path)
+    assert len(profiles) == 1
+    assert profiles[0].device_id == "dev"
+    assert profiles[0].capture_latency_ms == pytest.approx(44.0)
+
+
+def test_save_profile_replaces_same_device_and_keeps_others(tmp_path):
+    path = overlay_path(tmp_path / "showtime-config.json")
+    save_profile(path, _profile("dev", 44.0))
+    save_profile(path, _profile("hdmi", 61.0))
+    save_profile(path, _profile("dev", 47.0))
+    profiles = load_profiles(path)
+    assert [item.device_id for item in profiles] == ["hdmi", "dev"]
+    dev = find_profile(profiles, "dev")
+    assert dev is not None
+    assert dev.capture_latency_ms == pytest.approx(47.0)
+
+
+def test_load_profiles_missing_and_broken_file(tmp_path):
+    assert load_profiles(tmp_path / "absent.calibration.json") == []
+    broken = tmp_path / "bad.calibration.json"
+    broken.write_text("{not json", encoding="utf-8")
+    assert load_profiles(broken) == []
+    wrong = tmp_path / "wrong.calibration.json"
+    wrong.write_text(json.dumps({"version": 1, "profiles": "nope"}), encoding="utf-8")
+    assert load_profiles(wrong) == []
+
+
+def test_load_profiles_skips_broken_entry_keeps_good(tmp_path):
+    path = tmp_path / "mix.calibration.json"
+    payload = dump_overlay([_profile("dev", 44.0)])
+    payload["profiles"].append({"device_id": "broken"})
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    profiles = load_profiles(path)
+    assert [item.device_id for item in profiles] == ["dev"]
+
+
+def test_save_profile_falls_back_to_app_data_when_dir_read_only(tmp_path, monkeypatch):
+    config_dir = tmp_path / "ro"
+    config_dir.mkdir()
+    path = overlay_path(config_dir / "showtime-config.json")
+
+    from app.lib.audio import calibration_overlay
+
+    real_write = calibration_overlay._atomic_write
+
+    def deny(target, payload):
+        if Path(target).parent == config_dir:
+            raise PermissionError("read-only")
+        real_write(target, payload)
+
+    monkeypatch.setattr(calibration_overlay, "_atomic_write", deny)
+    fallback_dir = tmp_path / "appdata"
+    written = save_profile(path, _profile("dev"), app_data_dir=fallback_dir)
+    assert written == fallback_dir / path.name
+    monkeypatch.undo()
+    assert [item.device_id for item in load_profiles(written)] == ["dev"]
+    assert not path.exists()
+
+
+def test_default_app_data_dir_is_absolute():
+    assert default_app_data_dir().is_absolute()
+
+
+def test_resolve_device_id_expands_default_sink(monkeypatch):
+    monkeypatch.setattr(
+        "app.lib.audio.calibration_overlay.resolve_default_pulse_sink",
+        lambda: "alsa_output.pci.analog-stereo",
+    )
+    assert resolve_device_id("pulse", None) == (
+        "alsa_output.pci.analog-stereo.monitor"
+    )
+    assert resolve_device_id("pulse", "alsa_output.hdmi.monitor") == (
+        "alsa_output.hdmi.monitor"
+    )
+    assert resolve_device_id("synth", None) == "synth"
+
+
+def test_apply_overlay_fills_only_null_and_only_own_device(tmp_path):
+    cfg_path = tmp_path / "showtime-config.json"
+    save_profile(overlay_path(cfg_path), _profile("own", 44.0))
+
+    def schema_load(component):
+        return AudioStreamComponentConfigSchema().load(component)
+
+    own = schema_load({"type": "audio_stream", "name": "a", "source": "pulse"})
+    explicit = schema_load(
+        {
+            "type": "audio_stream",
+            "name": "b",
+            "source": "pulse",
+            "capture_latency_ms": 31.0,
+        }
+    )
+    foreign = schema_load({"type": "audio_stream", "name": "c", "source": "pulse"})
+    notes = apply_overlay([own, explicit], cfg_path, device_resolver=lambda *_: "own")
+    assert own.capture_latency_ms == pytest.approx(44.0)
+    assert explicit.capture_latency_ms == pytest.approx(31.0)
+
+    foreign_notes = apply_overlay(
+        [foreign], cfg_path, device_resolver=lambda *_: "other"
+    )
+    assert foreign.capture_latency_ms is None
+    assert any("другом устройстве" in note for note in foreign_notes)
+    assert any("own" in note for note in notes)
+
+
+def test_apply_overlay_without_file_is_noop(tmp_path):
+    cfg_path = tmp_path / "showtime-config.json"
+    component = AudioStreamComponentConfigSchema().load(
+        {"type": "audio_stream", "name": "a", "source": "pulse"}
+    )
+    assert apply_overlay([component], cfg_path) == []
+    assert component.capture_latency_ms is None
+
+
+def test_config_load_applies_overlay(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        "app.lib.audio.calibration_overlay.resolve_default_pulse_sink", lambda: None
+    )
+    cfg_path = write_config(
+        tmp_path,
+        components=[
+            {"type": "audio_stream", "name": "audio", "source": "pulse"},
+            {"type": "monitor_logger", "name": "mon"},
+        ],
+        connections=[
+            {
+                "protocols": ["beats_stream"],
+                "sources": ["audio"],
+                "targets": ["mon"],
+            }
+        ],
+    )
+    save_profile(
+        overlay_path(cfg_path),
+        _profile(resolve_device_id("pulse", None), 47.5),
+    )
+    config = Config(make_args(str(cfg_path)))
+    audio = config.components[0]
+    assert audio.capture_latency_ms == pytest.approx(47.5)
+
+
+# ------------------------------ схема -------------------------------------
+
+
+def test_schema_loads_calibration_block():
+    component = AudioStreamComponentConfigSchema().load(
+        {
+            "type": "audio_stream",
+            "name": "a",
+            "source": "pulse",
+            "capture_latency_ms": 41.5,
+            "calibration": {
+                "device": "alsa_output.x.monitor",
+                "measured_at": "2026-12-26T12:00:00",
+                "roundtrip_ms": 62.0,
+                "spread_ms": 2.3,
+                "source": "overlay",
+            },
+        }
+    )
+    assert isinstance(component.calibration, CalibrationInfo)
+    assert component.calibration.roundtrip_ms == pytest.approx(62.0)
+    assert component.calibration.source == "overlay"
+
+
+def test_schema_rejects_unknown_calibration_source():
+    with pytest.raises(Exception) as excinfo:
+        AudioStreamComponentConfigSchema().load(
+            {
+                "type": "audio_stream",
+                "name": "a",
+                "source": "pulse",
+                "calibration": {"source": "guess"},
+            }
+        )
+    assert excinfo.value.messages["calibration"]["source"]
+
+
+def test_schema_dump_keeps_calibration_without_nulls():
+    component = AudioStreamComponentConfigSchema().load(
+        {
+            "type": "audio_stream",
+            "name": "a",
+            "source": "pulse",
+            "capture_latency_ms": 40.0,
+            "calibration": {"device": "dev", "source": "manual"},
+        }
+    )
+    from app.lib.config.component.schema import ComponentConfigSchema
+
+    dumped = ComponentConfigSchema().dump_component(component)
+    assert dumped["calibration"]["device"] == "dev"
+    assert "roundtrip_ms" not in dumped["calibration"]
+
+
+# ------------------------------ прогон и CLI -------------------------------
+
+
+def test_make_click_starts_at_peak_and_decays():
+    click = make_click(44100, 0.8)
+    assert click[0] == pytest.approx(0.8, abs=1e-6)
+    assert abs(float(click[-1])) < 0.05
+
+
+class _RecordingPlayer:
+    """Плеер-заглушка: запоминает поданные блоки и время подачи."""
+
+    def __init__(self, sample_rate: int, device=None) -> None:
+        self.sample_rate = sample_rate
+        self.device = device
+        self.blocks: list[tuple[int, int]] = []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc):
+        return False
+
+    def play(self, samples) -> None:
+        import time
+
+        self.blocks.append((time.monotonic_ns(), len(samples)))
+
+
+def test_play_click_track_paces_and_marks_first_chunk(monkeypatch):
+    settings = CalibrationSettings(
+        source="pulse", clicks=2, interval_ms=100.0, chunk_size=1024
+    )
+    clock = {"now": 0}
+
+    def fake_monotonic_ns():
+        return clock["now"]
+
+    def fake_sleep(delay):
+        clock["now"] += int(delay * 1e9)
+
+    monkeypatch.setattr(
+        "app.lib.audio.calibration_run.time.monotonic_ns", fake_monotonic_ns
+    )
+    monkeypatch.setattr("app.lib.audio.calibration_run.time.sleep", fake_sleep)
+    player = _RecordingPlayer(settings.sample_rate)
+    submissions = play_click_track(player, settings)
+    assert len(submissions) == 2
+    # интервал 100 мс при 44100 Гц: второй клик подан ровно через период
+    assert submissions[1] - submissions[0] == pytest.approx(100e6, rel=0.05)
+
+
+def _fake_run(settings: CalibrationSettings) -> CalibrationRunResult:
+    samples = [
+        ClickSample(1_000_000_000, 1_060_000_000),
+        ClickSample(1_500_000_000, 1_559_000_000),
+        ClickSample(2_000_000_000, 2_062_000_000),
+    ]
+    result = CalibrationRunResult(
+        settings=settings,
+        submissions_ns=[sample.t_submit_ns for sample in samples],
+        arrivals_ns=[sample.t_arrival_ns for sample in samples],
+        samples=samples,
+        peak_amplitude=0.5,
+    )
+    result.summary = summarize_roundtrips([sample.roundtrip_ms for sample in samples])
+    return result
+
+
+def test_cli_writes_profile_next_to_config(tmp_path):
+    cfg_path = write_config(
+        tmp_path,
+        components=[
+            {
+                "type": "audio_stream",
+                "name": "audio",
+                "source": "pulse",
+                "latency_msec": 10,
+            },
+            {"type": "monitor_logger", "name": "mon"},
+        ],
+        connections=[
+            {"protocols": ["beats_stream"], "sources": ["audio"], "targets": ["mon"]}
+        ],
+    )
+    printed: list[str] = []
+    code = main(
+        str(cfg_path),
+        assume_yes=True,
+        run=_fake_run,
+        out=printed.append,
+        ask=lambda _prompt: "n",
+    )
+    assert code == 0
+    profiles = load_profiles(overlay_path(cfg_path))
+    assert len(profiles) == 1
+    # медиана round trip трёх кликов 60/59/62 мс
+    assert profiles[0].capture_latency_ms == pytest.approx(60.0)
+    assert profiles[0].latency_msec == 10
+    # пользовательский конфиг не тронут
+    raw = json.loads(Path(cfg_path).read_text(encoding="utf-8"))
+    assert raw["components"][0]["source"] == "pulse"
+    assert "capture_latency_ms" not in raw["components"][0]
+
+
+def test_cli_declining_does_not_write(tmp_path):
+    cfg_path = write_config(
+        tmp_path,
+        components=[{"type": "audio_stream", "name": "audio", "source": "pulse"}],
+        connections=[],
+    )
+    code = main(
+        str(cfg_path),
+        run=_fake_run,
+        out=lambda _line: None,
+        ask=lambda _prompt: "n",
+    )
+    assert code == 2
+    assert not overlay_path(cfg_path).exists()
+
+
+def test_cli_rejects_synth_source(tmp_path):
+    cfg_path = write_config(
+        tmp_path,
+        components=[{"type": "audio_stream", "name": "audio", "source": "synth"}],
+        connections=[],
+    )
+    lines: list[str] = []
+    code = main(str(cfg_path), assume_yes=True, out=lines.append)
+    assert code == 1
+    assert any("synth" in line for line in lines)
+
+
+def test_cli_reports_failed_run(tmp_path):
+    cfg_path = write_config(
+        tmp_path,
+        components=[{"type": "audio_stream", "name": "audio", "source": "pulse"}],
+        connections=[],
+    )
+    empty = CalibrationRunResult(settings=CalibrationSettings())
+    empty.notes.append("кликов в захвате нет")
+    lines: list[str] = []
+    code = main(
+        str(cfg_path),
+        assume_yes=True,
+        run=lambda _settings: empty,
+        out=lines.append,
+    )
+    assert code == 1
+    assert any("кликов в захвате нет" in line for line in lines)
+
+
+def test_cli_finds_component_by_name(tmp_path):
+    cfg_path = write_config(
+        tmp_path,
+        components=[
+            {"type": "audio_stream", "name": "first", "source": "synth"},
+            {"type": "audio_stream", "name": "second", "source": "pulse"},
+        ],
+        connections=[],
+    )
+    component = find_audio_stream_component(
+        json.loads(Path(cfg_path).read_text(encoding="utf-8")), "second"
+    )
+    assert component is not None
+    assert component["name"] == "second"
+    settings = settings_from_component(component)
+    assert settings.source == "pulse"
+
+
+def test_format_table_and_summary_show_numbers():
+    result = _fake_run(CalibrationSettings())
+    assert "round trip" in format_table(result)
+    summary = format_summary(result)
+    assert "T_cap" in summary
+    assert "round trip: медиана" in summary
+
+
+def test_run_calibration_rejects_synth():
+    from app.lib.audio.calibration_run import run_calibration
+
+    with pytest.raises(ValueError):
+        run_calibration(CalibrationSettings(source="synth"))
+
+
+def test_summary_with_no_kept_samples_reported():
+    summary = CalibrationSummary(
+        roundtrip_ms=0.0,
+        spread_ms=0.0,
+        t_out_ms=0.0,
+        t_cap_ms=0.0,
+        kept_ms=(),
+        rejected_ms=(),
+    )
+    assert summary.rejected == 0

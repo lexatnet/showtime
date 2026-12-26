@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from marshmallow import ValidationError
 
 from app.lib.args import ArgNamespace
+from app.lib.audio.calibration_overlay import apply_overlay
 from app.lib.dto.connection.config import ConnectionConfig
 
 from .data import ConfigDataSchema
@@ -53,11 +54,19 @@ class Config:
         schema = ConfigDataSchema()
         try:
             with open(path, "r", encoding="utf-8") as config_file:
-                return schema.load(json.load(config_file))
+                data = schema.load(json.load(config_file))
         except ValidationError as error:
             report_lines = format_validation_error(error.messages)
             logger.error("Config validation failed:\n%s", "\n".join(report_lines))
             raise ConfigValidationError(path, "\n".join(report_lines)) from error
+        # калибровка — overlay-файл рядом с конфигом: заполняет только
+        # capture_latency_ms=None и только для своего устройства. Ошибки
+        # калибровки не роняют загрузку: конфиг важнее, калибровка — поправка.
+        try:
+            apply_overlay(data.components, path)
+        except Exception:  # pylint: disable=broad-exception-caught
+            logger.exception("calibration overlay skipped: %s", path)
+        return data
 
     @property
     def components(self):

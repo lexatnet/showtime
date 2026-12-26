@@ -37,6 +37,11 @@
 > открыть редактор схемы конфигурации вместо запуска приложения  
 > (см. [Редактор схемы](../config-editor/index-ru.md))
 
+`--calibrate`:  
+> измерить задержку захвата аудио клик-лупбэком и сохранить профиль рядом
+> с конфигом, не открывая окно
+> (см. [audio_stream: калибровка задержки захвата](../configuration/components/audio_stream/index-ru.md))
+
 ## Завершение приложения
 
 Приложение завершается по `Ctrl+C` в терминале (SIGINT) в любой момент: во время воспроизведения, на паузе, при открытом модальном диалоге (теги, оценка) и в редакторе схемы (`--edit`).
@@ -46,7 +51,7 @@
 ```mermaid
 flowchart LR
     CLI["Командная строка"]
-    ARGS["parse_args()<br/>--version, --config, --metadata, --log, --no-gui, --edit"]
+    ARGS["parse_args()<br/>--version, --config, --metadata, --log, --no-gui, --edit, --calibrate"]
     EDIT["Редактор схемы<br/>(--edit)"]
     CFG["config.json<br/>(--config)"]
     APP["QCoreApplication /<br/>QApplication (--gui/--no-gui)"]

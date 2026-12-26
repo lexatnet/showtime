@@ -37,6 +37,11 @@ show program version and exit
 > open the configuration schema editor instead of running the application  
 > (see [Schema editor](../config-editor/index-en.md))
 
+`--calibrate`:  
+> measure the audio capture latency by click loopback and save the profile
+> next to the config, without opening a window
+> (see [audio_stream: capture latency calibration](../configuration/components/audio_stream/index-en.md))
+
 ## Shutdown
 
 The application shuts down on `Ctrl+C` in the terminal (SIGINT) at any moment: during playback, while paused, with a modal dialog open (tags, rating) and in the schema editor (`--edit`).
@@ -46,7 +51,7 @@ The application shuts down on `Ctrl+C` in the terminal (SIGINT) at any moment: d
 ```mermaid
 flowchart LR
     CLI["Command line"]
-    ARGS["parse_args()<br/>--version, --config, --metadata, --log, --no-gui, --edit"]
+    ARGS["parse_args()<br/>--version, --config, --metadata, --log, --no-gui, --edit, --calibrate"]
     EDIT["Schema editor<br/>(--edit)"]
     CFG["config.json<br/>(--config)"]
     APP["QCoreApplication /<br/>QApplication (--gui/--no-gui)"]
