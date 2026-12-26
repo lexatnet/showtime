@@ -42,6 +42,19 @@ def test_audio_control_role_is_target():
     assert protocol_role(ComponentType.UI_MAIN, Protocol.AUDIO_CONTROL) is SOURCE
 
 
+def test_audio_clock_role_is_source_to_timeline():
+    """audio_clock: audio_stream — источник, таймлайн — приёмник."""
+    assert protocol_role(ComponentType.AUDIO_STREAM, Protocol.AUDIO_CLOCK) is SOURCE
+    assert protocol_role(
+        ComponentType.BEATS_STREAM_TIMELINE, Protocol.AUDIO_CLOCK
+    ) is TARGET
+    assert protocols_for_link(
+        ComponentType.AUDIO_STREAM, ComponentType.BEATS_STREAM_TIMELINE
+    ) == [Protocol.AUDIO_CLOCK]
+    # UI измерение не получает: audio_clock идёт только в таймлайн
+    assert protocol_role(ComponentType.UI_MAIN, Protocol.AUDIO_CLOCK) is None
+
+
 def test_roles_accept_raw_config_strings():
     """Схема и редактор работают с сырыми строками конфига."""
     assert protocol_role("ui_main", "audio_control") is SOURCE

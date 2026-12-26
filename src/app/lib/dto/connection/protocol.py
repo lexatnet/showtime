@@ -17,6 +17,10 @@ class Protocol(StrEnum):
     SLIDES_STREAM = auto()
     SLIDES_STREAM_CONTROL = auto()
     AUDIO_CONTROL = auto()
+    # измеренные темп и фаза аудио: audio_stream (SOURCE) → таймлайн (TARGET);
+    # однонаправленный, чтобы измерение не смешивалось с командами UI в
+    # beats_stream_control (там audio — приёмник)
+    AUDIO_CLOCK = auto()
 
 
 __all__ = [

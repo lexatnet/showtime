@@ -4,6 +4,7 @@ import uuid
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import QElapsedTimer, Qt, QTimer
 
+from app.lib.channel.audio_clock import AudioClockChannel
 from app.lib.channel.base import (
     ExceptionConnectTargetAsSource,
     ExceptionUnknownChannel,
@@ -21,6 +22,7 @@ from app.lib.channel.beats_stream_timeline_control import (
 )
 from app.lib.channel.connection_role import ConnectionRole
 from app.lib.component.beats_stream.base import BaseBeatsStreamComponent
+from app.lib.dto.component.audio_stream.beat_timing import BeatTiming
 from app.lib.dto.component.beats_stream.timeline.config import (
     PatternConfig,
     TimelineBeatsStreamComponentConfig,
@@ -52,6 +54,10 @@ class TimelineBeatsStreamComponent(
         self._beats_stream_timeline_control_channel: (
             BeatsStreamTimelineControlChannel | None
         ) = None
+        self._audio_clock_channel: AudioClockChannel | None = None
+        # последний измеренный бит аудио: пока только диагностика и данные
+        # для фазовой петли (BeatClock) следующих этапов
+        self._last_audio_beat: BeatTiming | None = None
         self._timer: QTimer | None = None
         self._bpm: BeatsPerMinute | None = None
         self._timeline: Timeline | None = None
@@ -65,9 +71,53 @@ class TimelineBeatsStreamComponent(
                 channel=channel, role=role
             )
             return True
+        if isinstance(channel, AudioClockChannel):
+            self.connect_audio_clock_channel(channel=channel, role=role)
+            return True
         if super().connect_channel(role, channel):
             return True
         raise ExceptionUnknownChannel(channel=channel)
+
+    def connect_audio_clock_channel(
+        self, role: ConnectionRole, channel: AudioClockChannel
+    ) -> None:
+        """Линк `audio_clock`: таймлайн только принимает измеренные биты."""
+        if role == ConnectionRole.TARGET:
+            self.logger.debug("connect_audio_clock_channel")
+            channel.connect_target_channel(self.audio_clock_channel)
+            return
+        raise ExceptionConnectTargetAsSource(channel=channel)
+
+    @property
+    def audio_clock_channel(self) -> AudioClockChannel:
+        """Канал измеренных битов аудио (Protocol.AUDIO_CLOCK): приёмник."""
+        if self._audio_clock_channel is None:
+            channel_name = f"{self.objectName()}/{Protocol.AUDIO_CLOCK}"
+            channel = AudioClockChannel(parent=self, objectName=channel_name)
+            channel.signal_beat.connect(self.on_signal_audio_beat)
+            self._audio_clock_channel = channel
+        return self._audio_clock_channel
+
+    @property
+    def last_audio_beat(self) -> BeatTiming | None:
+        """Последний измеренный бит аудио (None — сигнала ещё не было)."""
+        return self._last_audio_beat
+
+    def on_signal_audio_beat(self, timing: BeatTiming) -> None:
+        """Измеренный бит аудио: запомнить. Темп НЕ применяется.
+
+        Подстройка темпа и фазы — этапы 3–4 плана phase sync (`BeatClock` и
+        эмиссия по сетке); до тех пор измерение только копится, чтобы
+        поведение таймлайна не менялось.
+        """
+        self._last_audio_beat = timing
+        if self.logger.isEnabledFor(logging.DEBUG):
+            self.logger.debug(
+                "audio beat: t_beat_ns=%d bpm=%.2f accent=%.2f",
+                timing.t_beat_ns,
+                timing.bpm,
+                timing.accent,
+            )
 
     def connect_beats_stream_timeline_control_channel(
         self, role: ConnectionRole, channel: BeatsStreamTimelineControlChannel

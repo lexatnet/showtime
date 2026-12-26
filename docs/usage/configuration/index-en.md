@@ -93,6 +93,7 @@ Available protocols:
 | `slides_stream_control` | UI → slide stream | control: next/previous slide |
 | `metadata_control` | slide stream, UI → metadata | read/write slide metadata |
 | `audio_control` | UI → audio stream | audio capture control: start/stop, source, sensitivity, waveform |
+| `audio_clock` | audio stream → beat stream (timeline) | measured audio tempo and phase: detected beat time, BPM, onset strength |
 | `host` | application host | service protocol |
 
 ### Typical connection scheme

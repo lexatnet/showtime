@@ -343,11 +343,13 @@ flowchart LR
     end
     subgraph GUI["GUI-поток"]
         CMP["AudioStreamComponent"] -->|signal_beat| BSC["BeatsStreamChannel"]
+        CMP -->|signal_beat: BeatTiming| ALC["AudioClockChannel"]
         CMP -->|signal_bpm_detected,<br/>signal_status_updated| ACC["AudioControlChannel"]
         UI["ui_main (control)"] -->|action, set_source,<br/>set_sensitivity| ACC
     end
     BSC --> SLS["slides_stream<br/>(без изменений)"]
     BSC --> MON["monitor_logger"]
+    ALC --> TL["beats_stream_timeline"]
     BA -->|queued: beat_detected| CMP
 ```
 
@@ -361,12 +363,13 @@ flowchart LR
   доставляются только готовые решения «бит» (queued-сигнал).
 - **Каналы** — `BEATS_STREAM` (биты, общий) + `AUDIO_CONTROL`
   (start/stop, выбор источника, чувствительность; наружу — измеренный BPM
-  для follow_bpm). Измеренный BPM также уходит в общий
-  `beats_stream_control` (`signal_set_bpm`): timeline с `follow_bpm=true`
-  подстраивает темп, ограничивая его `bpm_min..bpm_max` (см.
-  `on_signal_beats_stream_control_set_bpm`); без флага `set_bpm` работает
-  как раньше.
-- **Конфиг** — `audio_stream`-схема: `source` (synth|pulse), `device`,
-  `sample_rate`, `sensitivity`, `synth_bpm`, `follow_bpm`
-  (timeline подстраивает темп по измеренному BPM — реализовано, см.
-  `follow_bpm` в конфиге `beats_stream_timeline`).
+  для UI и огибающая) + `AUDIO_CLOCK` (измеренные биты для таймлайна:
+  время удара, BPM, акцент). В `beats_stream_control` BPM НЕ уходит: там
+  audio — приёмник, а таймлайн — тоже приёмник того же протокола, поэтому
+  линк невозможен по ролям; измерение идёт отдельным однонаправленным
+  протоколом. Каждый бит в `beats_stream` несёт `t_ns` — монотонное время
+  удара с вычтенной задержкой захвата.
+- **Конфиг** — `audio_stream`-схема: `source` (synth|pulse|wasapi), `device`,
+  `sample_rate`, `sensitivity`, `synth_bpm`, `latency_msec`,
+  `capture_latency_ms` (постоянная «микс → наш чанк», None — дефолт по типу
+  источника); `follow_bpm` — зарезервированное поле совместимости.

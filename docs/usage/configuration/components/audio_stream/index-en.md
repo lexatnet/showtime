@@ -136,7 +136,7 @@ component; tempo adaptation is configured on the **consumer** — the
 
 ## Wiring in the configuration
 
-The component is a **source** for two protocols:
+The component is a **source** for two protocols and a **target** for one:
 
 ```json
 {
@@ -145,6 +145,11 @@ The component is a **source** for two protocols:
       "protocols": ["beats_stream"],
       "sources": ["main-audio-stream"],
       "targets": ["main-slide-stream", "beat-stream-monitor"]
+    },
+    {
+      "protocols": ["audio_clock"],
+      "sources": ["main-audio-stream"],
+      "targets": ["main-beats-stream"]
     },
     {
       "protocols": ["audio_control"],
@@ -156,7 +161,12 @@ The component is a **source** for two protocols:
 ```
 
 - `beats_stream` — beats for consumers (slide stream etc.); one-to-many
-  links are allowed.
+  links are allowed. Every beat carries `t_ns` — the monotonic time of the
+  hit in the audio stream (capture latency already subtracted).
+- `audio_clock` — measured beats for the timeline: beat time, BPM and onset
+  strength. The recipient is `beats_stream_timeline` (the target of this
+  protocol); the UI does not receive the measurement. The link may be absent
+  from the config — then nothing consumes the stream.
 - `audio_control` — control (start/stop, source change, sensitivity,
   enabling the envelope) and component responses (state, measured BPM,
   envelope for `waveform_info`). The source is `ui_main`.
@@ -186,14 +196,28 @@ A full example of the "audio → beats → slides + monitoring" wiring:
 }
 ```
 
-### Timeline tempo following the audio
+### Measured beats for the timeline (`audio_clock`)
 
-If the slide stream should run on the timeline but adapt its tempo to the
-real music, add `beats_stream_timeline` as a second target of the beat
-stream and enable `follow_bpm: true` on it — the audio component publishes
-the measured BPM into the shared control channel (`beats_stream_control`),
-and the timeline clamps the adaptation to `bpm_min..bpm_max`. See
-[timeline](../beats_stream/timeline/index-en.md) for details.
+The timeline (`beats_stream_timeline`) receives the measurement over a
+separate one-way `audio_clock` protocol: the audio component is the source,
+the timeline is the target. The payload is the time of the detected beat in
+monotonic nanoseconds, the measured BPM and the onset strength. The stamp
+comes from a sliding "sample ↔ time" model rather than from the moment the
+detector reported the beat, and the capture latency (`capture_latency_ms`)
+is already subtracted from it.
+
+```json
+{
+  "protocols": ["audio_clock"],
+  "sources": ["main-audio-stream"],
+  "targets": ["main-beats-stream"]
+}
+```
+
+What the protocol does not do: it does not change the timeline tempo by
+itself. Today the timeline receives the stream and remembers the last beat
+(visible in the debug log), while the tempo still comes from `bpm` in its
+own config. `NEXT_BEAT`/`PREV_BEAT` and tap tempo work as before.
 
 ### Oscilloscope
 

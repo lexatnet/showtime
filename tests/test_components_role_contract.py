@@ -8,6 +8,7 @@ PROTOCOL_ROLES — единственный источник истины для
 
 import pytest
 
+from app.lib.channel.audio_clock import AudioClockChannel
 from app.lib.channel.audio_stream_control import AudioControlChannel
 from app.lib.channel.base import (
     ExceptionConnectSourceAsTarget,
@@ -55,6 +56,7 @@ SOURCE = ConnectionRole.SOURCE
 TARGET = ConnectionRole.TARGET
 
 _CHANNELS = {
+    "audio_clock": AudioClockChannel,
     "audio_control": AudioControlChannel,
     "beats_stream": BeatsStreamChannel,
     "beats_stream_control": BeatsStreamControlChannel,

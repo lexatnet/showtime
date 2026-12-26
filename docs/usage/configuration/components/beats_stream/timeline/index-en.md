@@ -46,12 +46,15 @@ A floating-point number specifying the beats per minute.
 
 ## `follow_bpm`
 
-A boolean flag. When enabled (`true`), the component listens to the BPM
-measured by the `audio_stream` component (via the `beats_stream_control`
-channel, `set_bpm` signal) and adjusts its tempo accordingly. Values outside
-`bpm_min..bpm_max` are clamped to the range (protection against noisy
-measurements). Default: `false` — external `set_bpm` behaves as before,
-without clamping.
+A boolean flag. When enabled (`true`), an external `set_bpm` (UI tap tempo)
+is clamped to `bpm_min..bpm_max` (protection against noisy values). Default:
+`false` — external `set_bpm` behaves as before, without clamping.
+
+The flag does not link the timeline to the audio: the measured BPM arrives
+over a separate `audio_clock` protocol (see
+[measured audio beats](#measured-audio-beats-audio_clock)) and does not
+change the tempo by itself — the tempo comes from `bpm`. The `follow_bpm`
+field of `audio_stream` is likewise reserved and has no effect.
 
 ## `bpm_min`
 
@@ -174,16 +177,37 @@ sequenceDiagram
     Note over S: 350ms lag at a 100ms interval = 3 ticks;<br/>600ms gap = resynchronisation (1 tick)
 ```
 
+## Measured audio beats (`audio_clock`)
+
+The timeline is the target of the one-way `audio_clock` protocol: the source
+is `audio_stream`, the payload is the time of the detected beat (monotonic
+nanoseconds, capture latency already subtracted), the measured BPM and the
+onset strength.
+
+```json
+{
+  "protocols": ["audio_clock"],
+  "sources": ["main-audio-stream"],
+  "targets": ["main-beats-stream"]
+}
+```
+
+Today the timeline only receives this stream and remembers the last beat
+(debug log); the tempo still comes from `bpm` and beats are emitted by the
+tick timer. The protocol changes neither tempo nor phase by itself.
+
 ## Connection diagram
 
 ```mermaid
 flowchart LR
     BT["beats_stream_timeline"]
+    AS["audio_stream"]
 
     BT -->|beats_stream: beats| SLS["slides_stream"]
     BT -->|beats_stream: beats| UI["ui_main"]
     BT -->|beats_stream: beats| MON["monitor_logger"]
 
+    AS -->|audio_clock: measured beats| BT
     UI -->|beats_stream_control| BT
     UI -->|beats_stream_timeline_control| BT
 ```

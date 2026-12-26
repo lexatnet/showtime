@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Dict, Type, cast
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import QObject
 
+from app.lib.channel.audio_clock import AudioClockChannel
 from app.lib.channel.audio_stream_control import AudioControlChannel
 from app.lib.channel.base import (
     BaseChannel,
@@ -89,6 +90,7 @@ protocol_to_channels_map: Dict[Protocol, Type[BaseChannel]] = {
     Protocol.BEATS_STREAM_CONTROL: BeatsStreamControlChannel,
     Protocol.BEATS_STREAM_TIMELINE_CONTROL: BeatsStreamTimelineControlChannel,
     Protocol.AUDIO_CONTROL: AudioControlChannel,
+    Protocol.AUDIO_CLOCK: AudioClockChannel,
     Protocol.SLIDES_SOURCE: SlidesSourceChannel,
     Protocol.SLIDES_STREAM: SlidesStreamChannel,
     Protocol.SLIDES_STREAM_CONTROL: SlidesStreamControlChannel,

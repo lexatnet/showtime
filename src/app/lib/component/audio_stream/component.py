@@ -5,6 +5,9 @@ BeatsStreamChannel — потребители (слайдстрим, UI) не м
 Управление — по Protocol.AUDIO_CONTROL (AudioControlChannel): start/stop,
 выбор источника захвата, чувствительность; измеренный BPM отдаётся обратно
 в UI (signal_bpm_detected).
+Измеренные биты с монотонной меткой времени идут по Protocol.AUDIO_CLOCK
+(AudioClockChannel) — только таймлайну, который по ним подстраивает темп и
+фазу; в общий поток битов метка едет полем Beat.t_ns.
 Захват/анализ — в worker-потоке (QThread, по образцу SlidePixmapCache);
 компонент в GUI-потоке получает готовые решения «бит» через queued-сигнал.
 """
@@ -16,6 +19,7 @@ from fractions import Fraction
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import QThread, Slot
 
+from app.lib.channel.audio_clock import AudioClockChannel
 from app.lib.channel.audio_stream_control import (
     AudioControlAction,
     AudioControlActionData,
@@ -24,6 +28,7 @@ from app.lib.channel.audio_stream_control import (
 )
 from app.lib.channel.base import (
     ExceptionChannelNotReady,
+    ExceptionConnectSourceAsTarget,
     ExceptionConnectTargetAsSource,
 )
 from app.lib.channel.beats_stream_control import (
@@ -72,6 +77,7 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
         self._thread: QThread | None = None
         self._worker: AnalysisWorker | None = None
         self._audio_control_channel: AudioControlChannel | None = None
+        self._audio_clock_channel: AudioClockChannel | None = None
         self._status: Status = Status.PAUSED
         self._source_name: str = self.config.source
         self._sensitivity: float = self.config.sensitivity
@@ -95,6 +101,14 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
             own_channel = self.audio_control_channel
             channel.connect_target_channel(own_channel)
             return True
+        if isinstance(channel, AudioClockChannel):
+            if role != ConnectionRole.SOURCE:
+                raise ExceptionConnectSourceAsTarget(
+                    channel,
+                    "audio_stream is source-only for the audio_clock protocol",
+                )
+            channel.connect_source_channel(self.audio_clock_channel)
+            return True
         return super().connect_channel(role, channel)
 
     @property
@@ -109,6 +123,16 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
             channel.signal_set_waveform_enabled.connect(self._on_set_waveform_enabled)
             self._audio_control_channel = channel
         return self._audio_control_channel
+
+    @property
+    def audio_clock_channel(self) -> AudioClockChannel:
+        """Канал измеренных битов (Protocol.AUDIO_CLOCK): только источник."""
+        if self._audio_clock_channel is None:
+            channel_name = f"{self.objectName()}/{Protocol.AUDIO_CLOCK}"
+            self._audio_clock_channel = AudioClockChannel(
+                parent=self, objectName=channel_name
+            )
+        return self._audio_clock_channel
 
     # ------------------------- lifecycle --------------------------------
 
@@ -191,9 +215,16 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
 
     # ------------------------- worker → GUI ------------------------------
 
-    @Slot(float, float, int)
-    def _on_worker_beat(self, accent: float, bpm: float, beat_index: int) -> None:
-        """Бит от worker'а (queued): собрать DTO Beat и эмитить."""
+    @Slot(float, float, int, object)
+    def _on_worker_beat(
+        self, accent: float, bpm: float, beat_index: int, timing: BeatTiming
+    ) -> None:
+        """Бит от worker'а (queued): собрать DTO Beat и эмитить.
+
+        Метка времени приходит вместе с битом (тот же ``BeatTiming``, что у
+        ``beat_timed``), поэтому ``Beat.t_ns`` — время этого бита, а не
+        предыдущего: порядок двух queued-сигналов значения не имеет.
+        """
         self._last_bpm = bpm
         accent_fraction = Fraction(max(0.0, min(accent, 1.0))).limit_denominator(1000)
         beat = Beat(
@@ -207,6 +238,7 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
             ),
             pattern_accent=PatternAccent(accent_fraction),
             origin=BeatOrigin.AUDIO,
+            t_ns=self._compensated_timing(timing).t_beat_ns,
         )
         if logger.isEnabledFor(logging.DEBUG):
             logger.debug("audio beat: bpm=%.1f accent=%.2f", bpm, accent)
@@ -236,21 +268,34 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
         Worker датирует бит по модели «сэмпл ↔ время», то есть временем
         попадания сэмпла в наш буфер. Звук в миксе был раньше на задержку
         устройства и ресемплера — она известна только здесь (тип источника
-        видит лишь audio_stream) и вычитается из метки.
+        видит лишь audio_stream) и вычитается из метки. Компенсированная
+        метка уходит приёмникам `audio_clock` (таймлайн) как есть.
         """
         payload = unwrap(envelope)
         if not isinstance(payload, BeatTiming):
             return
-        latency_ns = int(round(self.capture_latency_ms * 1_000_000))
-        self._last_beat_timing = replace(
-            payload, t_beat_ns=payload.t_beat_ns - latency_ns
-        )
+        self._last_beat_timing = self._compensated_timing(payload)
         if logger.isEnabledFor(logging.DEBUG):
             logger.debug(
                 "audio beat timed: t_beat_ns=%d latency_ms=%.1f",
                 self._last_beat_timing.t_beat_ns,
                 self.capture_latency_ms,
             )
+        try:
+            self.send(
+                self.audio_clock_channel,
+                self.audio_clock_channel.signal_beat,
+                self._last_beat_timing,
+            )
+        except ExceptionChannelNotReady:
+            # таймлайна в конфиге нет (или линковка не закончена) —
+            # измерение некому слушать, поведение не меняется
+            pass
+
+    def _compensated_timing(self, timing: BeatTiming) -> BeatTiming:
+        """Метка бита за вычетом задержки захвата (устройство + ресемплер)."""
+        latency_ns = int(round(self.capture_latency_ms * 1_000_000))
+        return replace(timing, t_beat_ns=timing.t_beat_ns - latency_ns)
 
     @property
     def capture_latency_ms(self) -> float:

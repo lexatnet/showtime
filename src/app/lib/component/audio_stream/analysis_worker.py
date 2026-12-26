@@ -1,8 +1,8 @@
 """AnalysisWorker: захват + анализ в worker-потоке (этап 1).
 
 Живёт в QThread (moveToThread); по готовности бита шлёт queued-сигнал
-beat_detected(accent, bpm, beat_index) в GUI-поток. Останавливается
-request_stop() (флаг проверяется между чанками).
+beat_detected(accent, bpm, beat_index, BeatTiming) в GUI-поток.
+Останавливается request_stop() (флаг проверяется между чанками).
 
 Метки времени (этап 1 phase sync): после каждого чтения снимается
 ``t_read_ns`` (``time.monotonic_ns``) и накопленный счётчик сэмплов —
@@ -44,7 +44,7 @@ WAVEFORM_POINTS_PER_CHUNK = 1
 class AnalysisWorker(QObject):
     """Захват чанков AudioSource → BeatAnalyzer → сигнал битов."""
 
-    beat_detected = Signal(float, float, int)  # accent, bpm, beat_index
+    beat_detected = Signal(float, float, int, object)  # accent, bpm, index, BeatTiming
     # MessageEnvelope(BeatTiming): бит с монотонным временем возникновения
     beat_timed = Signal(object)
     waveform_chunk = Signal(object)  # WaveformChunkData: точка + акцент бита
@@ -95,24 +95,23 @@ class AnalysisWorker(QObject):
                 beat_accent: float | None = None
                 if self._analyzer.on_chunk(samples):
                     beat_accent = self._analyzer.last_accent
+                    timing = BeatTiming(
+                        t_beat_ns=self._clock.time_at_position(
+                            self._analyzer.last_beat_position_s
+                        ),
+                        bpm=float(self._analyzer.last_bpm),
+                        accent=float(beat_accent),
+                    )
+                    # метка едет вместе с битом: компонент собирает из неё
+                    # Beat.t_ns, не полагаясь на порядок двух сигналов
                     self.beat_detected.emit(
                         beat_accent,
-                        self._analyzer.last_bpm,
+                        timing.bpm,
                         self._beat_index,
+                        timing,
                     )
                     self._beat_index += 1
-                    self.beat_timed.emit(
-                        wrap(
-                            BeatTiming(
-                                t_beat_ns=self._clock.time_at_position(
-                                    self._analyzer.last_beat_position_s
-                                ),
-                                bpm=float(self._analyzer.last_bpm),
-                                accent=float(beat_accent),
-                            ),
-                            t_created_ns=t_read_ns,
-                        )
-                    )
+                    self.beat_timed.emit(wrap(timing, t_created_ns=t_read_ns))
                 if self._waveform_enabled:
                     self.waveform_chunk.emit(
                         WaveformChunkData(

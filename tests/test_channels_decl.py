@@ -2,6 +2,7 @@ from enum import Enum
 
 import pytest
 
+from app.lib.channel.audio_clock import AudioClockChannel
 from app.lib.channel.base import SignalDirection
 from app.lib.channel.beats_stream import BeatsStreamChannel
 from app.lib.channel.beats_stream_control import BeatsStreamControlChannel
@@ -40,6 +41,7 @@ def test_protocol_to_channels_map_is_exhaustive():
         (Protocol.SLIDES_STREAM, SlidesStreamChannel),
         (Protocol.SLIDES_STREAM_CONTROL, SlidesStreamControlChannel),
         (Protocol.METADATA_CONTROL, MetadataControlChannel),
+        (Protocol.AUDIO_CLOCK, AudioClockChannel),
     ],
 )
 def test_channel_class_matches_protocol(protocol, channel_cls):

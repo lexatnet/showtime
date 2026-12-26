@@ -51,11 +51,13 @@ PROTOCOL_ROLES: dict[ComponentType, dict[Protocol, ConnectionRole]] = {
         Protocol.BEATS_STREAM: SOURCE,
         Protocol.BEATS_STREAM_CONTROL: TARGET,
         Protocol.BEATS_STREAM_TIMELINE_CONTROL: TARGET,
+        Protocol.AUDIO_CLOCK: TARGET,
     },
     ComponentType.AUDIO_STREAM: {
         Protocol.BEATS_STREAM: SOURCE,
         Protocol.BEATS_STREAM_CONTROL: TARGET,
         Protocol.AUDIO_CONTROL: TARGET,
+        Protocol.AUDIO_CLOCK: SOURCE,
     },
     ComponentType.MONITOR_LOGGER: {
         Protocol.BEATS_STREAM: TARGET,

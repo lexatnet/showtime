@@ -119,6 +119,7 @@ connections[9].protocols.audio_control: 'main-audio-stream' can only be a target
 | `slides_stream_control` | UI → слайдстрим | управление: следующий/предыдущий слайд |
 | `metadata_control` | слайдстрим, UI → метаданные | чтение/запись метаданных слайдов |
 | `audio_control` | UI → audio_stream | управление аудиозахватом: start/stop, источник, чувствительность, огибающая |
+| `audio_clock` | audio_stream → битстрим (таймлайн) | измеренные темп и фаза аудио: время распознанного бита, BPM, сила удара |
 | `host` | хост приложения | служебный протокол |
 
 ### Схема типовых связей

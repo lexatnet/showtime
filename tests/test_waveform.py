@@ -105,7 +105,9 @@ def test_worker_packs_accent_into_beat_chunks_only():
     chunks: list[WaveformChunkData] = []
     beats: list[float] = []
     worker.waveform_chunk.connect(chunks.append)
-    worker.beat_detected.connect(lambda accent, bpm, index: beats.append(accent))
+    worker.beat_detected.connect(
+        lambda accent, bpm, index, timing: beats.append(accent)
+    )
     worker.set_waveform_enabled(True)
     worker.run()
     assert beats, "synth 240 BPM: биты должны детектироваться"
