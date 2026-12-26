@@ -12,8 +12,8 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QApplication
 
 from app.lib.component.ui.main.waveform_info import (
+    MARKER_WIDTH,
     OVERLOAD_THRESHOLD,
-    TRACK_HEIGHT,
     WaveformInfo,
 )
 from app.lib.config.component.ui.main.schema import MainUIComponentConfigSchema
@@ -34,25 +34,22 @@ def _chunk(values: list[float], accent: float | None = None) -> WaveformChunkDat
 
 
 def _render(widget) -> QImage:
-    """Пиксельный снимок: QGraphicsOpacityEffect гасит render в QImage —
-    эффект временно снимается (в реальном окне отрисовка идёт через виджет)."""
-    widget.setGraphicsEffect(None)
+    """Пиксельный снимок виджета на нейтральном фоне."""
     image = QImage(widget.width(), widget.height(), QImage.Format.Format_ARGB32)
     image.fill(0xFF202020)
     painter = QPainter(image)
     widget.render(painter, _QPoint(0, 0))
     painter.end()
-    from PySide6.QtWidgets import QGraphicsOpacityEffect
-
-    opacity_effect = QGraphicsOpacityEffect(widget)
-    opacity_effect.setOpacity(0.5)
-    widget.setGraphicsEffect(opacity_effect)
     return image
+
+
+def _track(widget) -> int:
+    return widget._track_height(widget.rect())
 
 
 def _top_track_has_color(widget, color: QColor) -> bool:
     image = _render(widget)
-    track = min(TRACK_HEIGHT, widget.height())
+    track = _track(widget)
     return any(
         image.pixelColor(x, y) == color
         for y in range(track)
@@ -62,12 +59,27 @@ def _top_track_has_color(widget, color: QColor) -> bool:
 
 def _bottom_track_has_color(widget, color: QColor) -> bool:
     image = _render(widget)
-    track = min(TRACK_HEIGHT, widget.height())
+    track = _track(widget)
     return any(
         image.pixelColor(x, y) == color
         for y in range(widget.height() - track, widget.height())
         for x in range(widget.width())
     )
+
+
+def _marker_height(widget, color: QColor, from_bottom: bool) -> int | None:
+    """Высота колонки в пикселях: расстояние от края до дальнего торца."""
+    image = _render(widget)
+    track = _track(widget)
+    height = widget.height()
+    rows = [
+        y
+        for y in (range(height - track, height) if from_bottom else range(track))
+        if any(image.pixelColor(x, y) == color for x in range(widget.width()))
+    ]
+    if not rows:
+        return None
+    return height - min(rows) if from_bottom else max(rows) + 1
 
 
 def test_buffer_grows_and_evicts(widget):
@@ -180,6 +192,99 @@ def test_tracks_do_not_share_colors(widget):
     assert _top_track_has_color(widget, warning)
     assert _bottom_track_has_color(widget, accent_hover)
     assert not _bottom_track_has_color(widget, warning)
+
+
+def test_wave_reaches_widget_edges(qapp):
+    """Границы виджета — максимум амплитуды: пик 1.0 виден в полосе меток."""
+    widget = WaveformInfo()
+    widget.resize(200, 100)
+    try:
+        widget.on_waveform_chunk(_chunk([1.0]))
+        image = _render(widget)
+        # волна рисуется в нулевом столбце; полоса затемняет её, но столбец
+        # с сигналом обязан отличаться от пустого столбца той же строки
+        assert image.pixelColor(0, 2) != image.pixelColor(
+            5, 2
+        ), "пик амплитуды 1.0 не доходит до верхней грани"
+        assert image.pixelColor(0, 97) != image.pixelColor(
+            5, 97
+        ), "пик амплитуды 1.0 не доходит до нижней грани"
+    finally:
+        widget.deleteLater()
+
+
+def test_marker_height_follows_accent(qapp):
+    """Высота колонки — акцент: слабый бит заметно ниже сильного."""
+    accent_hover = QColor(design_tokens.color("accent_hover"))
+    heights = {}
+    for accent in (0.2, 1.0):
+        widget = WaveformInfo()
+        widget.resize(200, 100)
+        try:
+            widget.on_waveform_chunk(_chunk([0.1] * 8))
+            widget.on_generated_beat(accent)
+            heights[accent] = _marker_height(widget, accent_hover, from_bottom=True)
+        finally:
+            widget.deleteLater()
+    short, tall = heights[0.2], heights[1.0]
+    assert short is not None and tall is not None
+    assert tall > short * 2
+
+
+def test_marker_column_width_and_cap(qapp):
+    """Колонка 3 px, торец 5 px: ширина не зависит от акцента."""
+    widget = WaveformInfo()
+    widget.resize(240, 100)
+    try:
+        widget.on_waveform_chunk(_chunk([0.1] * 8))
+        widget.on_generated_beat(1.0)
+        widget.on_waveform_chunk(_chunk([0.1] * 30))
+        accent_hover = QColor(design_tokens.color("accent_hover"))
+        image = _render(widget)
+        track = _track(widget)
+        height = widget.height()
+        runs = []
+        for y in range(height - track, height):
+            runs.extend(_row_runs_for(image, widget, y, accent_hover))
+        assert MARKER_WIDTH in runs, "нет колонки шириной 3 px"
+        assert 5 in runs, "нет торца шириной 5 px"
+    finally:
+        widget.deleteLater()
+
+
+def _row_runs_for(image: QImage, widget, y: int, color: QColor) -> list[int]:
+    runs: list[int] = []
+    current = 0
+    for x in range(widget.width()):
+        if image.pixelColor(x, y) == color:
+            current += 1
+        elif current:
+            runs.append(current)
+            current = 0
+    if current:
+        runs.append(current)
+    return runs
+
+
+def test_grid_column_visible_over_wave(qapp):
+    """Сетка рисуется поверх волны: столбец точки таймлайна отличается от
+    соседнего столбца даже при почти нулевой амплитуде."""
+    widget = WaveformInfo()
+    widget.resize(200, 100)
+    try:
+        widget.on_waveform_chunk(_chunk([0.05] * 8))
+        widget.on_generated_beat(0.0)
+        widget.on_waveform_chunk(_chunk([0.05] * 30))
+        image = _render(widget)
+        n = len(widget._points)
+        step = (widget.width() - 1) / max(1, n - 1)
+        x = int(7 * step)
+        y = 8
+        assert image.pixelColor(x, y) != image.pixelColor(
+            x + 3, y
+        ), "столбец сетки не отличается от соседнего — сетка не рисуется поверх"
+    finally:
+        widget.deleteLater()
 
 
 _LAYOUT = {
@@ -417,7 +522,8 @@ def test_generated_markers_keep_buffer_order(widget):
     widget.on_waveform_chunk(_chunk([0.2] * 8))
     widget.on_generated_beat(1.0)
     indices = [
-        index for index, (_, _, generated) in enumerate(widget._points)
+        index
+        for index, (_, _, generated) in enumerate(widget._points)
         if generated is not None
     ]
     assert indices == [7, 15]
