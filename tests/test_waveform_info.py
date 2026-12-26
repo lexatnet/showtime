@@ -287,6 +287,64 @@ def test_grid_column_visible_over_wave(qapp):
         widget.deleteLater()
 
 
+def _chip_region_diff(before: QImage, after: QImage, widget) -> bool:
+    """Отличается ли правый верхний угол (область чипа Δ)."""
+    return any(
+        before.pixelColor(x, y) != after.pixelColor(x, y)
+        for x in range(max(0, widget.width() - 120), widget.width())
+        for y in range(0, 24)
+    )
+
+
+def test_delta_chip_appears_with_pairs(qapp):
+    """Пара «бит ↔ сетка» рисует чип Δ в правом верхнем углу."""
+    widget = WaveformInfo()
+    widget.resize(300, 100)
+    try:
+        widget.on_waveform_chunk(_chunk([0.1] * 4))
+        before = _render(widget)
+        widget.on_grid_beat(1_000_000_000)
+        widget.on_grid_beat(1_500_000_000)
+        widget.on_detected_beat(1_015_000_000)
+        after = _render(widget)
+        assert widget._phase.value_ms() == pytest.approx(15.0)
+        assert _chip_region_diff(before, after, widget), "чип Δ не нарисован"
+    finally:
+        widget.deleteLater()
+
+
+@pytest.mark.parametrize(
+    ("offset_ms", "color_name"),
+    [(-5, "success_base"), (15, "warning_base"), (25, "danger_base")],
+)
+def test_delta_chip_color_thresholds(qapp, offset_ms, color_name):
+    """Цвет чипа: ≤10 мс норма, ≤20 warning, выше — danger."""
+    widget = WaveformInfo()
+    widget.resize(300, 100)
+    try:
+        widget.on_grid_beat(1_000_000_000)
+        widget.on_grid_beat(1_500_000_000)
+        widget.on_detected_beat(1_000_000_000 + offset_ms * 1_000_000)
+        assert widget._delta_color_name() == color_name
+    finally:
+        widget.deleteLater()
+
+
+def test_delta_chip_absent_without_pairs(qapp):
+    """Без пар чип не рисуется; одиночная точка сетки значения не даёт."""
+    widget = WaveformInfo()
+    widget.resize(300, 100)
+    try:
+        widget.on_waveform_chunk(_chunk([0.1] * 4))
+        before = _render(widget)
+        widget.on_grid_beat(1_000_000_000)
+        after = _render(widget)
+        assert widget._delta_color_name() is None
+        assert not _chip_region_diff(before, after, widget)
+    finally:
+        widget.deleteLater()
+
+
 _LAYOUT = {
     "type": "grid",
     "rows": [{"row": 0, "stretch_factor": 1}],

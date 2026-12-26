@@ -25,15 +25,16 @@ import logging
 from collections import deque
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtCore import QPointF, QRectF, Slot
+from PySide6.QtCore import QPointF, QRectF, Qt, Slot
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen
+from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPen
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import QSizePolicy
 
 from app.lib.component.ui.main.base_layout_widget import BaseLayoutWidget
+from app.lib.component.ui.main.phase_delta import PhaseDelta
 from app.lib.dto.component.audio_stream.waveform_chunk import WaveformChunkData
 from app.ui import tokens as design_tokens
 
@@ -54,6 +55,12 @@ STRIP_EDGE_ALPHA = 0.78  # подложка полосы у края видже�
 STRIP_INNER_ALPHA = 0.12  # подложка полосы у границы с волной
 MIN_ACCENT_HEIGHT = 0.08  # доля полосы для нулевого акцента
 PANEL_ALPHA = 0.5  # альфа фона панели
+DELTA_WARNING_MS = 10.0  # |Δ| до — в норме, выше — warning
+DELTA_DANGER_MS = 20.0  # |Δ| до — warning, выше — danger
+CHIP_FONT_PT = 9  # кегль чипа Δ
+CHIP_PADDING = 6.0  # горизонтальный отступ текста чипа, px
+CHIP_HEIGHT = 18.0  # высота чипа, px
+CHIP_MARGIN = 3.0  # отступ чипа от правого/верхнего края, px
 
 # точка истории: значение огибающей, акцент распознанного бита,
 # акцент генерируемого бита
@@ -69,6 +76,7 @@ class WaveformInfo(BaseLayoutWidget):
         self._palette_capacity = 0
         self._points: deque[WaveformPoint] = deque()
         self._pending_generated: float | None = None
+        self._phase = PhaseDelta()
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         # фон панели полупрозрачный, элементы — непрозрачные; Qt-подложку
         # окна не включаем, иначе она закрасит альфу
@@ -114,6 +122,27 @@ class WaveformInfo(BaseLayoutWidget):
         self._points[-1] = (value, detected, clamped)
         self.update()
 
+    def on_grid_beat(self, t_ns: int) -> None:
+        """Запомнить точку сетки таймлайна для оценки фазы (монотонные нс)."""
+        self._phase.add_grid_point(t_ns)
+
+    def on_detected_beat(self, t_ns: int) -> None:
+        """Распознанный бит: спарить с сеткой и обновить чип Δ."""
+        if self._phase.add_detected(t_ns) is not None:
+            self.update()
+
+    def _delta_color_name(self) -> str | None:
+        """Цвет чипа по |Δ|: норма / warning / danger; None — пар нет."""
+        value = self._phase.value_ms()
+        if value is None:
+            return None
+        magnitude = abs(value)
+        if magnitude <= DELTA_WARNING_MS:
+            return "success_base"
+        if magnitude <= DELTA_DANGER_MS:
+            return "warning_base"
+        return "danger_base"
+
     def _trim(self, capacity: int) -> None:
         """Вытеснить точки слева, сохранив ёмкость буфера."""
         while len(self._points) > capacity:
@@ -150,6 +179,7 @@ class WaveformInfo(BaseLayoutWidget):
             self._draw_strip(painter, rect, top=False)
             self._draw_reference(painter, rect)
             self._draw_markers(painter, rect)
+            self._draw_delta(painter, rect)
         finally:
             painter.end()
 
@@ -263,6 +293,32 @@ class WaveformInfo(BaseLayoutWidget):
                     ),
                     color,
                 )
+
+    def _draw_delta(self, painter: QPainter, rect) -> None:
+        """Чип фазовой ошибки в правом верхнем углу: «Δ +N ms»."""
+        value = self._phase.value_ms()
+        color_name = self._delta_color_name()
+        if value is None or color_name is None:
+            return
+        font = QFont(design_tokens.font_family("mono"))
+        font.setPointSize(CHIP_FONT_PT)
+        painter.setFont(font)
+        text = f"Δ {value:+.0f} ms"
+        width = painter.fontMetrics().horizontalAdvance(text) + 2 * CHIP_PADDING
+        chip = QRectF(
+            rect.width() - width - CHIP_MARGIN,
+            CHIP_MARGIN,
+            width,
+            CHIP_HEIGHT,
+        )
+        background = QColor(design_tokens.color("bg_base"))
+        background.setAlphaF(0.9)
+        painter.setBrush(background)
+        border = QColor(design_tokens.color("border_strong"))
+        painter.setPen(QPen(border, 1.0))
+        painter.drawRoundedRect(chip, 3.0, 3.0)
+        painter.setPen(QPen(QColor(design_tokens.color(color_name)), 1.0))
+        painter.drawText(chip, Qt.AlignmentFlag.AlignCenter, text)
 
 
 __all__ = ["WaveformInfo"]

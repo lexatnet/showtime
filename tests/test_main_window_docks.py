@@ -145,9 +145,7 @@ class TestHostDelivery:
                     "name": "ui",
                     "type": "ui_main",
                     "main_window": {
-                        "docks": {
-                            "widgets": [{"type": "bpm_info", "area": "right"}]
-                        }
+                        "docks": {"widgets": [{"type": "bpm_info", "area": "right"}]}
                     },
                 }
             ),
@@ -191,8 +189,10 @@ class TestBeatOriginRouting:
         widget.on_waveform_chunk(WaveformChunkData(envelope=[0.2] * 16))
 
     @staticmethod
-    def _beat(origin=None) -> Beat:
+    def _beat(origin=None, t_ns=None) -> Beat:
         kwargs = {} if origin is None else {"origin": origin}
+        if t_ns is not None:
+            kwargs["t_ns"] = t_ns
         return Beat(
             pattern_id="p1",
             pattern_name="p1",
@@ -200,6 +200,30 @@ class TestBeatOriginRouting:
             pattern_accent=PatternAccent(value=Fraction(3, 4)),
             **kwargs,
         )
+
+    def test_timeline_beat_feeds_phase_grid(self, window_with_waveform):
+        """Метка времени таймлайн-бита становится точкой сетки."""
+        window_with_waveform.on_beat(self._beat(t_ns=1_000_000_000))
+        widget = window_with_waveform.waveform_info_widget
+        assert list(widget._phase._grid) == [1_000_000_000]
+
+    def test_audio_beat_pairs_with_grid(self, window_with_waveform):
+        """Распознанный бит даёт Δ от ближайшей точки сетки."""
+        from app.lib.dto.component.beats_stream.beat import BeatOrigin
+
+        window_with_waveform.on_beat(self._beat(t_ns=1_000_000_000))
+        window_with_waveform.on_beat(self._beat(t_ns=1_500_000_000))
+        window_with_waveform.on_beat(self._beat(BeatOrigin.AUDIO, t_ns=1_012_000_000))
+        widget = window_with_waveform.waveform_info_widget
+        assert widget._phase.value_ms() == pytest.approx(12.0)
+
+    def test_timeline_beat_without_t_ns_does_not_touch_phase(
+        self, window_with_waveform
+    ):
+        """off/tempo: у бита нет метки времени — фаза не считается."""
+        window_with_waveform.on_beat(self._beat())
+        widget = window_with_waveform.waveform_info_widget
+        assert list(widget._phase._grid) == []
 
     def test_timeline_beat_sets_generated_marker(self, window_with_waveform):
         self._feed_chunk(window_with_waveform)

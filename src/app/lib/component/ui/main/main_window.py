@@ -1138,16 +1138,25 @@ class MainWindow(QMainWindow):
         """Пробросить бит в виджеты информации и осциллограммы.
 
         Генерируемый (таймлайн) бит дополнительно ставит маркер на нижнюю
-        дорожку осциллограммы; распознанный (аудио) туда не идёт — его
-        маркер уже пришёл вместе с чанком огибающей по audio_control.
+        дорожку осциллограммы и запоминается как точка сетки для оценки
+        фазы; распознанный (аудио) маркер не ставит — он уже пришёл вместе
+        с чанком огибающей по audio_control, — но его метка времени идёт в
+        пару с ближайшей точкой сетки (чип Δ).
 
         Args:
             beat: Данные бита.
         """
         if self.beat_info_widget:
             self.beat_info_widget.on_beat(beat=beat)
-        if self.waveform_info_widget and beat.origin == BeatOrigin.TIMELINE:
+        if self.waveform_info_widget is None:
+            return
+        if beat.origin == BeatOrigin.TIMELINE:
             self.waveform_info_widget.on_generated_beat(float(beat.pattern_accent))
+            # в off/tempo у бита нет метки времени — фазу по нему не считаем
+            if beat.t_ns is not None:
+                self.waveform_info_widget.on_grid_beat(int(beat.t_ns))
+        elif beat.t_ns is not None:
+            self.waveform_info_widget.on_detected_beat(int(beat.t_ns))
 
     def on_bpm_updated(self, bpm: float) -> None:
         """Пробросить обновление BPM в виджет BPM.
