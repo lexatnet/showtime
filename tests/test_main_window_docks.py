@@ -125,6 +125,14 @@ class TestDockModeStateDelivery:
         assert bpm_widget is not None
         assert bpm_widget.bpm_display.text.text() == "128.5"
 
+    def test_measured_bpm_shown_next_to_base(self, window_with_docks):
+        """Phase: измеренный BPM показывается рядом с заданным."""
+        window_with_docks.on_bpm_updated(120.0)
+        window_with_docks.on_bpm_measured(133.24)
+        bpm_widget = window_with_docks.bpm_info_widget
+        assert bpm_widget is not None
+        assert bpm_widget.bpm_display.text.text() == "120.0 / 133.2"
+
 
 class TestHostDelivery:
     @pytest.fixture()

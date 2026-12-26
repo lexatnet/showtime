@@ -128,10 +128,11 @@ Allowed 10..400. Default: `120.0`. Not used with real capture (`pulse`).
 
 ## `follow_bpm`
 
-Reserved: the component always publishes the measured BPM (see
-integration below). The flag itself currently has no effect on this
-component; tempo adaptation is configured on the **consumer** — the
-`follow_bpm` flag of `beats_stream_timeline` (see
+Reserved: the component always publishes the measured BPM (see the
+integration below). The flag itself has no effect in the component's config;
+tempo and phase tracking are done on the **consumer** side — by the
+`audio_sync` mode of `beats_stream_timeline` (`tempo` or `phase`; the legacy
+`follow_bpm` flag there is read as `tempo`, see
 [timeline](../beats_stream/timeline/index-en.md)).
 
 ## Wiring in the configuration
@@ -214,10 +215,13 @@ is already subtracted from it.
 }
 ```
 
-What the protocol does not do: it does not change the timeline tempo by
-itself. Today the timeline receives the stream and remembers the last beat
-(visible in the debug log), while the tempo still comes from `bpm` in its
-own config. `NEXT_BEAT`/`PREV_BEAT` and tap tempo work as before.
+What the timeline does with the stream is set by its `audio_sync`: in `off`
+it only remembers the last beat (visible in the debug log) and keeps the
+tempo from `bpm` as before; in `tempo` it takes the clamped tempo from the
+measurement; in `phase` it feeds the phase loop and emits its own beats on
+its grid — then both tempo and phase are tracked. `NEXT_BEAT`/`PREV_BEAT`
+and tap tempo work as before in `off`/`tempo`; in `phase` their meaning is
+redefined (see timeline).
 
 ### Oscilloscope
 

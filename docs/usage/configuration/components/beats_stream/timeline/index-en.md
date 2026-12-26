@@ -28,7 +28,9 @@ The configuration describes the beat stream as a sequence of patterns, which in 
   },
   "follow_bpm": false,
   "bpm_min": 60.0,
-  "bpm_max": 200.0
+  "bpm_max": 200.0,
+  "audio_sync": "off",
+  "sync_offset_ms": 0.0
 }
 ```
 
@@ -46,23 +48,73 @@ A floating-point number specifying the beats per minute.
 
 ## `follow_bpm`
 
-A boolean flag. When enabled (`true`), an external `set_bpm` (UI tap tempo)
-is clamped to `bpm_min..bpm_max` (protection against noisy values). Default:
-`false` — external `set_bpm` behaves as before, without clamping.
+A compatibility flag: `true` is read as `audio_sync: "tempo"` (same tempo
+tracking behaviour); an explicit `audio_sync` wins over the flag. Default:
+`false`.
+
+With `follow_bpm: true` an external `set_bpm` (UI tap tempo) is clamped to
+`bpm_min..bpm_max`; with `false` an external `set_bpm` is applied without
+clamping (as before).
 
 The flag does not link the timeline to the audio: the measured BPM arrives
 over a separate `audio_clock` protocol (see
-[measured audio beats](#measured-audio-beats-audio_clock)) and does not
-change the tempo by itself — the tempo comes from `bpm`. The `follow_bpm`
+[measured audio beats](#measured-audio-beats-audio_clock)) and needs an
+`audio_stream → beats_stream_timeline` link in the config. The `follow_bpm`
 field of `audio_stream` is likewise reserved and has no effect.
 
 ## `bpm_min`
 
-Lower bound of the allowed BPM when `follow_bpm: true`. Default: `60.0`.
+Lower bound of the allowed BPM: clamps the measured tempo and (with
+`follow_bpm: true`) an external `set_bpm`. Default: `60.0`.
 
 ## `bpm_max`
 
-Upper bound of the allowed BPM when `follow_bpm: true`. Default: `200.0`.
+Upper bound of the allowed BPM: clamps the measured tempo and (with
+`follow_bpm: true`) an external `set_bpm`. Default: `200.0`.
+
+## `audio_sync`
+
+Sync mode against the measured audio beats:
+
+- `off` (default) — beats come from the tick timer, tempo from `bpm`; the
+  measured beats are only remembered (the last one is visible in the debug
+  log), `NEXT_BEAT`/`PREV_BEAT`/tap tempo work as before;
+- `tempo` — the tempo follows the measured BPM, the phase is not aligned:
+  a beat whose tempo differs by more than 0.3 BPM re-anchors the tick
+  cycle; the beat offset against the music inside a bar is not corrected;
+- `phase` — tempo **and** phase: measured beats feed the phase loop, and
+  the timeline's own beats are emitted by a single-shot timer on the points
+  of its grid. Latency beyond half a period drops the beat (no catching up
+  with a burst); beyond 20 ms the beat is emitted as is and the grid goes on.
+
+The measured tempo is clamped to `bpm_min..bpm_max` (protection against
+bogus detections). A manual tempo in `phase` (tap tempo) re-bases the loop
+period but does not move the phase: the next series of measured beats
+restores the measured tempo — "measurement wins over manual" (D7).
+
+Convergence: after a start without music the grid runs at the base `bpm` and
+locks onto the music within 4–8 measured beats (correction step up to 12 ms
+per beat). After the lock the emission error is in the low milliseconds;
+before it the divergence can reach 100–200 ms — that is the transient, not a
+defect.
+
+## `sync_offset_ms`
+
+Residual trim of the beat emission moment, ms. Default: `0.0`.
+
+    t_emit = grid point − sync_offset_ms
+
+- beats/slides lag behind the music → increase `sync_offset_ms`;
+- beats/slides run ahead of the music → decrease `sync_offset_ms`.
+
+In the editor this is not an input field but three buttons: "Late (+5 ms)",
+"Early (−5 ms)" and "Reset 0" — the meaning stays one sign-defined number.
+Do not subtract the capture latency here: it is already subtracted on the
+`audio_stream` side (`capture_latency_ms`, see
+[audio_stream](../../audio_stream/index-en.md)); `sync_offset_ms`
+compensates render latency and taste, not the audio path. The phase loop
+does NOT absorb this shift: it moves only the emission, while the clock grid
+is still computed from the measured beats.
 
 ## `ticks_in_beat`
 
@@ -165,6 +217,11 @@ computed from `QElapsedTimer` (the `TickScheduler`):
 - `start()` and a BPM change re-anchor the time grid;
 - the timer runs in `PreciseTimer` mode (less jitter).
 
+This section describes `audio_sync: off` and `tempo`. In `phase` the tick
+cycle is not used: the timer is armed single-shot for a `BeatClock` grid
+point (see [`audio_sync`](#audio_sync)) and the pattern progress is computed
+from the clock, not from a tick counter.
+
 ```mermaid
 sequenceDiagram
     participant T as QTimer (interval=100ms)
@@ -192,9 +249,35 @@ onset strength.
 }
 ```
 
-Today the timeline only receives this stream and remembers the last beat
-(debug log); the tempo still comes from `bpm` and beats are emitted by the
-tick timer. The protocol changes neither tempo nor phase by itself.
+What the timeline does with the stream is set by `audio_sync`: in `off` it
+is only remembered (the last beat is visible in the debug log), in `tempo`
+the clamped tempo is taken from it, in `phase` it drives the phase loop and
+defines both tempo and phase.
+
+Manual commands in `phase` are redefined: `NEXT_BEAT` emits a beat
+immediately (shifting a periodic grid by one period is meaningless — the
+points are the same), `PREV_BEAT` steps the pattern back, `RESET_BEAT`
+moves the grid onto the last detected beat and resets the pattern progress.
+`NEXT_PATTERN`/`PREV_PATTERN` work as in `off`: they change the pattern and
+reset the progress.
+
+## Two BPM values in the UI
+
+The `bpm_info` panel shows two numbers only in `phase`: the configured tempo
+and the measured one — e.g. "120.0 / 133.2". The configured one is `bpm` from
+the config (or the last tap tempo), the measured one is the phase loop's
+estimate from the music beats. In `off` the measured tempo is not applied,
+in `tempo` it is the tempo — so there the label stays a single number. The
+measured value is throttled: at most once per second and only on a change
+above 0.3 BPM — otherwise the label flickers on every beat and adds repaints.
+
+## Loss of lock
+
+When no measured beats arrive for several periods, the lock is lost: the
+grid free-runs on the last period, beats keep coming, and when the music
+returns it re-locks within ≤8 beats. There is no dedicated UI status yet —
+the loss is visible by the frozen measured BPM in the panel and in the debug
+log.
 
 ## Connection diagram
 
@@ -233,6 +316,8 @@ flowchart LR
   },
   "follow_bpm": false,
   "bpm_min": 60.0,
-  "bpm_max": 200.0
+  "bpm_max": 200.0,
+  "audio_sync": "off",
+  "sync_offset_ms": 0.0
 }
 ```

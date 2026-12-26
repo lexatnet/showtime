@@ -272,6 +272,70 @@ def test_form_ui_main_display_and_shortcuts_editors(qapp):
     assert main_window["shortcuts"][0]["action"] == "toggle_fullscreen"
 
 
+def _offset_buttons(widget):
+    """Кнопки трима по подписи (msgid)."""
+    from PySide6.QtWidgets import QPushButton
+
+    return {button.text(): button for button in widget.findChildren(QPushButton)}
+
+
+def test_timeline_form_has_audio_sync_and_sync_offset(qapp):
+    """Форма таймлайна: режим аудио-синхронизации и трим доезжают до диалога."""
+    component = {
+        "name": "bs",
+        "type": "beats_stream_timeline",
+        "bpm": 120.0,
+        "ticks_in_beat": 10,
+        "audio_sync": "phase",
+        "sync_offset_ms": 7.5,
+        "patterns": {"p1": [1, 0]},
+        "flow": ["p1"],
+        "hooks": {},
+    }
+    dialog = ComponentEditDialog(component)
+    assert dialog._editor_widgets["audio_sync"].currentData() == "phase"
+    offset = dialog._editor_widgets["sync_offset_ms"]
+    assert offset.value() == 7.5
+
+    buttons = _offset_buttons(offset)
+    buttons["Late (+5 ms)"].click()
+    assert offset.value() == 12.5
+    buttons["Early (−5 ms)"].click()
+    assert offset.value() == 7.5
+    buttons["Reset 0"].click()
+    assert offset.value() == 0.0
+
+    dialog._accept()
+    assert dialog.result_component["audio_sync"] == "phase"
+    assert dialog.result_component["sync_offset_ms"] == 0.0
+
+
+def test_timeline_form_defaults_audio_sync_off(qapp):
+    """Старый конфиг без новых полей: форма показывает дефолты, а не пустоту."""
+    component = {
+        "name": "bs",
+        "type": "beats_stream_timeline",
+        "bpm": 120.0,
+        "ticks_in_beat": 10,
+        "patterns": {"p1": [1, 0]},
+        "flow": ["p1"],
+        "hooks": {},
+    }
+    dialog = ComponentEditDialog(component)
+    dialog._accept()
+    assert dialog.result_component["audio_sync"] == "off"
+    assert dialog.result_component["sync_offset_ms"] == 0.0
+
+
+def test_new_timeline_component_defaults_include_audio_sync():
+    """Дефолты нового компонента в редакторе: поля синхронизации заведены."""
+    from app.lib.component.ui.config_editor.dialogs import _DEFAULT_FIELDS
+
+    defaults = _DEFAULT_FIELDS["beats_stream_timeline"]
+    assert defaults["audio_sync"] == "off"
+    assert defaults["sync_offset_ms"] == 0.0
+
+
 def test_form_ui_main_extra_main_window_keys_preserved(qapp):
     component = {
         "name": "ui",

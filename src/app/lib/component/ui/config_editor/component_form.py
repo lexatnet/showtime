@@ -39,6 +39,7 @@ from .hooks_editor import HooksEditor
 from .path_input import PathInput
 from .patterns_editor import PatternsFlowEditor
 from .shortcuts_editor import ShortcutsEditor
+from .sync_offset_input import SyncOffsetInput
 
 
 @dataclass
@@ -46,7 +47,9 @@ class FieldSpec:
     """Декларация редактируемого поля компонента."""
 
     key: str
-    kind: str  # "str" | "int" | "float" | "bool" | "strlist" | "path" | "choice" | "device"
+    # "str" | "int" | "float" | "bool" | "strlist" | "path" | "choice"
+    # | "device" | "sync_offset"
+    kind: str
     label: str
     default: Any = None
     # для kind="path": режим диалога ("dir"|"file") и фильтр имён файлов
@@ -66,6 +69,18 @@ FIELD_SPECS: dict[str, list[FieldSpec]] = {
     "beats_stream_timeline": [
         FieldSpec("bpm", "float", "BPM", default=120.0),
         FieldSpec("ticks_in_beat", "int", "Ticks per beat", default=10),
+        FieldSpec(
+            "audio_sync",
+            "choice",
+            "Audio sync",
+            default="off",
+            choices=[
+                ("off", "Off — timeline tempo only"),
+                ("tempo", "Tempo — measured BPM, no phase"),
+                ("phase", "Phase — measured tempo and phase"),
+            ],
+        ),
+        FieldSpec("sync_offset_ms", "sync_offset", "Sync offset", default=0.0),
     ],
     "audio_stream": [
         FieldSpec(
@@ -274,6 +289,8 @@ class ComponentEditDialog(QDialog):
             return combo
         if spec.kind == "device":
             return AudioDeviceInput(str(value) if value else None)
+        if spec.kind == "sync_offset":
+            return SyncOffsetInput(float(value) if value is not None else 0.0)
         if spec.kind == "path":
             return PathInput(
                 str(value) if value is not None else "",
@@ -298,6 +315,8 @@ class ComponentEditDialog(QDialog):
                 values[spec.key] = editor.currentData()
             elif spec.kind == "device":
                 values[spec.key] = editor.value()
+            elif spec.kind == "sync_offset":
+                values[spec.key] = float(editor.value())
             elif spec.kind == "path":
                 values[spec.key] = editor.text()
             else:

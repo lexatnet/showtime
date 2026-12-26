@@ -1125,6 +1125,15 @@ class MainWindow(QMainWindow):
         if self.bpm_info_widget:
             self.bpm_info_widget.on_bpm_updated(bpm=bpm)
 
+    def on_bpm_measured(self, bpm: float) -> None:
+        """Пробросить измеренный BPM (phase) в виджет BPM.
+
+        Args:
+            bpm: Измеренный темп аудио.
+        """
+        if self.bpm_info_widget:
+            self.bpm_info_widget.set_measured(bpm)
+
     def _show_bpm(self, bpm: float | None) -> None:
         """Показать BPM в виджете BPM (общий хелпер обработчиков состояния).
 

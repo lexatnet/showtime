@@ -42,6 +42,8 @@ _DEFAULT_FIELDS: dict[str, dict[str, Any]] = {
     ComponentType.BEATS_STREAM_TIMELINE.value: {
         "bpm": 120.0,
         "ticks_in_beat": 10,
+        "audio_sync": "off",
+        "sync_offset_ms": 0.0,
         "patterns": {},
         "flow": [],
         "hooks": {},

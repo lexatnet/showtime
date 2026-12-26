@@ -212,6 +212,9 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
             channel.signal_bpm_updated.connect(
                 self.on_signal_beats_stream_control_bpm_updated
             )
+            channel.signal_bpm_measured.connect(
+                self.on_signal_beats_stream_control_bpm_measured
+            )
             self._beats_stream_control_channel = channel
         return self._beats_stream_control_channel
 
@@ -370,6 +373,10 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
     def on_signal_beats_stream_control_bpm_updated(self, bpm: float) -> None:
         """Пробросить обновление BPM в окно."""
         self.ui_main_window.on_bpm_updated(bpm)
+
+    def on_signal_beats_stream_control_bpm_measured(self, bpm: float) -> None:
+        """Пробросить измеренный BPM (phase) в окно."""
+        self.ui_main_window.on_bpm_measured(bpm)
 
     def on_signal_metadata_metadata(self, data: GetMetadataResponse):
         """Принять загруженные метаданные."""

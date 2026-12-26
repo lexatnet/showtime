@@ -496,3 +496,35 @@ msgstr "Чтение списка устройств захвата WASAPI…"
 
 msgid "Re-read the WASAPI capture device list"
 msgstr "Перечитать список устройств захвата WASAPI"
+
+# --- таймлайн: режим синхронизации с аудио (component_form.py) ---
+msgid "Audio sync"
+msgstr "Синхронизация с аудио"
+
+msgid "Off — timeline tempo only"
+msgstr "Off — только темп таймлайна"
+
+msgid "Tempo — measured BPM, no phase"
+msgstr "Tempo — измеренный BPM без фазы"
+
+msgid "Phase — measured tempo and phase"
+msgstr "Phase — измеренные темп и фаза"
+
+msgid "Sync offset"
+msgstr "Сдвиг синхронизации"
+
+msgid "Late (+5 ms)"
+msgstr "Опаздывают (+5 мс)"
+
+msgid "Early (−5 ms)"
+msgstr "Спешат (−5 мс)"
+
+msgid "Reset 0"
+msgstr "Сброс 0"
+
+msgid "Beats lag behind the music — increase the offset by {step} ms"
+msgstr "Биты опаздывают относительно музыки — увеличьте сдвиг на {step} мс"
+
+msgid "Beats run ahead of the music — decrease the offset by {step} ms"
+msgstr "Биты спешат относительно музыки — уменьшите сдвиг на {step} мс"
+

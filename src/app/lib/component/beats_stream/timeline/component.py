@@ -45,6 +45,10 @@ PHASE_LATE_MS = 20.0
 # переслать измеренный BPM в UI только при заметном изменении, иначе надпись
 # мигает на каждом бите
 MEASURED_BPM_EPSILON = 0.05
+# и не чаще раза в секунду: каждое обновление — перерисовка оверлея
+MEASURED_BPM_PUSH_INTERVAL_S = 1.0
+# порог заметности для UI и для пере-базирования темпа в tempo-режиме
+BPM_PUSH_EPSILON = 0.3
 
 
 def create_pattern(name: str, pattern_config: PatternConfig):
@@ -76,6 +80,12 @@ class TimelineBeatsStreamComponent(
         self._status = Status.PAUSED
         self._elapsed = QElapsedTimer()
         self._scheduler = TickScheduler(interval_ms=self.timer_interval.milliseconds)
+        # заданный темп: конфиг или последний ручной set_bpm (в phase —
+        # «временное пере-базирование», D7); измеренный темп едет отдельно
+        self._base_bpm: float | None = None
+        # троттлинг сигнала измеренного BPM в UI
+        self._last_measured_bpm: float | None = None
+        self._last_measured_push_s: float = 0.0
 
     def connect_channel(self, role: ConnectionRole, channel) -> bool:
         if isinstance(channel, BeatsStreamTimelineControlChannel):
@@ -125,6 +135,8 @@ class TimelineBeatsStreamComponent(
         self._last_audio_beat = timing
         if self.phase_sync:
             self._feed_phase_clock(timing)
+        elif self.audio_sync == "tempo":
+            self._feed_tempo(timing)
         if self.logger.isEnabledFor(logging.DEBUG):
             self.logger.debug(
                 "audio beat: t_beat_ns=%d bpm=%.2f accent=%.2f",
@@ -186,14 +198,39 @@ class TimelineBeatsStreamComponent(
             self._schedule_next_beat()
 
     def _apply_measured_bpm(self, bpm: float) -> None:
-        """Записать BPM без перезапуска якоря (phase-режим)."""
+        """Записать BPM без перезапуска якоря (phase-режим).
+
+        Применённое значение — состояние таймлайна; в UI измеренный темп
+        уходит отдельным сигналом `signal_bpm_measured` с троттлингом
+        (не чаще раза в секунду и только при изменении больше 0.3 BPM):
+        иначе надпись мигает на каждом бите и добавляет перерисовку.
+        """
         self.logger.debug("measured bpm %.2f (was %.2f)", bpm, self.bpm.value)
         self.bpm.value = bpm
+        now_s = time.monotonic()
+        if self._last_measured_bpm is not None:
+            if abs(bpm - self._last_measured_bpm) <= BPM_PUSH_EPSILON:
+                return
+            if now_s - self._last_measured_push_s < MEASURED_BPM_PUSH_INTERVAL_S:
+                return
+        self._last_measured_bpm = bpm
+        self._last_measured_push_s = now_s
         self.send(
             self.beats_stream_control_channel,
-            self.beats_stream_control_channel.signal_bpm_updated,
+            self.beats_stream_control_channel.signal_bpm_measured,
             bpm,
         )
+
+    def _feed_tempo(self, timing: BeatTiming) -> None:
+        """tempo-режим: измеренный BPM применяется с клэмпом, фазы нет.
+
+        Клэмп `bpm_min..bpm_max` — защита от мусорных детекций (D9); порог
+        заметности — чтобы не перезапускать якорь тик-цикла на каждом бите.
+        """
+        bpm = max(self.config.bpm_min, min(timing.bpm, self.config.bpm_max))
+        if abs(bpm - self.bpm.value) < BPM_PUSH_EPSILON:
+            return
+        self.set_bpm(bpm=bpm)
 
     # --- эмиссия по сетке клока ------------------------------------------
 
@@ -433,6 +470,12 @@ class TimelineBeatsStreamComponent(
             # якорь не перезапускается: сетка клока продолжает фазу, а точки,
             # прошедшие на паузе, `next_beat_ns` пропускает без догона пачкой
             self.status = Status.STARTED
+            # базовый темп в UI: измеренный придёт отдельным сигналом
+            self.send(
+                self.beats_stream_control_channel,
+                self.beats_stream_control_channel.signal_bpm_updated,
+                self.base_bpm,
+            )
             self._schedule_next_beat()
             return
         self.logger.info("start")
@@ -483,7 +526,22 @@ class TimelineBeatsStreamComponent(
             )
         return self._bpm
 
+    @property
+    def base_bpm(self) -> float:
+        """Заданный темп: из конфига либо последний ручной `set_bpm`.
+
+        В phase измеренный темп живёт отдельно (`beat_clock.bpm`) и
+        показывается в UI рядом с базовым; в off/tempo значения совпадают
+        (tempo сам пишет применённый темп в базовый).
+        """
+        if self._base_bpm is None:
+            return self.config.bpm
+        return self._base_bpm
+
     def set_bpm(self, bpm: float):
+        # заданный темп пере-базирует и состояние, и «базу» для UI: измеренный
+        # темп в phase вернёт своё значение из следующей серии битов (D7)
+        self._base_bpm = bpm
         if self.phase_sync:
             # phase (D7): ручной темп пере-базирует период клока, но не трогает
             # якорь сетки; серия измеренных битов вернёт измеренный темп

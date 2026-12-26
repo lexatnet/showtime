@@ -407,3 +407,149 @@ def test_follow_bpm_reads_as_tempo(qapp):
     )
     assert component.audio_sync == "tempo"
     assert not component.phase_sync
+
+
+# --- два BPM в UI: заданный и измеренный (этап 4b) --------------------------
+
+
+def test_phase_mode_without_sync_offset_loads():
+    """Схема: `phase` без `sync_offset_ms` грузится, дефолт 0."""
+    schema = TimelineComponentConfigSchema()
+    loaded = schema.load(_base_config(audio_sync="phase"))
+    assert loaded.audio_sync == "phase"
+    assert loaded.sync_offset_ms == 0.0
+
+
+def test_schema_sync_offset_rejects_non_number():
+    """Схема: нечисловой `sync_offset_ms` падает с путём до поля."""
+    schema = TimelineComponentConfigSchema()
+    with pytest.raises(ValidationError) as error:
+        schema.load(_base_config(sync_offset_ms="five"))
+    assert "sync_offset_ms" in str(error.value)
+
+
+def _standalone_timeline(
+    qapp,
+    *,
+    audio_sync: str = "off",
+    bpm: float = TIMELINE_BPM,
+    bpm_min: float = 90.0,
+    bpm_max: float = 150.0,
+    follow_bpm: bool = False,
+):
+    """Таймлайн без Host: свой канал битов и control-линк для сигналов в UI."""
+    from app.lib.channel.beats_stream import BeatsStreamChannel
+    from app.lib.channel.beats_stream_control import BeatsStreamControlChannel
+    from app.lib.channel.connection_role import ConnectionRole
+    from app.lib.component.beats_stream.timeline.component import (
+        TimelineBeatsStreamComponent,
+    )
+    from app.lib.dto.component.beats_stream.timeline.config import (
+        PatternConfig,
+        TimelineBeatsStreamComponentConfig,
+    )
+    from app.lib.dto.connection.envelope import unwrap
+
+    component = TimelineBeatsStreamComponent(
+        parent=qapp,
+        config=TimelineBeatsStreamComponentConfig(
+            name="tl",
+            type="beats_stream_timeline",  # type: ignore[arg-type]
+            bpm=bpm,
+            bpm_min=bpm_min,
+            bpm_max=bpm_max,
+            audio_sync=audio_sync,
+            follow_bpm=follow_bpm,
+            patterns={"p1": PatternConfig(name="p1", structure=[1, 1, 1, 1])},
+            flow=["p1"],
+            hooks={},
+        ),
+    )
+    beats_link = BeatsStreamChannel(parent=qapp, objectName="link")
+    component.connect_channel(role=ConnectionRole.SOURCE, channel=beats_link)
+    beats_link.mark_linking_complete()
+    # приёмник control — как UI в бою; слоты получают развёрнутый payload
+    control = BeatsStreamControlChannel(parent=qapp, objectName="control-link")
+    component.connect_channel(role=ConnectionRole.TARGET, channel=control)
+    control.mark_linking_complete()
+    received: dict[str, list[float]] = {"bpm_updated": [], "bpm_measured": []}
+    control.signal_bpm_updated.connect(
+        lambda payload: received["bpm_updated"].append(unwrap(payload))
+    )
+    control.signal_bpm_measured.connect(
+        lambda payload: received["bpm_measured"].append(unwrap(payload))
+    )
+    return component, received
+
+
+def test_phase_bpm_measured_goes_on_own_signal(qapp):
+    """Phase: измеренный темп едет `bpm_measured`, а не `bpm_updated`."""
+    component, received = _standalone_timeline(qapp, audio_sync="phase")
+    try:
+        component.start()
+        # база для UI — заданный темп; измеренный придёт своим сигналом
+        assert received["bpm_updated"] == [TIMELINE_BPM]
+        assert received["bpm_measured"] == []
+
+        component._apply_measured_bpm(SYNTH_BPM)
+        assert received["bpm_measured"] == [SYNTH_BPM]
+        assert received["bpm_updated"] == [TIMELINE_BPM]
+        assert component.bpm.value == pytest.approx(SYNTH_BPM)
+        assert component.base_bpm == pytest.approx(TIMELINE_BPM)
+    finally:
+        component.stop()
+
+
+def test_phase_bpm_measured_is_throttled(qapp):
+    """Phase: сигнал не чаще раза в секунду и только при изменении >0.3 BPM."""
+    component, received = _standalone_timeline(qapp, audio_sync="phase")
+    try:
+        component.start()
+        component._apply_measured_bpm(SYNTH_BPM)
+        # мелочь меньше порога — не пересылаем
+        component._apply_measured_bpm(SYNTH_BPM + 0.2)
+        assert received["bpm_measured"] == [SYNTH_BPM]
+        # заметное изменение, но раньше секунды — тоже нет
+        component._apply_measured_bpm(SYNTH_BPM + 4.0)
+        assert received["bpm_measured"] == [SYNTH_BPM]
+        assert component.bpm.value == pytest.approx(SYNTH_BPM + 4.0)
+        # через секунду тот же темп наконец доезжает
+        time.sleep(1.05)
+        component._apply_measured_bpm(SYNTH_BPM + 4.0)
+        assert received["bpm_measured"] == [SYNTH_BPM, SYNTH_BPM + 4.0]
+    finally:
+        component.stop()
+
+
+def test_tempo_applies_measured_bpm_with_clamp(qapp):
+    """Tempo: измеренный BPM применяется с клэмпом `bpm_min..bpm_max`, фаз нет."""
+    component, received = _standalone_timeline(qapp, audio_sync="tempo")
+    try:
+        component.on_signal_audio_beat(BeatTiming(t_beat_ns=0, bpm=300.0, accent=0.5))
+        assert component.bpm.value == pytest.approx(component.config.bpm_max)
+        assert received["bpm_updated"] == [component.config.bpm_max]
+
+        # изменение меньше 0.3 BPM — тик-цикл не перезапускается
+        component.on_signal_audio_beat(BeatTiming(t_beat_ns=0, bpm=149.9, accent=0.5))
+        assert received["bpm_updated"] == [component.config.bpm_max]
+
+        component.on_signal_audio_beat(BeatTiming(t_beat_ns=0, bpm=30.0, accent=0.5))
+        assert component.bpm.value == pytest.approx(component.config.bpm_min)
+        assert received["bpm_updated"][-1] == component.config.bpm_min
+        # в tempo измеренный — это и есть темп: отдельного сигнала нет
+        assert received["bpm_measured"] == []
+    finally:
+        component.stop()
+
+
+def test_off_mode_ignores_measurements(qapp):
+    """Off: измеренные биты копятся, темп не меняется, сигналов нет."""
+    component, received = _standalone_timeline(qapp, audio_sync="off")
+    try:
+        component.on_signal_audio_beat(BeatTiming(t_beat_ns=0, bpm=137.0, accent=0.5))
+        assert component.bpm.value == pytest.approx(TIMELINE_BPM)
+        assert received == {"bpm_updated": [], "bpm_measured": []}
+        assert component.last_audio_beat is not None
+    finally:
+        component.stop()
+

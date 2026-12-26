@@ -28,6 +28,10 @@ class BpmInfo(BaseLayoutWidget):
         self._opacity = opacity
         self._palette: QPalette | None = None
         self._bpm_display: LabelText | None = None
+        # заданный темп (конфиг или tap tempo) и измеренный аудио: в
+        # off/tempo измеренный не приходит — показывается одно число
+        self._base_bpm: float | None = None
+        self._measured_bpm: float | None = None
 
         #  "prefers to be small"
         # self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Maximum)
@@ -70,8 +74,34 @@ class BpmInfo(BaseLayoutWidget):
         self.show_bpm(bpm)
 
     def show_bpm(self, bpm: float) -> None:
-        """Показать значение BPM (публичный метод вместо прямого доступа к bpm_display)."""
-        self.bpm_display.setValue(str(bpm))
+        """Показать заданный BPM (публичный метод вместо прямого доступа к bpm_display)."""
+        self._base_bpm = bpm
+        self._refresh()
+
+    def set_measured(self, bpm: float) -> None:
+        """Показать измеренный аудио BPM рядом с заданным.
+
+        Появляется только в phase-режиме: в off/tempo измеренный темп в UI
+        не приходит и надпись остаётся одним числом.
+        """
+        self._measured_bpm = bpm
+        self._refresh()
+
+    def clear_measured(self) -> None:
+        """Убрать измеренный BPM (лок потерян, режим без фазы)."""
+        self._measured_bpm = None
+        self._refresh()
+
+    def _refresh(self) -> None:
+        """Перерисовать надпись: «заданный / измеренный» либо одно число."""
+        if self._measured_bpm is None:
+            if self._base_bpm is not None:
+                self.bpm_display.setValue(str(self._base_bpm))
+            return
+        if self._base_bpm is None:
+            self.bpm_display.setValue(f"{self._measured_bpm:.1f}")
+            return
+        self.bpm_display.setValue(f"{self._base_bpm} / {self._measured_bpm:.1f}")
 
 
 __all__ = ["BpmInfo"]

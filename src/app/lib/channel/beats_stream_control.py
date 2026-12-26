@@ -42,7 +42,9 @@ class BeatsStreamControlChannel(BaseChannel["BeatsStreamControlChannel"]):
     - SOURCE_TO_TARGET — запросы UI: ``signal_get_state``,
       ``signal_action``, ``signal_set_bpm`` (эмитит UI);
     - TARGET_TO_SOURCE — ответы генератора: ``signal_state``,
-      ``signal_status_updated``, ``signal_bpm_updated``.
+      ``signal_status_updated``, ``signal_bpm_updated`` (заданный/базовый
+      темп), ``signal_bpm_measured`` (измеренный темп аудио, только
+      phase-режим).
     """
 
     signal_get_state = Signal()  # без payload: запрос состояния
@@ -51,6 +53,9 @@ class BeatsStreamControlChannel(BaseChannel["BeatsStreamControlChannel"]):
     signal_action = Signal(object)  # BeatsStreamControlActionData
     signal_set_bpm = Signal(object)  # float: ручной/измеренный темп
     signal_bpm_updated = Signal(object)  # float: применённый темп
+    # измеренный темп аудио (phase): отдельный сигнал, чтобы UI показывал
+    # заданный и измеренный темп рядом, а не «кто последний»
+    signal_bpm_measured = Signal(object)  # float: измеренный темп
 
     signal_decl = [
         SignalDecl("signal_get_state", SignalDirection.SOURCE_TO_TARGET, False),
@@ -71,6 +76,9 @@ class BeatsStreamControlChannel(BaseChannel["BeatsStreamControlChannel"]):
         ),
         SignalDecl("signal_set_bpm", SignalDirection.SOURCE_TO_TARGET, True, float),
         SignalDecl("signal_bpm_updated", SignalDirection.TARGET_TO_SOURCE, True, float),
+        SignalDecl(
+            "signal_bpm_measured", SignalDirection.TARGET_TO_SOURCE, True, float
+        ),
     ]
 
     def __init__(
