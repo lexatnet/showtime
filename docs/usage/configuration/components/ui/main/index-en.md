@@ -213,6 +213,10 @@ Example: a portrait slide in the `fit_blur_bg` mode - the borders show the enlar
 - `background_color` - fill color of the empty borders for the `fit_color_bg` mode (string, e.g. `"#101010"`). Default: `"#000000"`.
 - `blur_radius` - defocus radius of the background copy for the `fit_blur_*` modes. Default: `30.0`.
 
+In the `fit_blur_*` modes the background copy is not computed at show time: it is prepared in a background thread together with the image (immediately on receiving the prediction of the next show, see [`slides_stream`](../../slides_stream/base/index-en.md#show-deadline-t_due)) and cached by the triple "slide, display area size, `blur_radius`". Resizing the window or changing the radius invalidates the entries and the background is recomputed. If the background is not ready for the show (the first slide, no prediction, the size changed at the moment of the transition), it is computed on the spot: the slide is shown as usual, only the deadline accuracy is lost.
+
+The total size of prepared backgrounds is limited to 128 MB: the oldest entries are evicted on overflow, so memory does not grow with the length of the show. In the acceptance run (5120x1354 window, `fit_blur_bg`, `blur_radius` 30) the frame is on screen 10 ms after the show deadline (median), and no later than 12 ms in 95 % of the shows; at 1600x922 - 6 and 9 ms.
+
 An invalid `scale_mode` value is rejected at config load. The section is optional: without it the `fit` mode with a black background is used.
 
 ### `overlay`

@@ -27,7 +27,14 @@ Both slide stream events are timing events: they carry the `t_due` deadline (a `
 - For a slide the deadline is the moment it must be on screen: the beat grid point (`Beat.t_ns`).
 - For a prediction it is the deadline of the next show: the next grid point (`Beat.next_ns`). It is duplicated in the `SlidesStreamPredictionData.t_due_ns` payload because the receiver never sees the envelope.
 
-What the UI does with the prediction deadline: candidate decoding is scheduled not at the beat but ahead of the deadline — no later than `t_due − 20 ms` (the estimate of showing: putting on the scene, blur background, painting). The actual preparation time is compared with the deadline and goes into the "prepared in time / late" counters.
+What the UI does with the prediction deadline: candidates are prepared in advance and in a background thread, not at the beat.
+
+- The candidate image is decoded no later than `t_due − 20 ms` (the estimate of showing: putting on the scene and painting).
+- The blurred background of the `fit_blur_*` modes is computed immediately on receiving the prediction: the computation costs 20–30 ms and does not fit into the 20 ms window before the deadline. The background is cached by the triple "slide, display area size, blur radius", the total size is limited to 128 MB with the oldest entries evicted.
+
+The actual preparation time of the image is compared with the deadline and goes into the "prepared in time / late" counters. A background cache miss is not an error: the background is computed synchronously at show time, the slide is shown, and the miss is visible in a separate counter. This happens on the first slide, without a prediction, and when the window size changes at the moment of a transition.
+
+Latency acceptance (`fit_blur_bg`, radius 30): median "frame − deadline" ≤ 20 ms, p95 ≤ 35 ms, the synchronous part of the show ≤ 3 ms, no GUI thread pauses above 100 ms. Measured under xvfb on a live window (the viewport's `QEvent.Paint`): 5120x1354 — the show starts 2 ms after the deadline, the synchronous part is 0.7 ms, the frame is on screen after 10 ms (p95 12, max 12); 1600x922 — 6 ms (p95 9); the `fit` mode at 5120x1354 — 10 ms (p95 11). The numbers come from a software rasterizer: they describe preparation and the moment of Paint, not the cost of GPU composition.
 
 Late policy: the slide is shown immediately even if the deadline has passed (not showing a new slide is worse than showing it later), and the delay is counted at the channel boundary — the `late`, `late_p95_ms`, `late_max_ms` columns of the metrics dump (`dump_channel_metrics`).
 
@@ -173,7 +180,8 @@ the `predict(slides)` function — the order in the list corresponds to the
 likelihood of showing (the first one is the most likely).
 
 Why this matters: the UI decodes candidate images in advance in a
-background thread (an LRU pixmap cache with a memory limit). If the
+background thread (an LRU pixmap cache with a memory limit) and prepares
+the blurred background of the `fit_blur_*` modes there as well. If the
 prediction comes true, the next slide is shown instantly, with no file
 read/decode delay. If not, the slide is decoded asynchronously as usual.
 
