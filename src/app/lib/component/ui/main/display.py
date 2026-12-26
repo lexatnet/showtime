@@ -30,7 +30,6 @@ from PySide6.QtGui import (
 # pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import (
     QFrame,
-    QGraphicsBlurEffect,
     QGraphicsPixmapItem,
     QGraphicsScene,
     QGraphicsView,
@@ -42,16 +41,17 @@ from app.lib.dto.component.ui.main.config import (
     MainUIDisplayConfig,
     MainUIDisplayScaleMode,
 )
+from app.lib.util import blur
 from app.lib.util.slide_pixmap_cache import SlidePixmapCache
 
 logger = logging.getLogger(__name__)
 
-#: Размытие фона считается один раз на слайд: полный QGraphicsBlurEffect в
-#: живой сцене Qt пересчитывает на каждой перерисовке (4K-слайд — сотни мс,
-#: замеры в skills/showtime-ui-performance). Копия уменьшается так, чтобы её
-#: ширина была около BLUR_MIN_WIDTH: цена падает, картинка не меняется
-#: (на 5120x1354 разница с полным размытием — mean <1/255).
-BLUR_MIN_WIDTH = 800
+#: Размытие фона считается один раз на слайд и — если кандидат известен
+#: заранее — в worker'е (``SlidePixmapCache.prepare_background``): в GUI-потоке
+#: оно стоит 15–20 мс и выбивает смену слайда из срока ``t_due``. Считать
+#: приходится на уменьшенной копии; геометрия и делитель живут в
+#: ``app.lib.util.blur`` вместе с самим алгоритмом.
+BLUR_MIN_WIDTH = blur.BLUR_MIN_WIDTH
 
 #: Оценка показа слайда: от «картинка декодирована» до «картинка на экране»,
 #: мс (постановка на сцену, размытие фона, отрисовка). Медиана `display_slide`
@@ -63,82 +63,28 @@ RENDER_LEAD_MS = 20.0
 _NS_PER_MS = 1_000_000
 
 
-def _blur_divisor(target: QSize) -> int:
-    """Во сколько раз уменьшить копию перед размытием под этот размер."""
-    return max(2, min(8, round(target.width() / BLUR_MIN_WIDTH)))
-
-
 def render_blurred_background(source: QPixmap, target: QSize, radius: float) -> QPixmap:
-    """Однократно размыть фон под размер дисплея.
+    """Размыть фон под размер дисплея (GUI-поток, путь промаха кеша).
 
-    Копия уменьшается в ``BLUR_SOURCE_DIVISOR`` раз с пропорциональным
-    радиусом, размывается ``QGraphicsBlurEffect`` в локальной сцене и
-    растягивается обратно по покрытию (с обрезкой по центру) — визуально
-    как полное размытие, но цена — единицы мс вместо сотен.
+    Основной путь — заранее посчитанный фон из ``SlidePixmapCache``
+    (``app.lib.util.blur.blurred_background_image`` в worker'е). Эта функция
+    нужна, когда кандидат не готовился: слайд показан без предсказания,
+    сменился размер окна или радиус. Алгоритм тот же самый — одна реализация
+    размытия на оба пути.
 
     Args:
-        source: исходный pixmap слайда (может быть 4K).
+        source: исходный pixmap слайда (может быть 4K/5K).
         target: размер области дисплея, под который готовится фон.
         radius: радиус размытия в пикселях дисплея.
 
     Returns:
-        Pixmap размера ``target`` (ARGB) или пустой pixmap, если исходник
-        пуст или размер области нулевой.
+        Pixmap размера ``target`` (ARGB32 premultiplied) или пустой pixmap,
+        если исходник пуст или размер области нулевой.
     """
     if source.isNull() or target.isEmpty():
         return QPixmap()
-    divisor = _blur_divisor(target)
-    small = QSize(
-        max(1, target.width() // divisor),
-        max(1, target.height() // divisor),
-    )
-    cover = source.scaled(
-        small,
-        Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-        Qt.TransformationMode.SmoothTransformation,
-    )
-
-    scene = QGraphicsScene()
-    item = QGraphicsPixmapItem(cover)
-    effect = QGraphicsBlurEffect()
-    effect.setBlurRadius(max(0.0, radius) / divisor)
-    effect.setBlurHints(QGraphicsBlurEffect.BlurHint.QualityHint)
-    item.setGraphicsEffect(effect)
-    scene.addItem(item)
-    scene.setSceneRect(QRectF(0, 0, cover.width(), cover.height()))
-
-    # фон прозрачный по краям (как эффект в сцене): кисть вьюпорта
-    # проступает через затухание размытия
-    image = QImage(cover.size(), QImage.Format.Format_ARGB32_Premultiplied)
-    image.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(image)
-    scene.render(
-        painter,
-        QRectF(0, 0, cover.width(), cover.height()),
-        scene.sceneRect(),
-    )
-    painter.end()
-
-    scaled = image
-    # обрезаем копию под пропорции дисплея ДО увеличения: иначе
-    # KeepAspectRatioByExpanding растит втрое больше пикселей, чем нужно
-    # (обрезка такого кадра на 5120x1354 стоит ещё ~23 мс)
-    aspect = target.width() / max(1, target.height())
-    width = scaled.width()
-    height = scaled.height()
-    if width / max(1, height) > aspect:
-        width = max(1, round(height * aspect))
-    else:
-        height = max(1, round(width / aspect))
-    left = max(0, (scaled.width() - width) // 2)
-    top = max(0, (scaled.height() - height) // 2)
-    cropped = scaled.copy(left, top, width, height)
     return QPixmap.fromImage(
-        cropped.scaled(
-            target,
-            Qt.AspectRatioMode.IgnoreAspectRatio,
-            Qt.TransformationMode.SmoothTransformation,
-        )
+        blur.blurred_background_image(source.toImage(), target, radius)
     )
 
 
@@ -171,6 +117,10 @@ class Display(QWidget):
         #: сколько кандидатов декодировано до срока показа и сколько позже
         self.prepared_in_time = 0
         self.prepared_late = 0
+        #: путь слайда, который сейчас на сцене (ключ кеша размытого фона)
+        self._current_path: str | None = None
+        #: сколько показов не нашли готовый фон и считали его на месте
+        self.background_misses = 0
 
     @property
     def scale_mode(self) -> MainUIDisplayScaleMode:
@@ -212,6 +162,7 @@ class Display(QWidget):
         counter внутри кеша).
         """
         logger.info("Display slide %s", slide)
+        self._current_path = slide.path
         pixmap = self._pixmap_cache.get(slide.path, on_ready=self._display_pixmap)
         if pixmap is not None:
             self._display_pixmap(pixmap)
@@ -238,7 +189,9 @@ class Display(QWidget):
             MainUIDisplayScaleMode.FIT_BLUR_MIRROR_BG,
             MainUIDisplayScaleMode.FIT_BLUR_GRADIENT_BG,
         ):
-            self._background_pixmap_item = self._create_blur_background_item(pixmap)
+            self._background_pixmap_item = self._create_blur_background_item(
+                pixmap, self._blur_background(pixmap)
+            )
 
         self._pixmap_item = QGraphicsPixmapItem(pixmap)
         self.scene.addItem(self._pixmap_item)
@@ -262,9 +215,15 @@ class Display(QWidget):
         """
         if not paths:
             return
+        # фон стоит десятки мс, поэтому считается сразу, как только кандидат
+        # известен: к дедлайну (t_due − RENDER_LEAD_MS) воркеру осталось бы 20 мс
+        background = self._background_spec()
+        if background is not None:
+            viewport, radius = background
+            self._pixmap_cache.prepare_background(paths, viewport, radius)
         if t_due_ns is None:
             self._cancel_pending_prepare()
-            self._run_prepare(paths)
+            self._run_prepare(paths, background)
             return
         due_ns = int(t_due_ns)
         for path in paths:
@@ -273,7 +232,7 @@ class Display(QWidget):
         delay_ns = start_ns - time.monotonic_ns()
         if delay_ns <= 0:
             self._cancel_pending_prepare()
-            self._run_prepare(paths)
+            self._run_prepare(paths, background)
             return
         self._pending_prepare = list(paths)
         timer = self.prepare_timer
@@ -308,9 +267,30 @@ class Display(QWidget):
         if paths:
             self._run_prepare(paths)
 
-    def _run_prepare(self, paths: list[str]) -> None:
+    def _run_prepare(
+        self,
+        paths: list[str],
+        background: tuple[QSize, float] | None = None,
+    ) -> None:
         """Поставить кандидатов в фоновый декод."""
-        self._pixmap_cache.prepare(paths, on_ready=self._on_prepared)
+        self._pixmap_cache.prepare(
+            paths, on_ready=self._on_prepared, background=background
+        )
+
+    def _background_spec(self) -> tuple[QSize, float] | None:
+        """Параметры размытого фона для подготовки или None, если он не нужен."""
+        if self.scale_mode not in (
+            MainUIDisplayScaleMode.FIT_BLUR_BG,
+            MainUIDisplayScaleMode.FIT_BLUR_MIRROR_BG,
+            MainUIDisplayScaleMode.FIT_BLUR_GRADIENT_BG,
+        ):
+            return None
+        viewport = self.view.viewport().size()
+        if viewport.width() <= 0 or viewport.height() <= 0:
+            return None
+        return QSize(viewport.width(), viewport.height()), float(
+            self._display_config.blur_radius
+        )
 
     def _on_prepared(self, path: str, ok: bool) -> None:
         """Кандидат декодирован (GUI-поток): сверить со сроком показа."""
@@ -413,17 +393,42 @@ class Display(QWidget):
     # Blur-фоны
     # ------------------------------------------------------------------
 
-    def _create_blur_background_item(self, pixmap: QPixmap) -> QGraphicsPixmapItem:
+    def _blur_background(self, pixmap: QPixmap) -> QPixmap:
+        """Размытый фон слайда: из кеша подготовки, иначе посчитать на месте.
+
+        Кеш адресуется (путь слайда, размер области дисплея, радиус): фон
+        готовит worker к ``t_due − RENDER_LEAD_MS``, а промах (слайд без
+        предсказания, смена размера окна) стоит 15–20 мс прямо на показе.
+        """
+        viewport = self.view.viewport().size()
+        if viewport.width() <= 0 or viewport.height() <= 0:
+            return QPixmap()
+        radius = float(self._display_config.blur_radius)
+        path = self._current_path
+        if path is not None:
+            cached = self._pixmap_cache.background(path, viewport, radius)
+            if cached is not None:
+                return QPixmap.fromImage(cached)
+            self.background_misses += 1
+            logger.debug("Blurred background miss: %s", path)
+        return render_blurred_background(pixmap, viewport, radius)
+
+    def _create_blur_background_item(
+        self, pixmap: QPixmap, background: QPixmap
+    ) -> QGraphicsPixmapItem:
         """Создать фон: один раз размытая копия, без эффекта в живой сцене.
 
-        QGraphicsBlurEffect в сцене Qt пересчитывает на каждой перерисовке
-        (сотни мс на 4K), поэтому размытие готовится заранее, а в сцене
-        лежит обычный pixmap.
+        Размытие готовится заранее (чаще всего в worker'е), в сцене лежит
+        обычный pixmap: эффект в живой сцене Qt пересчитывается на каждой
+        перерисовке. Размер и радиус запоминаются, чтобы раскладка не
+        пересчитывала готовый фон.
         """
         self._background_source = pixmap
-        self._background_size = None
-        self._background_radius = None
+        viewport = self.view.viewport().size()
+        self._background_size = QSize(viewport.width(), viewport.height())
+        self._background_radius = float(self._display_config.blur_radius)
         item = QGraphicsPixmapItem()
+        item.setPixmap(background)
         item.setZValue(-1)
         self.scene.addItem(item)
         return item

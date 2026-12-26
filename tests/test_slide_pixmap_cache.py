@@ -5,7 +5,7 @@ import time
 import pytest
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtCore import QCoreApplication
+from PySide6.QtCore import QCoreApplication, QSize
 from PySide6.QtGui import QImage, QPixmap  # pylint: disable=no-name-in-module
 
 from app.lib.util.slide_pixmap_cache import SlidePixmapCache
@@ -116,6 +116,86 @@ def test_clear_resets_cache_and_pending(tmp_path, qapp):
     _spin()
     # колбэк не вызван: запрос отменён clear'ом
     assert results == []
+
+
+def test_background_prepared_and_cached_by_size(tmp_path, qapp):
+    """prepare с фоном: размытие появляется в кеше под (путь, размер, радиус)."""
+    path = _make_png(tmp_path, "a.png", width=64, height=32)
+    cache = SlidePixmapCache()
+    size = QSize(160, 90)
+
+    cache.prepare([path], background=(size, 20.0))
+    _spin()
+
+    background = cache.background(path, size, 20.0)
+    assert isinstance(background, QImage)
+    assert background.size() == size
+    # другой размер или радиус — другой ключ, готового фона нет
+    assert cache.background(path, QSize(320, 180), 20.0) is None
+    assert cache.background(path, size, 10.0) is None
+
+
+def test_prepare_waits_for_background(tmp_path, qapp):
+    """Картинка уже в кеше, фона нет — колбэк ждёт фон, а не зовётся сразу."""
+    path = _make_png(tmp_path, "a.png", width=64, height=32)
+    cache = SlidePixmapCache()
+    cache.prepare([path])
+    _spin()
+    assert cache.get(path) is not None
+
+    size = QSize(160, 90)
+    ready: list[tuple[str, bool]] = []
+    cache.prepare(
+        [path], on_ready=lambda p, ok: ready.append((p, ok)), background=(size, 20.0)
+    )
+    _spin()
+
+    assert ready == [(path, True)]
+    assert cache.background(path, size, 20.0) is not None
+
+
+def test_prepare_background_only(tmp_path, qapp):
+    """prepare_background считает фон заранее, не трогая ожидание показа."""
+    path = _make_png(tmp_path, "a.png", width=64, height=32)
+    cache = SlidePixmapCache()
+    size = QSize(160, 90)
+
+    cache.prepare_background([path], size, 20.0)
+    _spin()
+
+    assert cache.background(path, size, 20.0) is not None
+    assert cache.get(path) is not None, "декод тоже должен попасть в кеш"
+
+
+def test_background_evicted_by_memory_limit(tmp_path, qapp):
+    """Кеш фонов ограничен по памяти: старые записи вытесняются."""
+    path = _make_png(tmp_path, "a.png", width=64, height=32)
+    cache = SlidePixmapCache(background_limit_bytes=1)
+    size = QSize(160, 90)
+
+    cache._store_background(
+        path, size, 20.0, QImage(size, QImage.Format.Format_ARGB32)
+    )  # pylint: disable=protected-access
+    assert cache.background(path, size, 20.0) is not None
+
+    cache._store_background(  # pylint: disable=protected-access
+        path, size, 30.0, QImage(size, QImage.Format.Format_ARGB32)
+    )
+    assert cache.background(path, size, 20.0) is None
+    assert cache.background(path, size, 30.0) is not None
+
+
+def test_clear_drops_backgrounds(tmp_path, qapp):
+    """Смена плейлиста сбрасывает и фоны."""
+    path = _make_png(tmp_path, "a.png", width=64, height=32)
+    cache = SlidePixmapCache()
+    size = QSize(160, 90)
+    cache.prepare_background([path], size, 20.0)
+    _spin()
+    assert cache.background(path, size, 20.0) is not None
+
+    cache.clear()
+    assert cache.background(path, size, 20.0) is None
 
 
 def test_prepare_populates_cache(tmp_path, qapp):
