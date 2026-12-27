@@ -7,6 +7,7 @@ from app.lib.config.component.schema import ComponentConfigSchema
 from app.lib.config.connection.schema import ConnectionConfigSchema
 from app.lib.config.data import ConfigDataSchema
 from app.lib.dto.component.beats_stream.timeline.config import (
+    TAP_OCTAVE_DEFAULT,
     PatternConfig,
     TimelineBeatsStreamComponentConfig,
 )
@@ -58,6 +59,57 @@ def test_beats_stream_timeline_schema():
     assert isinstance(cfg, TimelineBeatsStreamComponentConfig)
     assert cfg.patterns == {"p1": PatternConfig(name="p1", structure=[1, 0])}
     assert cfg.flow == ["p1"]
+
+
+def _timeline_params(**extra: Any) -> dict[str, Any]:
+    params: dict[str, Any] = {
+        "type": "beats_stream_timeline",
+        "name": "beats",
+        "bpm": 120.0,
+        "patterns": {"p1": [1, 0]},
+        "flow": ["p1"],
+        "hooks": {},
+    }
+    params.update(extra)
+    return params
+
+
+def test_beats_stream_timeline_tap_octave_defaults():
+    cfg = ComponentConfigSchema().load(_timeline_params())
+    assert isinstance(cfg, TimelineBeatsStreamComponentConfig)
+    assert cfg.tap_octave == TAP_OCTAVE_DEFAULT
+    assert cfg.tap_band == 0.10
+
+
+def test_tap_octave_keys_are_canonical():
+    """`2/4` и `1/2` — один уровень: схема хранит и отдаёт канон."""
+    schema = ComponentConfigSchema()
+    cfg = schema.load(_timeline_params(tap_octave={"2/4": 1.0, "3": 2.0, "1": 1.0}))
+    assert isinstance(cfg, TimelineBeatsStreamComponentConfig)
+    assert cfg.tap_octave == {"1/2": 1.0, "1": 1.0, "3": 2.0}
+    dumped = schema.dump_component(cfg)
+    assert dumped["tap_octave"] == {"1/2": 1.0, "1": 1.0, "3": 2.0}
+
+
+@pytest.mark.parametrize(
+    "tap_octave",
+    [
+        {"0.5": 1.0, "1": 1.0},  # десятичный ключ вместо дроби
+        {"1": 0.0},  # вес не положительный
+        {"1/3": 1.0},  # нет множителя «не менять уровень»
+        {"1/2": 1.0, "2/4": 1.0},  # один уровень двумя ключами
+        [],
+    ],
+    ids=["decimal", "zero-weight", "no-unit", "duplicate", "not-mapping"],
+)
+def test_tap_octave_rejects_invalid_sets(tap_octave):
+    with pytest.raises(ValidationError):
+        ComponentConfigSchema().load(_timeline_params(tap_octave=tap_octave))
+
+
+def test_tap_band_out_of_range_raises():
+    with pytest.raises(ValidationError):
+        ComponentConfigSchema().load(_timeline_params(tap_band=0.9))
 
 
 def test_ticks_in_beat_zero_raises_validation_error():

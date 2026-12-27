@@ -1,8 +1,20 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from app.lib.dto.component.base import BaseComponentConfig
 
 PatternName = str
+
+# Дефолтный набор порядков темпа по тапу: множитель к измеренному BPM → вес.
+# Множитель 1 обязан присутствовать — это «не менять уровень»; без него
+# нечем выразить «оставить как есть» при неуверенном тапе.
+TAP_OCTAVE_DEFAULT: dict[str, float] = {
+    "1/4": 1.0,
+    "1/3": 1.0,
+    "1/2": 1.0,
+    "1": 1.0,
+    "2": 1.0,
+    "3": 1.0,
+}
 
 
 @dataclass
@@ -34,3 +46,14 @@ class TimelineBeatsStreamComponentConfig(BaseComponentConfig):
     # t_emit = точка сетки − sync_offset_ms. Задержка захвата вычтена в
     # audio_stream, это отдельный винт (D13).
     sync_offset_ms: float = 0.0
+    # tap_octave: порядки темпа, которые разрешено выбрать по тапу
+    # (план tap tempo order): ключ — множитель к измеренному BPM натуральной
+    # дробью ("1/2", "3"), значение — вес в скоринге. Сетка встаёт на
+    # измеренный темп × выбранный множитель; уровень меняет только новый тап.
+    tap_octave: dict[str, float] = field(
+        default_factory=lambda: dict(TAP_OCTAVE_DEFAULT)
+    )
+    # tap_band: полоса подстройки вокруг защёлкнутого темпа, доля (0.10 =
+    # ±10 %). Внутри полосы сетка следит за музыкой, за её пределы порядок
+    # не уезжает.
+    tap_band: float = 0.10
