@@ -36,6 +36,12 @@
 непрозрачные: виджетный QGraphicsOpacityEffect вдвое резал контраст
 маркеров, поэтому не используется.
 
+Перегруз (огибающая выше ``OVERLOAD_THRESHOLD``) красит только СВОЙ участок
+волны: красный временной срез (хорда точки на всю полувысоту), а не всю
+волну. Порог с гистерезисом ``OVERLOAD_RELEASE``: без него клип на спаде
+рассыпался бы в субпиксельные столбики. Волна целиком красной не бывает —
+раньше один пик в буфере красил 6 секунд истории.
+
 Данные приходят по AUDIO_CONTROL (signal_waveform) через окно: одна
 точка-пик на чанк (~11.6 мс при 44.1 кГц/512) с временем; ёмкость буфера
 режется по времени, чтобы «6 секунд истории» были честными при любой
@@ -45,6 +51,7 @@
 import logging
 from bisect import bisect_left
 from collections import deque
+from collections.abc import Sequence
 from statistics import median
 
 # pylint: disable-next=no-name-in-module
@@ -72,7 +79,8 @@ BUFFER_SECONDS = 6.0  # длительность истории на экран�
 # граница ёмкости — буфер сам подстраивается (см. on_waveform_chunk),
 # а точная частота чанков зависит от источника
 CHUNKS_PER_SECOND = 44100 / 512
-OVERLOAD_THRESHOLD = 0.95
+OVERLOAD_THRESHOLD = 0.95  # вход в перегруз: огибающая выше — участок красный
+OVERLOAD_RELEASE = 0.90  # выход из перегруза (гистерезис), ниже — снова штатный
 TRACK_HEIGHT = 24  # высота полосы меток, px
 MARKER_WIDTH = 3.0  # ширина колонки метки, px
 CAP_WIDTH = 5.0  # ширина торца колонки, px
@@ -134,6 +142,33 @@ def position_for_time(times: list[int], t_ns: int) -> float | None:
     if right_time <= left_time:
         return float(right)
     return (right - 1) + (t_ns - left_time) / (right_time - left_time)
+
+
+def overload_mask(values: Sequence[float]) -> list[bool]:
+    """Маска участка перегруза: точка выше порога с гистерезисом.
+
+    Args:
+        values: Огибающая по порядку времени (abs-пики, 0..1).
+
+    Returns:
+        Список той же длины: ``True`` — точка в участке перегруза.
+
+    Участок открывается на ``OVERLOAD_THRESHOLD`` и держится, пока значение
+    выше ``OVERLOAD_RELEASE``: без гистерезиса спад клипа, проходящий порог
+    между двумя точками (шаг ~11.6 мс, на узком виджете это меньше пикселя),
+    рвал бы участок на отдельные столбики. Цена гистерезиса — граница
+    участка рисуется чуть шире, чем фактическое превышение.
+    """
+    mask: list[bool] = []
+    active = False
+    for value in values:
+        magnitude = abs(float(value))
+        if active:
+            active = magnitude > OVERLOAD_RELEASE
+        else:
+            active = magnitude >= OVERLOAD_THRESHOLD
+        mask.append(active)
+    return mask
 
 
 def grid_period_ns(grid: list[BeatEvent]) -> int | None:
@@ -393,31 +428,49 @@ class WaveformInfo(BaseLayoutWidget):
         return rect.left() + position * step
 
     def _draw_wave(self, painter: QPainter, rect, mid_y: float, points) -> None:
-        """Огибающая на всю высоту; границы виджета — максимум амплитуды."""
-        max_amp = max(abs(value) for value, _ in points)
-        line_color = (
-            QColor(design_tokens.color("danger_base"))
-            if max_amp > OVERLOAD_THRESHOLD
-            else QColor(design_tokens.color("accent_base"))
-        )
-        pen = QPen(line_color)
-        pen.setWidthF(1.2)
-        painter.setPen(pen)
+        """Огибающая на всю высоту; границы виджета — максимум амплитуды.
+
+        Цвет — по маске перегруза ПО ТОЧКАМ: красный только участок, где
+        огибающая вышла за порог, остальное — штатный `accent_base`. Соеди-
+        нительная линия между соседями красится, если в участке хотя бы один
+        из них: иначе граница участка рвалась бы по швам. Перо переставляется
+        на смене цвета, а не на каждой точке.
+        """
+        values = [value for value, _ in points]
+        mask = overload_mask(values)
+        normal_pen = QPen(QColor(design_tokens.color("accent_base")))
+        normal_pen.setWidthF(1.2)
+        danger_pen = QPen(QColor(design_tokens.color("danger_base")))
+        danger_pen.setWidthF(1.2)
+        overloaded: bool | None = None
 
         n = len(points)
         step = (rect.width() - 1) / max(1, n - 1)
         amplitude = mid_y - 1.0
         previous_top: QPointF | None = None
         previous_bottom: QPointF | None = None
+        previous_over = False
         for index, (value, _) in enumerate(points):
             x = rect.left() + index * step
             current_top = QPointF(x, mid_y - value * amplitude)
             current_bottom = QPointF(x, mid_y + value * amplitude)
+            over = mask[index]
             if previous_top is not None and previous_bottom is not None:
+                segment_over = over or previous_over
+                if segment_over is not overloaded:
+                    painter.setPen(danger_pen if segment_over else normal_pen)
+                    overloaded = segment_over
                 painter.drawLine(previous_top, current_top)
                 painter.drawLine(previous_bottom, current_bottom)
-            previous_top, previous_bottom = current_top, current_bottom
+            if over is not overloaded:
+                painter.setPen(danger_pen if over else normal_pen)
+                overloaded = over
             painter.drawLine(current_top, current_bottom)
+            previous_top, previous_bottom, previous_over = (
+                current_top,
+                current_bottom,
+                over,
+            )
 
     def _draw_grid(self, painter: QPainter, rect, times: list[int]) -> None:
         """Сетка по точкам сетки таймлайна — поверх волны, по оси времени."""

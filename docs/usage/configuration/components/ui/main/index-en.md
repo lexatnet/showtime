@@ -343,7 +343,9 @@ until slides are loaded.
 Oscilloscope of the `audio_stream` component's audio: a scrolling
 history of the input signal envelope (~6 seconds, latency under 0.1 s).
 The wave fills the whole widget height — its edges are the amplitude
-maximum; on overload (|amplitude| > 0.95) the line turns red.
+maximum; on overload (envelope > 0.95) only the segment that crossed the
+threshold turns red. The threshold has hysteresis: the red persists until the
+signal drops to 0.90, so a short clip does not break into separate dots.
 
 Along the top and bottom edges there are gradient-darkened marker strips
 (24 px when the widget is at least 120 px high, otherwise 1/5 of the

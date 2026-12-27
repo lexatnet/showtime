@@ -460,7 +460,8 @@ add the `waveform_info` widget to `ui_main` (see
 [ui/main](../ui/main/index-en.md)): a live wave of the signal filling the
 whole widget height, gradient strips with detected (top) and
 timeline-generated (bottom) beat columns, a timeline grid, a phase Δ chip
-in the top-right corner, a red line on overload.
+in the top-right corner, a red segment on overload (only the points above
+the 0.95 threshold).
 
 The envelope arrives at the UI together with the detected beat of the same
 chunk, and both carry time: wave points are in capture time (a chunk's last

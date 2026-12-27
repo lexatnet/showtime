@@ -13,8 +13,10 @@ from PySide6.QtWidgets import QApplication
 
 from app.lib.component.ui.main.waveform_info import (
     MARKER_WIDTH,
+    OVERLOAD_RELEASE,
     OVERLOAD_THRESHOLD,
     WaveformInfo,
+    overload_mask,
 )
 from app.lib.config.component.ui.main.schema import MainUIComponentConfigSchema
 from app.lib.dto.component.audio_stream.waveform_chunk import WaveformChunkData
@@ -112,6 +114,27 @@ def _marker_height(widget, color: QColor, from_bottom: bool) -> int | None:
     return height - min(rows) if from_bottom else max(rows) + 1
 
 
+# красный доминирует над синим у danger_base (#E5534B), у accent_base
+# (#4C8DFF) — наоборот; антиалиасинг с тёмным фоном знак разницы не меняет,
+# поэтому точное равенство токену здесь не нужно (линия 1.2 px и AA)
+_RED_DOMINANCE = 40
+
+
+def _danger_columns(widget) -> list[int]:
+    """Колонки в теле волны, где линия нарисована danger_base."""
+    image = _render(widget)
+    track = _track(widget)
+    return [
+        x
+        for x in range(widget.width())
+        if any(
+            image.pixelColor(x, y).red() - image.pixelColor(x, y).blue()
+            > _RED_DOMINANCE
+            for y in range(track, widget.height() - track)
+        )
+    ]
+
+
 def test_buffer_grows_and_evicts(widget):
     widget.on_waveform_chunk(_chunk([0.5] * 64))
     widget.on_waveform_chunk(_chunk([0.2] * 64))
@@ -130,18 +153,59 @@ def test_paint_empty_and_filled(widget):
     _render(widget)  # заполненный — тоже
 
 
+def test_overload_mask_hysteresis():
+    """Маска: вход 0.95, спад держится до 0.90, ниже — выход."""
+    assert overload_mask([]) == []
+    assert overload_mask([0.1, 0.5, 0.94]) == [False, False, False]
+    # одиночный пик — только он
+    assert overload_mask([0.1, 1.0, 0.1]) == [False, True, False]
+    # вход строго по порогу включительно
+    assert overload_mask([0.95, 0.2]) == [True, False]
+    # 0.92 без открытого участка не открывает его
+    assert overload_mask([0.92, 0.1]) == [False, False]
+    # открытый участок держится на 0.92, закрывается на 0.90
+    assert overload_mask([0.99, 0.92, 0.88, 0.90, 0.1]) == [
+        True,
+        True,
+        False,
+        False,
+        False,
+    ]
+
+
 def test_overload_color(widget):
-    widget.on_waveform_chunk(_chunk([0.1] * 64))
-    image_normal = _render(widget)
-    widget2 = WaveformInfo()
-    widget2.resize(200, 100)
-    try:
-        widget2.on_waveform_chunk(_chunk([1.0] * 64))
-        image_overload = _render(widget2)
-        assert image_overload != image_normal
-    finally:
-        widget2.deleteLater()
+    """Волна целиком в перегрузе — красная по всей ширине (бывшее поведение)."""
+    widget.on_waveform_chunk(_chunk([1.0] * 64))
+    danger = _danger_columns(widget)
+    # хорды идут через ~3 px (64 точки на 200 px) — краснота от края до края
+    assert danger
+    assert min(danger) <= 2
+    assert max(danger) >= widget.width() - 4
     assert OVERLOAD_THRESHOLD == 0.95
+    assert OVERLOAD_RELEASE < OVERLOAD_THRESHOLD
+
+
+def test_wave_below_threshold_has_no_danger(widget):
+    """Тихий буфер красного не даёт вовсе (раньше красился по max)."""
+    widget.on_waveform_chunk(_chunk([0.5] * 64))
+    assert _danger_columns(widget) == []
+
+
+def test_overload_paints_only_exceeded_segment(widget):
+    """Смешанный буфер: красный только x-диапазон превысивших точек."""
+    widget.resize(240, 100)
+    quiet = [0.1] * 60
+    loud = [1.0] * 12
+    widget.on_waveform_chunk(_chunk(quiet + loud + quiet))
+    danger = _danger_columns(widget)
+    assert danger
+    n = len(widget._points)
+    step = (widget.width() - 1) / max(1, n - 1)
+    # участок + одна точка по краям (соединительные линии красятся по соседу)
+    first = 60 * step
+    last = 71 * step
+    assert min(danger) >= int(first) - 2
+    assert max(danger) <= int(last) + 3
 
 
 def test_detected_event_lands_on_beat_time_and_evicts(widget):
@@ -900,7 +964,10 @@ def test_feedback_for_unknown_beat_is_harmless(qapp):
         )
         _render(widget)
         # чужое время не съело пару настоящего бита
-        assert len(widget._pair_geometry(widget.rect(), [t for _, t in widget._points])) == 1
+        assert (
+            len(widget._pair_geometry(widget.rect(), [t for _, t in widget._points]))
+            == 1
+        )
     finally:
         widget.deleteLater()
 
