@@ -4,10 +4,13 @@
 поток через queued-сигнал (канал-архитектура не затрагивается).
 """
 
+import logging
 from typing import Callable, TypeVar
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
+
+logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
 
@@ -31,10 +34,28 @@ class _Task(QRunnable):
         try:
             result = self._fn()
         except Exception as error:  # pylint: disable=broad-exception-caught
-            self._signals.done.emit(None)
-            self._signals.failed.emit(error)
+            self._emit("done", None)
+            self._emit("failed", error)
             return
-        self._signals.done.emit(result)
+        self._emit("done", result)
+
+    def _emit(self, signal_name: str, value) -> None:
+        """Эмиссия с защитой от уже удалённого QObject.
+
+        При закрытии приложения Qt удаляет объекты раньше, чем пул дорабатывает
+        задачу: emit на удалённом QObject бросает RuntimeError, PySide печатает
+        «Error calling Python override of QRunnable::run()» с трейсбеком, хотя
+        доставлять результат уже некуда. Результат в этом случае просто
+        теряется — это штатный конец работы, а не ошибка.
+
+        Args:
+            signal_name: Имя сигнала у ``_TaskSignals`` (``done``/``failed``).
+            value: Payload сигнала.
+        """
+        try:
+            getattr(self._signals, signal_name).emit(value)
+        except RuntimeError:
+            logger.debug("task result dropped: signals deleted at shutdown")
 
 
 class AsyncTask[ResultT]:
