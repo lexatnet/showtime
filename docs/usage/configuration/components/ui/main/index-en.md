@@ -406,10 +406,20 @@ the loop rejected (|error| ≥ a third of the period — a false hit or a phase
 jump) is dimmed grey; one that triggered a relock (three rejections in a row,
 grid moved onto that beat) is red. A rejected or relocked beat gets no
 bracket: it did not move the grid, and a bracket would draw an error the
-loop did not trust. The verdict travels as a separate `phase_feedback`
-signal over the same `beats_stream` link from the timeline as the beats
-themselves — no extra links are needed; without that link the columns stay
-yellow.
+loop did not trust.
+
+An expected sub-beat (`OFF_GRID`) is light grey and opaque. This is how a
+detection outside the latched tempo band looks: e.g. the detector caught the
+doubled level (an expected sub-beat), or the track changed and there has been
+no tap at the new level yet. The grid is fine and does not move, no relock is
+triggered, and such a beat gets no bracket either. The verdict only exists
+with a tap-latched level (see
+[`tap_octave`](../../beats_stream/timeline/index-en.md)): without a tap a
+detection outside the band gives the usual rejected/relock verdicts.
+
+The verdict travels as a separate `phase_feedback` signal over the same
+`beats_stream` link from the timeline as the beats themselves — no extra
+links are needed; without that link the columns stay yellow.
 
 Markers live on the buffer's time axis: they freeze together with the wave
 on pause and are evicted together with it. Therefore the horizontal gap

@@ -29,6 +29,10 @@ The configuration describes the beat stream as a sequence of patterns, which in 
   "follow_bpm": false,
   "bpm_min": 60.0,
   "bpm_max": 200.0,
+  "tap_octave": {
+    "<factor>": <weight>
+  },
+  "tap_band": 0.10,
   "audio_sync": "off",
   "sync_offset_ms": 0.0
 }
@@ -72,6 +76,67 @@ Lower bound of the allowed BPM: clamps the measured tempo and (with
 Upper bound of the allowed BPM: clamps the measured tempo and (with
 `follow_bpm: true`) an external `set_bpm`. Default: `200.0`.
 
+## `tap_octave`
+
+The section lists the metric orders (levels) of the tap that the measurement
+is allowed to choose: the key is a multiplier applied to the measured tempo as
+a **natural fraction** (`"1/2"`, `"3"`), the value is the multiplier's weight
+in the scoring. Default:
+
+```json
+"tap_octave": {
+  "1/4": 1.0, "1/3": 1.0, "1/2": 1.0, "1": 1.0, "2": 1.0, "3": 1.0
+}
+```
+
+The multiplier `1` is mandatory — it means "the tap level is right". `"2/4"`
+and `"1/2"` are the same level: keys are reduced to an irreducible fraction and
+a duplicate is rejected. Decimal notation (`"0.5"`), zero, negative and
+garbage keys, as well as a weight ≤ 0, are rejected at config load — before
+the timer starts.
+
+The manual tempo (tap tempo) sets the **order** of the tempo, the measurement
+sets the period and the phase. After the first tap the measured tempo has to
+settle (five measurements over ≥3 s with a spread ≤5 %; on a dense detection
+the window takes more measurements to cover 3 s). Then a multiplier `f` is
+chosen:
+
+    score(f) = |measured·f − tap| / tap / weight(f)
+
+the smallest score wins; on a tie — `f` closest to `1`, then the bigger
+weight, then the smaller absolute difference, so the answer does not depend on
+the key order of the dictionary. Candidates whose grid (`measured·f`) falls
+outside `bpm_min..bpm_max` are dropped; if none is left, the multiplier `1` is
+taken and a warning is written to the log.
+
+At the moment of the choice the level is latched: `latch = median(window) ·
+multiplier`. The grid moves onto it in one step, the phase (the anchor of the
+next point) does not move — audible as a short tempo jump, not as a phase
+glitch. Example: the detector locks onto 126 BPM with a tap of 56 — the ratio
+is 2.25, the multiplier `1/2` is chosen, the grid runs at 63 BPM.
+
+The order is changed **only by a new tap**; `reset()` and `RESET_BEAT` keep the
+latch. Without a tap in the session the behaviour is unchanged: the
+measurement wins over the manual tempo (D7).
+
+## `tap_band`
+
+Tuning band around the latched tempo, a fraction (`0.10` = ±10 %). Default:
+`0.10`. Allowed: from `0` to `0.5`.
+
+After the latch the grid period comes from the detector, but only inside the
+band (intersected with `bpm_min..bpm_max`): tempo jitter and a slight drift do
+move the grid, an octave jump does not. The band is counted around the latch,
+not around the tap: an imprecise tap does not pin the grid to its own error.
+
+A detection outside the band is treated as an expected sub-beat: the grid does
+not move, no relock happens, and on the oscillogram the column gets the
+`OFF_GRID` verdict (see [ui_main](../../ui/main/index-en.md)). The value `0` is
+legitimate: the period is pinned to the latch, the band is not "disabled". A
+track change without a new tap looks exactly like this — the grid keeps the
+old level and the columns show `OFF_GRID` until there is a tap at the new
+level.
+
 ## `audio_sync`
 
 Sync mode against the measured audio beats:
@@ -89,8 +154,14 @@ Sync mode against the measured audio beats:
 
 The measured tempo is clamped to `bpm_min..bpm_max` (protection against
 bogus detections). A manual tempo in `phase` (tap tempo) re-bases the loop
-period but does not move the phase: the next series of measured beats
-restores the measured tempo — "measurement wins over manual" (D7).
+period but does not move the phase.
+
+The tap also sets the level of the tempo: until a tap happens, the next series
+of measured beats restores the measured tempo — "measurement wins over manual"
+(D7). After a tap the order latch works: the measured tempo settles, a
+multiplier from `tap_octave` is chosen, and from then on the grid follows the
+music only inside the `tap_band` around the latched value — see
+[`tap_octave`](#tap_octave) and [`tap_band`](#tap_band).
 
 Convergence: after a start without music the grid runs at the base `bpm` and
 locks onto the music within 4–8 measured beats (correction step up to 12 ms
@@ -322,6 +393,15 @@ flowchart LR
   "follow_bpm": false,
   "bpm_min": 60.0,
   "bpm_max": 200.0,
+  "tap_octave": {
+    "1/4": 1.0,
+    "1/3": 1.0,
+    "1/2": 1.0,
+    "1": 1.0,
+    "2": 1.0,
+    "3": 1.0
+  },
+  "tap_band": 0.10,
   "audio_sync": "off",
   "sync_offset_ms": 0.0
 }
