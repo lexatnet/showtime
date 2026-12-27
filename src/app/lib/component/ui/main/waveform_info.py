@@ -318,7 +318,8 @@ class WaveformInfo(BaseLayoutWidget):
         первого чанка), вердикт просто не найдётся — ошибки нет.
 
         Args:
-            feedback: Вердикт петли (принят / отклонён / ре-лок).
+            feedback: Вердикт петли (принят / отклонён / ре-лок / ожидаемый
+                суб-бит вне сетки).
         """
         t_ns = int(feedback.t_ns)
         if feedback.verdict == PhaseVerdict.ACCEPTED:
@@ -521,13 +522,18 @@ class WaveformInfo(BaseLayoutWidget):
 
         Принятый (или вердикта нет) — штатный `warning_base`; отклонённый
         приглушён до уровня сетки (сетку он не двигал); ре-лок — `danger_base`
-        (петля потеряла фазу, это редкое событие и должно бросаться в глаза).
+        (петля потеряла фазу, это редкое событие и должно бросаться в глаза);
+        ``OFF_GRID`` (ожидаемый суб-бит при защёлке уровня) — тот же
+        `text_secondary`, но непрозрачный: сетка в порядке, музыка в порядке,
+        отличается от «отклонён» яркостью, а от «принят» — цветом.
         """
         verdict = self._verdicts.get(t_ns)
         if verdict == PhaseVerdict.REJECTED:
             color = QColor(design_tokens.color("text_secondary"))
             color.setAlphaF(GRID_ALPHA)
             return color
+        if verdict == PhaseVerdict.OFF_GRID:
+            return QColor(design_tokens.color("text_secondary"))
         if verdict == PhaseVerdict.RELOCKED:
             return QColor(design_tokens.color("danger_base"))
         return QColor(design_tokens.color("warning_base"))
@@ -607,12 +613,14 @@ class WaveformInfo(BaseLayoutWidget):
             Список ``(x сетки, x распознанного, Δ в мс)`` в порядке времени
             распознанного бита. Пары, у которых хоть один конец вне буфера,
             не попадают: рисовать половину скобы нечем. Биты с вердиктом
-            «отклонён» / «ре-лок» пар не образуют вовсе.
+            «отклонён» / «ре-лок» / «ожидаемый суб-бит» (``OFF_GRID``) пар не
+            образуют вовсе — сетку ни один из них не двигал.
         """
         count = len(times)
         geometry: list[tuple[float, float, float]] = []
-        # отклонённые и ре-локированные биты сетку не двигали — пары у них
-        # нет: скоба нарисовала бы ошибку, которой петля не поверила
+        # отклонённые, ре-локированные и суб-биты вне сетки (OFF_GRID) сетку
+        # не двигали — пары у них нет: скоба нарисовала бы ошибку, которой
+        # петля не поверила
         accepted = [event for event in self._detected if event[0] not in self._verdicts]
         for grid_ns, detected_ns in pair_events(accepted, list(self._grid)):
             grid_position = position_for_time(times, grid_ns)

@@ -1000,3 +1000,71 @@ def test_pair_label_only_for_freshest(qapp):
         assert geometry[0][2] == pytest.approx(10.0)
     finally:
         widget.deleteLater()
+
+
+# ---------------- цвет OFF_GRID (этап 4 плана «порядок темпа») --------------
+
+
+def _verdict_feedback(t_ns: int, verdict: PhaseVerdict) -> PhaseFeedbackData:
+    """Вердикт петли для бита: в этой проверке важен только вид вердикта."""
+    return PhaseFeedbackData(t_ns=t_ns, error_ns=330_000_000, verdict=verdict)
+
+
+def _column_x(widget: WaveformInfo, t_ns: int) -> int:
+    """Пиксель тела колонки распознанного бита (ширина маркера 3 px)."""
+    from app.lib.component.ui.main.waveform_info import position_for_time
+
+    times = [t for _, t in widget._points]
+    position = position_for_time(times, t_ns)
+    assert position is not None
+    return int(widget._x_for_position(widget.rect(), position, len(times))) + 1
+
+
+def _column_color(image: QImage, widget: WaveformInfo, t_ns: int) -> QColor:
+    """Цвет тела колонки: акцент 1.0 — колонка во всю высоту полосы."""
+    return image.pixelColor(_column_x(widget, t_ns), 3)
+
+
+def test_off_grid_verdict_has_own_color_and_no_bracket(qapp):
+    """OFF_GRID: яркий text_secondary, скобы нет — суб-бит сетку не двигал."""
+    widget, t_ns = _widget_with_detected()
+    secondary = QColor(design_tokens.color("text_secondary"))
+    warning = QColor(design_tokens.color("warning_base"))
+    try:
+        before = _render(widget)
+        widget.on_phase_feedback(_verdict_feedback(t_ns, PhaseVerdict.OFF_GRID))
+        assert widget._verdicts[t_ns] is PhaseVerdict.OFF_GRID
+        assert _top_track_has_color(widget, secondary), "колонка не в text_secondary"
+        assert not _top_track_has_color(widget, warning), "колонка осталась штатной"
+        after = _render(widget)
+        assert _top_track_columns_changed(widget, before, after), "колонка не изменилась"
+        assert _mid_band_diff(widget, _render_without_bracket(widget), after) is None
+        assert widget._pair_geometry(widget.rect(), [t for _, t in widget._points]) == []
+    finally:
+        widget.deleteLater()
+
+
+def test_three_verdicts_are_distinguishable_on_one_frame(qapp):
+    """Принят / OFF_GRID / отклонён — три разных цвета на одном кадре."""
+    widget = WaveformInfo()
+    widget.resize(300, 100)
+    try:
+        widget.on_waveform_chunk(_chunk([0.1] * 500))
+        times = [t for _, t in widget._points]
+        accepted_ns, off_grid_ns, rejected_ns = times[60], times[150], times[240]
+        for t_ns in (accepted_ns, off_grid_ns, rejected_ns):
+            widget._detected.append((t_ns, 1.0))
+        widget.on_phase_feedback(_verdict_feedback(off_grid_ns, PhaseVerdict.OFF_GRID))
+        widget.on_phase_feedback(_verdict_feedback(rejected_ns, PhaseVerdict.REJECTED))
+        image = _render(widget)
+        accepted = _column_color(image, widget, accepted_ns)
+        off_grid = _column_color(image, widget, off_grid_ns)
+        rejected = _column_color(image, widget, rejected_ns)
+        assert accepted == QColor(design_tokens.color("warning_base"))
+        assert off_grid == QColor(design_tokens.color("text_secondary"))
+        # отклонён — тот же токен, но приглушённый: темнее суб-бита
+        assert rejected.value() < off_grid.value()
+        names = {accepted.name(), off_grid.name(), rejected.name()}
+        assert len(names) == 3, f"цвета слились: {names}"
+    finally:
+        widget.deleteLater()
