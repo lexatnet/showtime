@@ -312,6 +312,18 @@ the `beats_stream` channel — the widget is alive if the config has a
 `beats_stream` → `ui_main` link (source: `beats_stream_timeline` or
 `audio_stream`). Without a beat stream it shows zeros / an empty history.
 
+Timeline beats are shown: a detected beat has no pattern, and its
+`pattern_*` fields are fabricated (onset energy instead of accent, an
+`index % beats_per_pattern` position), so in a mixed stream the widget skips
+them. The exception is a configuration without a timeline: until the first
+grid beat arrives the widget shows detected beats (named `audio`) so the panel
+is not dead.
+
+The pattern length for the progress bar and the steps scale is the maximum
+over the received parts: fractions are reduced (`1/4`, `1/2`, `3/4`, `1`), so
+the denominator of the current part is not the pattern length. A pattern
+change rebuilds the length.
+
 #### `bpm_info`
 
 Current BPM value. Updated from the `beats_stream_control` channel

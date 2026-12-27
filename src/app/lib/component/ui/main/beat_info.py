@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.lib.component.ui.main.base_layout_widget import BaseLayoutWidget
-from app.lib.dto.component.beats_stream.beat import Beat
+from app.lib.dto.component.beats_stream.beat import Beat, BeatOrigin
 from app.ui import tokens as design_tokens
 
 from .fract_val_hist import FractValHist
@@ -34,6 +34,10 @@ class BeatInfo(BaseLayoutWidget):
         self._palette: QPalette | None = None
         self._prev_beat_part_val: Fraction | None = None
         self._current_beat_steps: int | None = None
+        #: паттерн, для которого накоплена длина (смена сбрасывает счёт)
+        self._steps_pattern_name: str | None = None
+        #: пришёл ли хоть один бит таймлайна: до него показываем детекцию
+        self._seen_timeline_beat = False
 
         #  "prefers to be small"
         # self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Maximum)
@@ -85,11 +89,21 @@ class BeatInfo(BaseLayoutWidget):
         layout.addWidget(self._accent_history_display)
 
     def update_current_beat_steps(self, beat: Beat) -> None:
-        if self._prev_beat_part_val is None:
-            self._prev_beat_part_val = beat.pattern_part.value
-            self._current_beat_steps = beat.pattern_part.value.denominator
-        elif beat.pattern_part.value < self._prev_beat_part_val:
-            self._current_beat_steps = beat.pattern_part.value.denominator
+        """Длина паттерна для прогресс-бара и StepsBar.
+
+        Берётся максимум знаменателя по истории: `Fraction(0, 4)`
+        сокращается в `0/1`, `2/4` — в `1/2`, поэтому знаменатель текущей
+        дроби длиной паттерна не является (при длине 4 он даёт 1, 2, 4, 1).
+        Смена паттерна сбрасывает накопленное — у нового может быть другая
+        длина.
+        """
+        if beat.pattern_name != self._steps_pattern_name:
+            self._steps_pattern_name = beat.pattern_name
+            self._current_beat_steps = 0
+        denominator = beat.pattern_part.value.denominator
+        if denominator > (self._current_beat_steps or 0):
+            self._current_beat_steps = denominator
+        self._prev_beat_part_val = beat.pattern_part.value
 
     def set_step_value(self, beat: Beat) -> None:
         if not self._current_beat_steps:
@@ -100,11 +114,21 @@ class BeatInfo(BaseLayoutWidget):
         self._pattern_step_display.setValue(
             steps=self._current_beat_steps, value=beat.pattern_part.value
         )
-        self._prev_beat_part_val = beat.pattern_part.value
 
     @Slot(int)
     def on_beat(self, beat: Beat):
-        # logger.info('update_pattern_progress %d', value)
+        """Показать бит.
+
+        Распознанные биты (``origin == AUDIO``) несут не паттерн, а энергию
+        онсета и фиктивные `pattern_*`, поэтому виджет их игнорирует — но
+        только если таймлайн уже присылал биты: в конфигурации «только
+        распознавание аудио» виджет остаётся живым и показывает детекцию.
+        """
+        if beat.origin == BeatOrigin.AUDIO:
+            if self._seen_timeline_beat:
+                return
+        else:
+            self._seen_timeline_beat = True
         self.update_current_beat_steps(beat=beat)
         self._pattern_name_display.setValue(beat.pattern_name)
         self._pattern_part_display.setValue(str(beat.pattern_part.value))
