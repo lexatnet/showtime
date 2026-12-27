@@ -175,6 +175,7 @@ def test_beat_origin_defaults_to_timeline():
         pattern_name="p1",
         pattern_part=PatternPart(value=Fraction(1, 4)),
         pattern_accent=PatternAccent(value=Fraction(1, 2)),
+        source="test-timeline",
     )
     assert beat.origin is BeatOrigin.TIMELINE
     assert str(beat.origin) == "timeline"

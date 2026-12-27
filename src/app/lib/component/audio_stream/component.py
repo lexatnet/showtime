@@ -237,6 +237,7 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
                 )
             ),
             pattern_accent=PatternAccent(accent_fraction),
+            source=self.name,
             origin=BeatOrigin.AUDIO,
             t_ns=self._compensated_timing(timing).t_beat_ns,
         )

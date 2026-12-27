@@ -113,6 +113,7 @@ class TestDockModeStateDelivery:
             pattern_name="p1",
             pattern_part=PatternPart(value=Fraction(0)),
             pattern_accent=PatternAccent(value=Fraction(0)),
+            source="test-timeline",
         )
         window_with_docks.on_beat(beat)
         beat_widget = window_with_docks.beat_info_widget
@@ -198,6 +199,7 @@ class TestBeatOriginRouting:
             pattern_name="p1",
             pattern_part=PatternPart(value=Fraction(0)),
             pattern_accent=PatternAccent(value=Fraction(3, 4)),
+            source="test-timeline",
             **kwargs,
         )
 

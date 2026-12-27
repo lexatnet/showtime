@@ -51,12 +51,13 @@ MEASURED_BPM_PUSH_INTERVAL_S = 1.0
 BPM_PUSH_EPSILON = 0.3
 
 
-def create_pattern(name: str, pattern_config: PatternConfig):
+def create_pattern(name: str, pattern_config: PatternConfig, source: str = ""):
     structure = pattern_config.structure
     return Pattern(
         id=str(uuid.uuid1()),
         name=name,
         structure=structure,
+        source=source,
     )
 
 
@@ -516,7 +517,11 @@ class TimelineBeatsStreamComponent(
 
             for pattern_name in self.config.flow:
                 flow.append(
-                    create_pattern(pattern_name, self.config.patterns[pattern_name])
+                    create_pattern(
+                        pattern_name,
+                        self.config.patterns[pattern_name],
+                        source=self.name,
+                    )
                 )
 
             self._timeline = Timeline(flow=flow, bpm=self.bpm)

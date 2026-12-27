@@ -48,12 +48,18 @@ repository).
 
 The script context exposes the received beat values: `beat.pattern_id`,
 `beat.pattern_name`, `beat.pattern_part` (the beat's position within the
-pattern), `beat.pattern_accent` (normalized accent strength, `(0, 1]`). The
+pattern), `beat.pattern_accent` (normalized accent strength, `(0, 1]`),
+`beat.origin` (beat kind: `timeline` — a grid beat, `audio` — a detected
+hit) and `beat.source` (the source component name). The
 full function list (`get_slides`, `set_slides`, `display_next_slide`, ...),
 other hooks (`on_after_metadata_loaded`, `on_prediction`) and the slide
 lifecycle are documented on the
 [`slides_stream`](../../configuration/components/slides_stream/base/index-en.md)
 component page.
+
+Which sources reach the hook at all is set by the `slides_stream` component's
+`react_to` field: by default every linked source, a list of names narrows it,
+`[]` means none (the hook is then not called at all).
 
 ## Sandbox
 

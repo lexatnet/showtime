@@ -11,6 +11,8 @@ class Pattern:
     id: str
     name: str
     structure: list[int]
+    # имя компонента-источника: попадает в каждый бит паттерна (Beat.source)
+    source: str = ""
     depth: int = field(init=False)
     length: int = field(init=False)
     accents: list[int] = field(init=False)
@@ -83,6 +85,7 @@ class Pattern:
                 pattern_name=self.name,
                 pattern_part=self.part(beat_index=beat_index),
                 pattern_accent=self.accent(beat_index=beat_index),
+                source=self.source,
             )
         return None
 

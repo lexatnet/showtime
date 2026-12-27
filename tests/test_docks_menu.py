@@ -155,6 +155,7 @@ class TestToggleDock:
             pattern_name="p1",
             pattern_part=PatternPart(value=Fraction(0)),
             pattern_accent=PatternAccent(value=Fraction(0)),
+            source="test-timeline",
         )
         window.toggle_dock(True, MainUIWidgetType.BEAT_INFO)
         qapp.processEvents()

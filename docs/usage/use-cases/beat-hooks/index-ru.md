@@ -47,10 +47,16 @@ log("on_recept_beat SCRIPT END")
 
 В контексте скрипта доступны значения принятого бита: `beat.pattern_id`,
 `beat.pattern_name`, `beat.pattern_part` (доля позиции бита в паттерне),
-`beat.pattern_accent` (нормированная сила акцента, `(0, 1]`). Полный список
+`beat.pattern_accent` (нормированная сила акцента, `(0, 1]`), `beat.origin`
+(вид бита: `timeline` — бит сетки, `audio` — распознанный удар) и
+`beat.source` (имя компонента-источника). Полный список
 функций (`get_slides`, `set_slides`, `display_next_slide`, ...) и другие хуки
 (`on_after_metadata_loaded`, `on_prediction`) описаны на странице компонента
 [`slides_stream`](../../configuration/components/slides_stream/base/index-ru.md).
+
+Какие источники вообще доходят до хука, задаёт поле `react_to` компонента
+`slides_stream`: по умолчанию — все подключённые, списком имён — только
+выбранные, `[]` — ни один (хук тогда не вызывается вовсе).
 
 ## Песочница
 

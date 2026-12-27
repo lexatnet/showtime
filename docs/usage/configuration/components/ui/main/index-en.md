@@ -357,6 +357,14 @@ grid and Δ work in phase mode (`audio_sync: "phase"` of
 `beats_stream_timeline`): in `off`/`tempo` a timeline beat carries no
 timestamp.
 
+Δ is a measure of how well the loop tracks, not of absolute synchronisation
+with the music: the loop absorbs a constant offset of the sound path into
+its own grid, so Δ converges to zero at any `capture_latency_ms`. The
+absolute offset is fixed by capture-latency calibration (see
+[audio_stream](../../audio_stream/index-en.md)) and by `sync_offset_ms` on
+the timeline; for the first tens of seconds after start Δ shows the
+not-yet-converged transient (up to hundreds of ms).
+
 Markers live in the buffer points: they freeze together with the wave on
 pause and are evicted together with it. Therefore the horizontal gap
 between a column and a grid line is approximate — a detected beat's column
@@ -373,7 +381,12 @@ track). Requires:
    [audio_stream](../../audio_stream/index-en.md);
 4. a `beats_stream` link: `beats_stream_timeline` (source) → `ui_main`
    (target) — without it the lower track stays empty (expected for a
-   configuration that only does audio detection).
+   configuration that only does audio detection);
+5. a `beats_stream` link: `audio_stream` (source) → `ui_main` (target) —
+   without it there is no Δ chip: the top columns are drawn from the chunk
+   envelope, while a detected beat's timestamp arrives only as a
+   `beats_stream` beat. The timeline grid and the lower columns work
+   without this link.
 
 ```json
 {

@@ -120,6 +120,8 @@ class BaseSlidesStreamAPI[
                     "beat.pattern_accent",
                     ContextValue(float, beat.pattern_accent),
                 )
+                context.add("beat.origin", str(beat.origin))
+                context.add("beat.source", beat.source)
                 # lookahead: срок следующей точки сетки — под него готовим и
                 # переход, поэтому скрипт решает слайд для N+1, а не для
                 # текущего бита
@@ -157,6 +159,10 @@ class BaseSlidesStreamAPI[
             context.add("beat.pattern_name", beat.pattern_name)
             context.add("beat.pattern_part", ContextValue(float, beat.pattern_part))
             context.add("beat.pattern_accent", ContextValue(float, beat.pattern_accent))
+            # идентичность и вид бита: по ним скрипт решает, его ли это бит
+            # (при нескольких источниках имя — единственный признак)
+            context.add("beat.origin", str(beat.origin))
+            context.add("beat.source", beat.source)
 
             self.on_recept_beat_script.exec(
                 context=self._get_script_context(hook_context=context)

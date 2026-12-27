@@ -16,6 +16,13 @@ class BeatOrigin(StrEnum):
 class Beat:
     """Событие бита.
 
+    ``source`` — имя компонента-источника (``config.name``): идентичность
+    бита, а не его вид. ``origin`` говорит, ЧТО это (распознанный удар или
+    бит сетки), ``source`` — КТО его прислал; при двух таймлайнах или двух
+    входах захвата ``origin`` и ``pattern_id`` совпадут, и различить их
+    можно только по имени. Заполняет отправитель: таймлайн — при создании
+    паттерна, аудио-поток — при сборке бита.
+
     ``t_ns`` — время точки сетки в монотонных нс (``time.monotonic_ns``):
     для распознанного бита — момент удара в аудиопотоке без задержки
     захвата, для генерируемого — плановое время сетки (в off/tempo-режиме —
@@ -33,6 +40,7 @@ class Beat:
     pattern_name: str
     pattern_part: PatternPart
     pattern_accent: PatternAccent
+    source: str
     origin: BeatOrigin = BeatOrigin.TIMELINE
     t_ns: int | None = None
     next_ns: int | None = None

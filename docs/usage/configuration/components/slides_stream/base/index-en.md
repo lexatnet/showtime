@@ -74,6 +74,34 @@ Component type. A common field in every component's configuration specifying the
 
 Unique name of the configured component. Used in the connections configuration section.
 
+## `react_to`
+
+List of source component names whose beats advance slides. Three states:
+
+- the field is absent or `null` — beats of ALL linked `beats_stream` sources
+  are accepted (behavior before the field existed);
+- `[]` — no source is accepted: slides move only manually
+  (`display_next_slide`, `display_previous_slide`, `emit_current_slide`);
+- `["main-beats-stream"]` — only the listed components.
+
+The filter runs before the `on_recept_beat` hook: a rejected beat never reaches
+the script and does not become the "last beat" — a manual transition takes its
+show deadline from the last accepted beat.
+
+```json
+{
+  "type": "slides_stream",
+  "name": "main-slide-stream",
+  "react_to": ["main-beats-stream"],
+  "hooks": { "on_recept_beat": "<path-to-script>.py" }
+}
+```
+
+If more than one source is linked and `react_to` is not set, a warning goes to
+the log: slides react to every source, including detected audio beats. Names,
+not beat kind: two timelines share the same `origin`, only the component name
+tells them apart.
+
 ## Default behavior
 
 Without the `on_recept_beat` hook, every received beat advances to the next slide and passes it to `ui_main`.
@@ -149,7 +177,9 @@ What the example does: a slide with rate `rate` is repeated `rate` times in the 
 
 Called when a `Beat` is received. Can be used to change the behavior upon receiving a `Beat`.
 
-The context additionally provides the beat values: `beat.pattern_id`, `beat.pattern_name`, `beat.pattern_part` (the fraction of the beat's position in the pattern, in the `(0, 1]` range), `beat.pattern_accent` (normalized beat accent strength, in the `(0, 1]` range).
+The context additionally provides the beat values: `beat.pattern_id`, `beat.pattern_name`, `beat.pattern_part` (the fraction of the beat's position in the pattern, in the `(0, 1]` range), `beat.pattern_accent` (normalized beat accent strength, in the `(0, 1]` range), `beat.origin` (beat kind: `timeline` — a grid beat, `audio` — a detected hit) and `beat.source` (the source component name, e.g. `main-beats-stream`).
+
+`beat.source` is the only attribute that tells sources apart: `origin` and `pattern_id` coincide for two timelines. Decide "this is a strong pattern beat" by `beat.origin`/`beat.source`, not by the accent: for a detected beat the accent is onset energy and saturates at `1` on the loudest hit, so a `beat.pattern_accent < 1` check lets foreign beats through.
 
 
 For example, to emit slides not on every beat but only on the strong beat:

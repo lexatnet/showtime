@@ -65,6 +65,7 @@ def make_beat(pattern_name: str = "rock") -> Beat:
         pattern_name=pattern_name,
         pattern_part=PatternPart(Fraction(1, 2)),
         pattern_accent=PatternAccent(Fraction(0)),
+        source="test-timeline",
     )
 
 
@@ -202,6 +203,25 @@ class TestHookExecution:
 
         assert component.next_slide_calls == 1
         assert any("rock" in msg for msg in api.logger.messages)
+
+    def test_on_recept_beat_context_has_origin_and_source(self):
+        """Хук видит вид бита и имя компонента-источника."""
+        api, component = make_api(
+            {
+                "on_recept_beat": (
+                    "log(load_from_context('beat.origin'))\n"
+                    "log(load_from_context('beat.source'))\n"
+                    "if load_from_context('beat.source') == 'test-timeline':\n"
+                    "    set_next_slide()"
+                )
+            }
+        )
+
+        api.on_recept_beat(beat=make_beat(pattern_name="rock"))
+
+        assert component.next_slide_calls == 1
+        assert any("timeline" in msg for msg in api.logger.messages)
+        assert any("test-timeline" in msg for msg in api.logger.messages)
 
     def test_on_after_metadata_loaded_executes(self):
         api, component = make_api({"on_after_metadata_loaded": "emit_current_slide()"})

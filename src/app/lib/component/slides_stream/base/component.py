@@ -1,3 +1,4 @@
+import logging
 from typing import TypeVar
 
 # pylint: disable-next=no-name-in-module
@@ -32,7 +33,7 @@ from app.lib.channel.slides_stream_control import (
     SlidesStreamControlStateData,
 )
 from app.lib.component.base import BaseComponent
-from app.lib.dto.component.beats_stream.beat import Beat
+from app.lib.dto.component.beats_stream.beat import Beat, BeatOrigin
 from app.lib.dto.component.slides_source.slide import Slide
 from app.lib.dto.component.slides_stream.base.config import (
     BaseSlidesStreamComponentConfig,
@@ -56,6 +57,9 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
         self._metadata_control_channel: MetadataControlChannel | None = None
         self.playlist = Playlist()
         self._last_beat: Beat | None = None
+        #: сколько источников beats_stream подключено (для предупреждения,
+        #: когда react_to не задан и биты приходят из нескольких мест)
+        self._beats_sources = 0
         self._metadata_cache = SlideMetadataCache()
         #: список слайдов запрашивается один раз (см. on_signal_slides_source_state)
         self._slides_requested = False
@@ -88,6 +92,14 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
     ):
         if role == ConnectionRole.TARGET:
             channel.connect_target_channel(self.beats_stream_channel)
+            self._beats_sources += 1
+            if self._beats_sources > 1 and self.config.react_to is None:
+                self.logger.warning(
+                    "beats_stream: %d sources are linked and react_to is not set "
+                    "— slides react to every source; set react_to to a list of "
+                    "component names to choose",
+                    self._beats_sources,
+                )
             return
         raise ExceptionConnectTargetAsSource(channel=channel)
 
@@ -176,12 +188,31 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
         return self._metadata_control_channel is not None
 
     def on_signal_beats_stream_beat(self, beat: Beat):
+        """Принять бит: отфильтровать по источнику, обновить `_last_beat`.
+
+        `react_to` — три состояния: ``None`` (поле не задано) — принимаем
+        биты всех подключённых источников, ``[]`` — не принимаем ничего,
+        список — только перечисленные компоненты. Отклонённый бит не
+        становится `_last_beat`: иначе ручной NEXT/PREV взял бы у него срок
+        показа (у распознанного бита это измеренное прошлое).
+        """
+        if not self._accepts_beat(beat):
+            if self.logger.isEnabledFor(logging.DEBUG):
+                self.logger.debug("beat from %s skipped: not in react_to", beat.source)
+            return
         self._last_beat = beat
         if self.api.on_recept_beat_script:
             self.api.on_recept_beat(beat=beat)
         else:
             self.set_next_slide()
             self.emit_current_slide()
+
+    def _accepts_beat(self, beat: Beat) -> bool:
+        """Пускает ли `react_to` бит этого источника."""
+        react_to = self.config.react_to
+        if react_to is None:
+            return True
+        return beat.source in react_to
 
     def emit_current_slide(self):
         """Отправить текущий слайд и предсказание следующего показа.
@@ -198,11 +229,16 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
         опоздание метриками канала (пропуск, как в ``beats_stream``, тут
         смысла не имеет: показать устаревший слайд хуже, чем не показать
         новый).
+
+        Срок ставится только биту с плановой точкой (``origin == TIMELINE``):
+        у принятого распознанного бита ``t_ns`` — измеренное прошлое, и срок
+        в прошлом дал бы мгновенный показ и ложное опоздание в метрике.
         """
         if self.current_slide:
             beat = self._last_beat
-            due_ns = beat.t_ns if beat is not None else None
-            next_ns = beat.next_ns if beat is not None else None
+            planned = beat is not None and beat.origin == BeatOrigin.TIMELINE
+            due_ns = beat.t_ns if planned and beat is not None else None
+            next_ns = beat.next_ns if planned and beat is not None else None
             self.send(
                 self.slides_stream_channel,
                 self.slides_stream_channel.signal_slide,

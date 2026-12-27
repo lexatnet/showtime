@@ -522,6 +522,10 @@ msgstr "Спешат (−5 мс)"
 msgid "Reset 0"
 msgstr "Сброс 0"
 
+# --- slides_stream: фильтр источников битов (component_form.py) ---
+msgid "React to sources (empty = all)"
+msgstr "Реагировать на источники (пусто — все)"
+
 msgid "Beats lag behind the music — increase the offset by {step} ms"
 msgstr "Биты опаздывают относительно музыки — увеличьте сдвиг на {step} мс"
 

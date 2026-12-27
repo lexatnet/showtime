@@ -58,6 +58,7 @@ def _beat(t_ns: int | None = None, next_ns: int | None = None) -> Beat:
         pattern_name="rock",
         pattern_part=PatternPart(Fraction(1, 2)),
         pattern_accent=PatternAccent(Fraction("1/2")),
+        source="test-timeline",
         t_ns=t_ns,
         next_ns=next_ns,
     )

@@ -39,6 +39,7 @@ def make_beat(accent: str = "0") -> Beat:
         pattern_name="rock",
         pattern_part=PatternPart(Fraction(1, 2)),
         pattern_accent=PatternAccent(Fraction(accent)),
+        source="test-timeline",
     )
 
 

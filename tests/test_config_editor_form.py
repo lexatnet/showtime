@@ -245,6 +245,30 @@ def test_form_hooks_editor_empty_values_dropped(qapp):
     assert dialog.result_component["hooks"] == {}
 
 
+def test_form_react_to_field_for_slides_stream(qapp):
+    """Форма слайдстрима показывает react_to и сохраняет список имён."""
+    component = {
+        "name": "ss",
+        "type": "slides_stream",
+        "hooks": {},
+        "react_to": ["main-beats-stream"],
+    }
+    dialog = ComponentEditDialog(component)
+    editor = dialog._editor_widgets["react_to"]
+    assert editor.text() == "main-beats-stream"
+    dialog._accept()
+    assert dialog.result_component["react_to"] == ["main-beats-stream"]
+
+
+def test_form_react_to_empty_means_all(qapp):
+    """Пустое поле сохраняется как None (все источники), а не как []."""
+    component = {"name": "ss", "type": "slides_stream", "hooks": {}}
+    dialog = ComponentEditDialog(component)
+    assert dialog._editor_widgets["react_to"].text() == ""
+    dialog._accept()
+    assert dialog.result_component["react_to"] is None
+
+
 def test_form_ui_main_display_and_shortcuts_editors(qapp):
     component = {
         "name": "ui",

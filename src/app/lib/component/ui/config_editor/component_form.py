@@ -57,6 +57,8 @@ class FieldSpec:
     path_filter: str = ""
     # для kind="choice": [(value, label)]
     choices: Optional[list[tuple[str, str]]] = None
+    # для kind="strlist": пустое поле сохранять как None, а не как []
+    empty_as_none: bool = False
 
 
 # Поля, редактируемые формой (остальное уходит в JSON-секции).
@@ -65,7 +67,14 @@ FIELD_SPECS: dict[str, list[FieldSpec]] = {
         FieldSpec("path", "path", "Slides folder", path_mode="dir"),
         FieldSpec("slides_extensions", "strlist", "Extensions (space-separated)"),
     ],
-    "slides_stream": [],
+    "slides_stream": [
+        FieldSpec(
+            "react_to",
+            "strlist",
+            "React to sources (empty = all)",
+            empty_as_none=True,
+        ),
+    ],
     "beats_stream_timeline": [
         FieldSpec("bpm", "float", "BPM", default=120.0),
         FieldSpec("ticks_in_beat", "int", "Ticks per beat", default=10),
@@ -310,7 +319,11 @@ class ComponentEditDialog(QDialog):
             elif spec.kind == "bool":
                 values[spec.key] = editor.isChecked()
             elif spec.kind == "strlist":
-                values[spec.key] = list(editor.text().replace(",", " ").split())
+                items = list(editor.text().replace(",", " ").split())
+                if not items and spec.empty_as_none:
+                    values[spec.key] = None
+                else:
+                    values[spec.key] = items
             elif spec.kind == "choice":
                 values[spec.key] = editor.currentData()
             elif spec.kind == "device":

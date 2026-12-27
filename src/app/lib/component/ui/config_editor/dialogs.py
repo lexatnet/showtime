@@ -38,7 +38,7 @@ _DEFAULT_FIELDS: dict[str, dict[str, Any]] = {
         "path": ".",
         "slides_extensions": ["jpg", "jpeg", "png", "gif", "bmp", "tiff", "tif"],
     },
-    ComponentType.SLIDES_STREAM.value: {"hooks": {}},
+    ComponentType.SLIDES_STREAM.value: {"hooks": {}, "react_to": None},
     ComponentType.BEATS_STREAM_TIMELINE.value: {
         "bpm": 120.0,
         "ticks_in_beat": 10,
