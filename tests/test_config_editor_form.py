@@ -362,6 +362,168 @@ def test_new_timeline_component_defaults_include_audio_sync():
     assert defaults["sync_offset_ms"] == 0.0
 
 
+# --------------------- tap_octave: таблица множителей ----------------------
+
+
+def _timeline_component(**extra) -> dict:
+    """Компонент битстрима с минимумом полей (плюс переданные сверху)."""
+    component = {
+        "name": "bs",
+        "type": "beats_stream_timeline",
+        "bpm": 120.0,
+        "ticks_in_beat": 10,
+        "patterns": {"p1": [1, 0]},
+        "flow": ["p1"],
+        "hooks": {},
+    }
+    component.update(extra)
+    return component
+
+
+def test_form_uses_tap_octave_editor_for_beats(qapp):
+    """Множители редактируются таблицей, а не JSON-секцией."""
+    from app.lib.component.ui.config_editor.tap_octave_editor import TapOctaveEditor
+
+    dialog = ComponentEditDialog(
+        _timeline_component(tap_octave={"1/2": 1.0, "1": 1.0, "2": 0.5})
+    )
+    assert isinstance(dialog._tap_octave_editor, TapOctaveEditor)
+    assert dialog._json_edit is None
+    table = dialog._tap_octave_editor._table
+    assert table.rowCount() == 3
+    assert table.item(0, 0).text() == "1/2"
+    assert table.item(2, 1).text() == "0.5"
+
+    dialog._accept()
+    assert dialog.result_component["tap_octave"] == {"1": 1.0, "1/2": 1.0, "2": 0.5}
+
+
+def test_tap_octave_editor_canonicalizes_and_sorts(qapp):
+    """«2/4» и «1/2» — один уровень; ключи в каноне, строки по значению."""
+    from app.lib.component.ui.config_editor.tap_octave_editor import TapOctaveEditor
+
+    editor = TapOctaveEditor({"2/4": 2.0, "1": 1.0, "3": 0.5})
+    collected = editor.collect()
+    assert collected["error"] is None
+    assert collected["tap_octave"] == {"1/2": 2.0, "1": 1.0, "3": 0.5}
+    # строки отсортированы по значению дроби: 1/2, затем 1, затем 3
+    assert list(collected["tap_octave"]) == ["1/2", "1", "3"]
+
+
+@pytest.mark.parametrize(
+    ("cell", "row", "text"),
+    [
+        ("0.5", 0, "0.5"),  # десятичная запись — не натуральная дробь
+        ("1/0", 0, "1/0"),
+        ("abc", 0, "abc"),
+    ],
+)
+def test_tap_octave_editor_bad_fraction_blocks_accept(qapp, cell, row, text):
+    """Кривой множитель блокирует применение формы и возвращает исходный dict."""
+    dialog = ComponentEditDialog(_timeline_component(tap_octave={"1": 1.0, "2": 1.0}))
+    table = dialog._tap_octave_editor._table
+    table.item(row, 0).setText(cell)
+    dialog._accept()
+    assert dialog.result() == 0
+    assert dialog._tap_octave_error is not None
+    assert text in dialog._tap_octave_error
+
+
+def test_tap_octave_editor_bad_weight_blocks_accept(qapp):
+    """Вес 0/мусор блокирует применение: схема такое отвергает."""
+    dialog = ComponentEditDialog(_timeline_component(tap_octave={"1": 1.0}))
+    table = dialog._tap_octave_editor._table
+    table.item(0, 1).setText("0")
+    dialog._accept()
+    assert dialog.result() == 0
+    assert dialog._tap_octave_error is not None
+
+    table.item(0, 1).setText("heavy")
+    dialog._accept()
+    assert dialog.result() == 0
+
+
+def test_tap_octave_editor_requires_neutral_factor(qapp):
+    """Без множителя 1 уровень тапа некому закрепить — accept заблокирован."""
+    dialog = ComponentEditDialog(_timeline_component(tap_octave={"1": 1.0, "2": 1.0}))
+    table = dialog._tap_octave_editor._table
+    dialog._tap_octave_editor._remove_row()  # текущей строки нет — ничего не снято
+    table.setCurrentCell(0, 0)
+    dialog._tap_octave_editor._remove_row()
+    dialog._accept()
+    assert dialog.result() == 0
+    assert "1" in dialog._tap_octave_error
+
+
+def test_tap_octave_editor_empty_blocks_accept(qapp):
+    """Пустая таблица множителей — ошибка (набор без единого уровня)."""
+    from app.lib.component.ui.config_editor.tap_octave_editor import TapOctaveEditor
+
+    editor = TapOctaveEditor({"1": 1.0})
+    editor._table.setCurrentCell(0, 0)
+    editor._remove_row()
+    collected = editor.collect()
+    assert collected["error"] is not None
+    assert collected["tap_octave"] == {"1": 1.0}
+
+
+def test_form_tap_octave_defaults_when_absent(qapp):
+    """Старый конфиг без tap_octave: форма показывает дефолтный набор."""
+    from app.lib.dto.component.beats_stream.timeline.config import TAP_OCTAVE_DEFAULT
+
+    dialog = ComponentEditDialog(_timeline_component())
+    table = dialog._tap_octave_editor._table
+    assert table.rowCount() == len(TAP_OCTAVE_DEFAULT)
+    dialog._accept()
+    assert dialog.result_component["tap_octave"] == TAP_OCTAVE_DEFAULT
+
+    # сохранённый компонент проходит схему конфига
+    from app.lib.config.component.schema import ComponentConfigSchema
+    from app.lib.dto.component.beats_stream.timeline.config import (
+        TimelineBeatsStreamComponentConfig,
+    )
+
+    loaded = ComponentConfigSchema().load(dialog.result_component)
+    assert isinstance(loaded, TimelineBeatsStreamComponentConfig)
+    assert loaded.tap_octave["1"] == 1.0
+
+
+def test_tap_octave_absent_from_json_section(qapp):
+    """tap_octave не дублируется в JSON-секции, даже если было в конфиге."""
+    dialog = ComponentEditDialog(
+        _timeline_component(tap_octave={"1": 1.0}, custom_section={"x": 1})
+    )
+    assert dialog._json_edit is not None
+    json_sections = json.loads(dialog._json_edit.toPlainText())
+    assert "tap_octave" not in json_sections
+    assert json_sections["custom_section"] == {"x": 1}
+    dialog._accept()
+    assert dialog.result_component["custom_section"] == {"x": 1}
+    assert dialog.result_component["tap_octave"] == {"1": 1.0}
+
+
+def test_tap_band_stays_in_json_section(qapp):
+    """tap_band — обычное поле JSON-секции рядом с bpm_min/bpm_max."""
+    dialog = ComponentEditDialog(
+        _timeline_component(tap_band=0.2, bpm_min=50.0, bpm_max=180.0)
+    )
+    assert dialog._json_edit is not None
+    json_sections = json.loads(dialog._json_edit.toPlainText())
+    assert json_sections["tap_band"] == 0.2
+    dialog._accept()
+    assert dialog.result_component["tap_band"] == 0.2
+
+
+def test_new_timeline_defaults_include_tap_octave():
+    """Дефолты нового компонента в редакторе: набор множителей и полоса."""
+    from app.lib.component.ui.config_editor.dialogs import _DEFAULT_FIELDS
+    from app.lib.dto.component.beats_stream.timeline.config import TAP_OCTAVE_DEFAULT
+
+    defaults = _DEFAULT_FIELDS["beats_stream_timeline"]
+    assert defaults["tap_octave"] == TAP_OCTAVE_DEFAULT
+    assert defaults["tap_band"] == 0.10
+
+
 def test_form_ui_main_extra_main_window_keys_preserved(qapp):
     component = {
         "name": "ui",

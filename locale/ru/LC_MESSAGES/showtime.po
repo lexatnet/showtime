@@ -634,3 +634,37 @@ msgstr "Bluetooth-устройство: задержка плавает на д�
 
 msgid "Calibrate capture latency…"
 msgstr "Калибровать задержку захвата…"
+
+msgid "Tempo order"
+msgstr "Порядок темпа"
+
+msgid ""
+"Multiplier — a natural fraction (1/2, 3, not 0.5). A bigger weight makes the "
+"level preferred; 1 means the tap level is right."
+msgstr ""
+"Множитель — натуральная дробь (1/2, 3, а не 0.5). Больший вес делает уровень "
+"притягательнее; 1 означает, что уровень тапа верен."
+
+msgid "Multiplier"
+msgstr "Множитель"
+
+msgid "Weight"
+msgstr "Вес"
+
+msgid "Row {}: the multiplier is empty"
+msgstr "Строка {}: множитель пуст"
+
+msgid "Multiplier «{}» is not a natural fraction (use 1/2, 3, not 0.5)"
+msgstr "Множитель «{}» — не натуральная дробь (нужно 1/2, 3, а не 0.5)"
+
+msgid "Multiplier «{}»: weight «{}» is not a number"
+msgstr "Множитель «{}»: вес «{}» — не число"
+
+msgid "Multiplier «{}»: the weight must be positive"
+msgstr "Множитель «{}»: вес должен быть положительным"
+
+msgid "Add at least one multiplier"
+msgstr "Добавьте хотя бы один множитель"
+
+msgid "Multiplier 1 is required (it keeps the detected level)"
+msgstr "Нужен множитель 1 (он сохраняет уровень детекции)"

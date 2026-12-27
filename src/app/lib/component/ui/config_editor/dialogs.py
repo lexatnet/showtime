@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.lib.dto.component.beats_stream.timeline.config import TAP_OCTAVE_DEFAULT
 from app.lib.dto.component.component_type import ComponentType
 from app.lib.i18n import _
 
@@ -44,6 +45,8 @@ _DEFAULT_FIELDS: dict[str, dict[str, Any]] = {
         "ticks_in_beat": 10,
         "audio_sync": "off",
         "sync_offset_ms": 0.0,
+        "tap_octave": dict(TAP_OCTAVE_DEFAULT),
+        "tap_band": 0.10,
         "patterns": {},
         "flow": [],
         "hooks": {},

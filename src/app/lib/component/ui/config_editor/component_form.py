@@ -31,6 +31,7 @@ from app.lib.config.component.base.schema import SLIDES_STREAM_HOOK_NAMES
 from app.lib.config.component.slides_source.base.schema import (
     SLIDES_SOURCE_HOOK_NAMES,
 )
+from app.lib.dto.component.beats_stream.timeline.config import TAP_OCTAVE_DEFAULT
 from app.lib.i18n import _
 
 from .audio_source_editor import AudioDeviceInput, install_source_device_linkage
@@ -40,6 +41,7 @@ from .path_input import PathInput
 from .patterns_editor import PatternsFlowEditor
 from .shortcuts_editor import ShortcutsEditor
 from .sync_offset_input import SyncOffsetInput
+from .tap_octave_editor import TapOctaveEditor
 
 
 @dataclass
@@ -211,6 +213,25 @@ class ComponentEditDialog(QDialog):
                 if key not in PATTERNS_EDITOR_KEYS
             }
 
+        # tap_octave — таблицей «множитель | вес», а не JSON-секцией.
+        # Поле новое, поэтому в старых конфигах его нет: показываем набор
+        # дефолтов (как audio_sync: "off"), иначе уровень не настроить из
+        # формы. tap_band остаётся в JSON рядом с bpm_min/bpm_max.
+        self._tap_octave_editor: TapOctaveEditor | None = None
+        self._tap_octave_error: str | None = None
+        if self._ctype == "beats_stream_timeline":
+            tap_octave = component.get("tap_octave")
+            self._tap_octave_editor = TapOctaveEditor(
+                (
+                    tap_octave
+                    if isinstance(tap_octave, dict)
+                    else dict(TAP_OCTAVE_DEFAULT)
+                ),
+                self,
+            )
+            form.addRow(self._tap_octave_editor)
+            json_sections.pop("tap_octave", None)
+
         # hooks — таблицей для типов с известными событиями
         self._hooks_editor: HooksEditor | None = None
         hook_names = HOOK_NAMES_BY_TYPE.get(self._ctype)
@@ -370,6 +391,13 @@ class ComponentEditDialog(QDialog):
                 flow=collected["flow"],
                 hooks=collected["hooks"],
             )
+        if self._tap_octave_editor is not None:
+            collected = self._tap_octave_editor.collect()
+            if collected["error"]:
+                self._tap_octave_error = collected["error"]
+                self._tap_octave_editor.setFocus()
+                return  # кривой множитель/вес — accept заблокирован
+            json_sections["tap_octave"] = collected["tap_octave"]
         if self._hooks_editor is not None:
             if self._hooks_editor.has_script_error():
                 self._hooks_editor.setFocus()
