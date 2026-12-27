@@ -6,6 +6,12 @@ import uuid
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import QElapsedTimer, Qt, QTimer
 
+from app.lib.audio.tempo_octave import (
+    OctaveLatch,
+    OctaveLatchConfig,
+    band_limits,
+    parse_octave_map,
+)
 from app.lib.channel.audio_clock import AudioClockChannel
 from app.lib.channel.base import (
     ExceptionChannelNotReady,
@@ -77,6 +83,9 @@ class TimelineBeatsStreamComponent(
         self._last_audio_beat: BeatTiming | None = None
         # фазовая петля: период и расписание битов от измеренных битов аудио
         self._beat_clock: BeatClock | None = None
+        # защёлка порядка темпа: ориентир задаёт ручной темп (тап), уровень
+        # выбирается по устаканившемуся измерению и живёт до нового тапа
+        self._latch: OctaveLatch | None = None
         self._timer: QTimer | None = None
         self._bpm: BeatsPerMinute | None = None
         self._timeline: Timeline | None = None
@@ -193,13 +202,55 @@ class TimelineBeatsStreamComponent(
         self._send_phase_feedback(timing)
         if not accepted:
             return
+        self._feed_level_latch(timing)
         measured = clock.bpm
+        if self.logger.isEnabledFor(logging.DEBUG):
+            # сырой темп анализатора — в лог: в UI едет применённый
+            # (защёлкнутый и зажатый полосой), иначе октава не видна
+            self.logger.debug(
+                "measured bpm raw %.2f, applied %.2f", timing.bpm, measured
+            )
         if abs(measured - self.bpm.value) >= MEASURED_BPM_EPSILON:
             # В phase измерение главнее ручного темпа (D7): значение BPM в
             # состоянии — измеренное, якорь сетки клок держит сам.
             self._apply_measured_bpm(measured)
         if self.status == Status.STARTED:
             self._schedule_next_beat()
+
+    def _feed_level_latch(self, timing: BeatTiming) -> None:
+        """Покормить защёлку порядка темпа; в момент защёлки — применить её.
+
+        Окно устаканивания открывает ручной тап (``set_bpm``), поэтому без
+        тапа в сессии защёлки нет и поведение петли прежнее (D7).
+        """
+        latch = self._latch
+        if latch is None or latch.latched:
+            return
+        latched = latch.feed(timing.t_beat_ns, timing.bpm)
+        if latched is None:
+            return
+        # «tap level: detected ... x ... = ... (tap ...)» уже в логе защёлки;
+        # клок переезжает на уровень одним шагом, фаза (якорь) не сдвигается
+        self.beat_clock.set_latch(latched, self.config.tap_band)
+
+    def _create_level_latch(self, reference_bpm: float) -> None:
+        """Новый ориентир уровня: окно устаканивания начинается заново."""
+        try:
+            weights = parse_octave_map(self.config.tap_octave)
+        except ValueError as error:
+            # схема такое не пропускает; защита для правки конфига руками
+            self.logger.warning("tap_octave ignored: %s", error)
+            self._latch = None
+            return
+        self._latch = OctaveLatch(
+            OctaveLatchConfig(
+                reference_bpm=reference_bpm,
+                weights=weights,
+                band=self.config.tap_band,
+                bpm_min=self.config.bpm_min,
+                bpm_max=self.config.bpm_max,
+            )
+        )
 
     def _send_phase_feedback(self, timing: BeatTiming) -> None:
         """Телеметрия петли в UI: чем кончился этот измеренный бит.
@@ -254,11 +305,41 @@ class TimelineBeatsStreamComponent(
 
         Клэмп `bpm_min..bpm_max` — защита от мусорных детекций (D9); порог
         заметности — чтобы не перезапускать якорь тик-цикла на каждом бите.
+        После защёлки уровня тем же клэмпом работает полоса вокруг защёлки:
+        внутри полосы темп живой, октавный скачок не проходит.
         """
         bpm = max(self.config.bpm_min, min(timing.bpm, self.config.bpm_max))
+        latch = self._latch
+        if latch is not None:
+            # feed сам логирует момент защёлки; окно копит сырой темп
+            latch.feed(timing.t_beat_ns, timing.bpm)
+            latched_bpm = latch.latched_bpm
+            if latched_bpm is not None:
+                low, high = band_limits(latched_bpm, self.config.tap_band)
+                bpm = min(max(bpm, low), high)
         if abs(bpm - self.bpm.value) < BPM_PUSH_EPSILON:
             return
-        self.set_bpm(bpm=bpm)
+        self._apply_tempo_bpm(bpm)
+
+    def _apply_tempo_bpm(self, bpm: float) -> None:
+        """Применить темп в off/tempo, не пересоздавая защёлку уровня.
+
+        Отдельно от ``set_bpm``: измеренный поток tempo-режима идёт этим
+        путём, иначе каждый бит сбрасывал бы окно устаканивания.
+        """
+        # в tempo измеренный темп и есть заданный: база для UI следует за ним
+        self._base_bpm = bpm
+        self.bpm.value = bpm
+        # якорь времени заново: интервал сменился — прежняя сетка тиков
+        # больше не имеет смысла, планируем от текущего момента
+        self._elapsed.start()
+        self._scheduler.reset(interval_ms=self.timer_interval.milliseconds)
+        self.timer.setInterval(self.timer_interval.milliseconds)
+        self.send(
+            self.beats_stream_control_channel,
+            self.beats_stream_control_channel.signal_bpm_updated,
+            bpm,
+        )
 
     # --- эмиссия по сетке клока ------------------------------------------
 
@@ -578,10 +659,14 @@ class TimelineBeatsStreamComponent(
         # заданный темп пере-базирует и состояние, и «базу» для UI: измеренный
         # темп в phase вернёт своё значение из следующей серии битов (D7)
         self._base_bpm = bpm
+        # ручной темп — ориентир порядка: окно устаканивания начинается заново
+        self._create_level_latch(bpm)
         if self.phase_sync:
             # phase (D7): ручной темп пере-базирует период клока, но не трогает
-            # якорь сетки; серия измеренных битов вернёт измеренный темп
+            # якорь сетки; серия измеренных битов вернёт измеренный темп.
+            # Прежняя защёлка уровня снимается — уровень задаёт новый тап
             self.bpm.value = bpm
+            self.beat_clock.clear_latch()
             self.beat_clock.set_base_bpm(bpm)
             self.send(
                 self.beats_stream_control_channel,
@@ -589,17 +674,7 @@ class TimelineBeatsStreamComponent(
                 bpm,
             )
             return
-        self.bpm.value = bpm
-        # якорь времени заново: интервал сменился — прежняя сетка тиков
-        # больше не имеет смысла, планируем от текущего момента
-        self._elapsed.start()
-        self._scheduler.reset(interval_ms=self.timer_interval.milliseconds)
-        self.timer.setInterval(self.timer_interval.milliseconds)
-        self.send(
-            self.beats_stream_control_channel,
-            self.beats_stream_control_channel.signal_bpm_updated,
-            bpm,
-        )
+        self._apply_tempo_bpm(bpm)
 
     def on_signal_beats_stream_control_action(
         self, action: BeatsStreamControlActionData

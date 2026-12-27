@@ -167,6 +167,23 @@ def test_latch_needs_span_not_only_samples():
     assert not latch.latched
 
 
+def test_latch_settles_on_dense_stream():
+    """Плотный поток (каждый бит, 476 мс): окно добирает выборки до 3 с.
+
+    На частой детекции пяти выборок хватает лишь на 1.9 с, а защёлка нужна
+    именно там: детектор, ловящий каждый удар, чаще всего и ошибается октавой.
+    """
+    latch = _latch()
+    step_ns = NS_PER_SECOND * 476 // 1000  # 126 BPM
+    latched = None
+    for index in range(9):
+        result = latch.feed(T0 + index * step_ns, 126.0)
+        if result is not None:
+            latched = result
+    assert latched == pytest.approx(63.0)
+    assert latch.factor == Fraction(1, 2)
+
+
 def test_latch_after_settled_measurements():
     latch = _latch()
     latched = None

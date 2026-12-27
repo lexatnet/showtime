@@ -41,7 +41,8 @@ FACTOR_KEY_PATTERN = re.compile(r"^[1-9]\d*(/[1-9]\d*)?$")
 SETTLE_SAMPLES = 5
 SETTLE_SPAN_S = 3.0
 SETTLE_SPREAD = 0.05
-# сколько выборок вообще помним в окне (лишние нужны только для отладки)
+# сколько выборок вообще помним в окне (лишние нужны для покрытия
+# SETTLE_SPAN_S на частой детекции и для отладки)
 SETTLE_MAX_SAMPLES = 16
 
 # «не менять уровень»: множитель 1 обязан быть в наборе конфига
@@ -223,11 +224,8 @@ class OctaveLatch:
             return None
         self._samples.append((t_ns, float(measured_bpm)))
 
-        window = list(self._samples)[-SETTLE_SAMPLES:]
-        if len(window) < SETTLE_SAMPLES:
-            return None
-        span_s = (window[-1][0] - window[0][0]) / NS_PER_SECOND
-        if span_s < SETTLE_SPAN_S:
+        window = self._settle_window()
+        if window is None:
             return None
 
         values = [bpm for _, bpm in window]
@@ -278,6 +276,31 @@ class OctaveLatch:
         self._warned_no_candidate = False
 
     # --- внутреннее -----------------------------------------------------
+
+    def _settle_window(self) -> list[tuple[int, float]] | None:
+        """Выборки, покрывающие окно устаканивания (None — окно не набрано).
+
+        Минимум ``SETTLE_SAMPLES`` выборок, но окно обязано покрыть
+        ``SETTLE_SPAN_S`` секунд — поэтому на частой детекции (каждый бит)
+        назад добираются лишние выборки: пяти при 120 BPM хватает лишь на
+        1.9 с, и защёлка не случилась бы именно на плотном потоке, где
+        детектор как раз и ловит двойной темп. На редком потоке (aubio на
+        monitor-пути — 0.5–0.75 бита/с) окно и так длиннее порога.
+        """
+        samples = list(self._samples)
+        if len(samples) < SETTLE_SAMPLES:
+            return None
+        start = len(samples) - SETTLE_SAMPLES
+        while (
+            start > 0
+            and (samples[-1][0] - samples[start][0]) / NS_PER_SECOND < SETTLE_SPAN_S
+        ):
+            start -= 1
+        window = samples[start:]
+        span_s = (window[-1][0] - window[0][0]) / NS_PER_SECOND
+        if span_s < SETTLE_SPAN_S:
+            return None
+        return window
 
     def _restart_window(self, sample: tuple[int, float]) -> None:
         self._samples.clear()

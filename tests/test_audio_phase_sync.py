@@ -17,6 +17,7 @@
 import math
 import statistics
 import time
+from fractions import Fraction
 
 import pytest
 from marshmallow import ValidationError
@@ -469,7 +470,155 @@ def test_follow_bpm_reads_as_tempo(qapp):
     assert not component.phase_sync
 
 
-# --- два BPM в UI: заданный и измеренный (этап 4b) --------------------------
+# --- порядок темпа по тапу: ориентир, устаканивание, применение (этап 3) ---
+
+MEASURED_BPM = 126.0
+TAP_BPM = 56.0
+
+
+def _feed_measured(
+    component,
+    bpm: float,
+    count: int,
+    *,
+    start_ns: int | None = None,
+    verdicts: list | None = None,
+) -> list[int]:
+    """Ровные измеренные биты в слот `audio_clock`, как от детектора.
+
+    Метки растут ровно на период `bpm` — так проверяется и устаканивание
+    (окно 3 с), и то, что сетка не двигается вслед за чужой октавой.
+    """
+    period_ns = int(round(60_000_000_000 / bpm))
+    t0 = time.monotonic_ns() if start_ns is None else start_ns
+    times = []
+    for index in range(count):
+        t_ns = t0 + index * period_ns
+        component.on_signal_audio_beat(BeatTiming(t_beat_ns=t_ns, bpm=bpm, accent=0.5))
+        times.append(t_ns)
+        if verdicts is not None:
+            verdicts.append(component.beat_clock.last_verdict)
+    return times
+
+
+def _tap_component(qapp, *, audio_sync: str = "phase", bpm: float = 60.0):
+    """Таймлайн с расширенным диапазоном: тап 56 не должен клампиться."""
+    return _standalone_timeline(qapp, audio_sync=audio_sync, bpm=bpm, bpm_min=50.0, bpm_max=200.0)
+
+
+def test_tap_latches_level_and_grid_follows_it(qapp):
+    """Тап 56 при детекции 126: после устаканивания сетка идёт на 63 BPM."""
+    component, _ = _tap_component(qapp)
+    try:
+        component.set_bpm(TAP_BPM)
+        _feed_measured(component, MEASURED_BPM, 12)
+
+        clock = component.beat_clock
+        assert component._latch is not None
+        assert component._latch.latched
+        assert component._latch.factor == Fraction(1, 2)
+        assert clock.latched
+        assert clock.latched_bpm == pytest.approx(63.0, abs=0.5)
+        # период сетки 952 мс: уровень берётся у тапа, период — у детектора
+        assert clock.period_ns == pytest.approx(952.4e6, abs=10e6)
+        assert component.bpm.value == pytest.approx(63.0, abs=0.5)
+        # ориентир тапа в UI остаётся заданным, а не защёлкнутым
+        assert component.base_bpm == pytest.approx(TAP_BPM)
+    finally:
+        component.stop()
+
+
+def test_tap_at_detected_tempo_keeps_level(qapp):
+    """Тап 126 при той же детекции — множитель 1, сетка остаётся 126."""
+    component, _ = _tap_component(qapp)
+    try:
+        component.set_bpm(MEASURED_BPM)
+        _feed_measured(component, MEASURED_BPM, 12)
+
+        clock = component.beat_clock
+        assert clock.latched
+        assert component._latch.factor == Fraction(1)
+        assert clock.latched_bpm == pytest.approx(126.0, abs=0.5)
+        assert clock.bpm == pytest.approx(126.0, abs=0.5)
+    finally:
+        component.stop()
+
+
+def test_repeated_tap_relatches_without_moving_level(qapp):
+    """Повторный тап 56 пере-защёлкивает тот же уровень без переезда сетки."""
+    component, _ = _tap_component(qapp)
+    try:
+        component.set_bpm(TAP_BPM)
+        times = _feed_measured(component, MEASURED_BPM, 12)
+        clock = component.beat_clock
+        latched_period_ns = clock.period_ns
+        assert clock.latched
+
+        component.set_bpm(TAP_BPM)
+        # новый тап снимает защёлку: окно устаканивания начинается заново
+        assert not clock.latched
+        _feed_measured(component, MEASURED_BPM, 12, start_ns=times[-1])
+
+        assert clock.latched
+        assert clock.period_ns == pytest.approx(latched_period_ns)
+        assert clock.latched_bpm == pytest.approx(63.0, abs=0.5)
+    finally:
+        component.stop()
+
+
+def test_latched_level_survives_octave_change_of_detection(qapp):
+    """После защёлки детекция ушла на 180 — сетка держит 63 и не перелочивается."""
+    component, _ = _tap_component(qapp)
+    try:
+        component.set_bpm(TAP_BPM)
+        times = _feed_measured(component, MEASURED_BPM, 12)
+        clock = component.beat_clock
+        assert clock.latched
+
+        verdicts: list = []
+        _feed_measured(component, 180.0, 12, start_ns=times[-1], verdicts=verdicts)
+
+        assert PhaseVerdict.RELOCKED not in verdicts
+        assert clock.latched_bpm == pytest.approx(63.0, abs=0.5)
+        # период может гулять ВНУТРИ полосы (лёгкий дрейф), но не на 180
+        low, high = 63.0 * 0.9, 63.0 * 1.1
+        assert low <= clock.bpm <= high
+    finally:
+        component.stop()
+
+
+def test_tempo_band_holds_measured_bpm_after_tap(qapp):
+    """Tempo: после тапа 90 октава детекции 180 зажимается полосой ±10 %."""
+    component, received = _tap_component(qapp, audio_sync="tempo", bpm=90.0)
+    try:
+        component.set_bpm(90.0)
+        times = _feed_measured(component, 180.0, 12)
+
+        assert component._latch is not None
+        assert component._latch.latched
+        # уровень 90 защёлкнут (180 × 1/2), применённый темп — край полосы
+        assert component._latch.latched_bpm == pytest.approx(90.0, abs=0.5)
+        assert component.bpm.value == pytest.approx(99.0, abs=0.5)
+        assert received["bpm_updated"][-1] == pytest.approx(99.0, abs=0.5)
+
+        # медленная детекция тоже не выходит за полосу: низ 90 − 10 %
+        _feed_measured(component, 60.0, 4, start_ns=times[-1])
+        assert component.bpm.value == pytest.approx(81.0, abs=0.5)
+    finally:
+        component.stop()
+
+
+def test_tempo_without_tap_ignores_band(qapp):
+    """Без тапа в сессии tempo-режим прежний: измерение главнее (D7)."""
+    component, _ = _tap_component(qapp, audio_sync="tempo", bpm=90.0)
+    try:
+        assert component._latch is None
+        _feed_measured(component, 180.0, 12)
+        assert component.bpm.value == pytest.approx(180.0, abs=0.5)
+        assert component._latch is None
+    finally:
+        component.stop()
+
 
 
 def test_phase_mode_without_sync_offset_loads():
