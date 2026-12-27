@@ -457,15 +457,18 @@ redefined (see timeline).
 
 To see in the UI what is being captured and whether beats are detected,
 add the `waveform_info` widget to `ui_main` (see
-[ui/main](../ui/main/index-en.md)): a live wave of the signal, a narrow
-detected-beat track on top, a timeline-generated beat track below, a red
-line on overload.
+[ui/main](../ui/main/index-en.md)): a live wave of the signal filling the
+whole widget height, gradient strips with detected (top) and
+timeline-generated (bottom) beat columns, a timeline grid, a phase Δ chip
+in the top-right corner, a red line on overload.
 
 The envelope arrives at the UI together with the detected beat of the same
 chunk: the beat marker is placed at the same wave point as the signal value,
 so no time-based synchronisation is needed. The alignment accuracy is one
 chunk (~12 ms at 44.1 kHz/512); the analyser's decision latency is not
-compensated.
+compensated. For the same reason a detected beat's column may sit a point or
+two off the grid line: the exact error comes from the Δ chip — it is computed
+from timestamps, not from pixels.
 
 Detected beats are emitted to `beats_stream` with `origin: "audio"`; the
 `waveform_info` widget never puts them on the lower track again — that track
