@@ -437,6 +437,147 @@ def test_verdict_resets_with_clock():
     assert clock.last_step_ns == 0
 
 
+def _locked_clock() -> tuple[list[int], BeatClock, int]:
+    """Клок, залоченный восемью принятыми битами на 120 BPM."""
+    now = [T0]
+    clock = BeatClock(BeatClockConfig(), now_ns_fn=lambda: now[0])
+    clock.reset(120.0)
+    period_ns = int(round(NS_PER_MINUTE / 120.0))
+    for index in range(1, 9):
+        now[0] = T0 + index * period_ns
+        assert clock.feed(now[0], 120.0, 0.5)
+        clock.on_beat_emitted(now[0])
+    return now, clock, period_ns
+
+
+def test_latch_holds_grid_at_doubled_detection():
+    """Защёлка 63 при детекции 126: сетка держит 63, суб-доли — OFF_GRID."""
+    now, clock, _ = _locked_clock()
+    clock.set_latch(63.0, 0.10)
+    period_ns = int(round(NS_PER_MINUTE / 63.0))
+    start_ns = clock.next_beat_ns()
+
+    verdicts = []
+    for index in range(1, 21):
+        # детекция идёт вдвое чаще сетки: половина попадает в наши точки
+        now[0] = start_ns + int(index * period_ns / 2)
+        clock.feed(now[0], 126.0, 0.5)
+        verdicts.append(clock.last_verdict)
+
+    assert set(verdicts) == {PhaseVerdict.ACCEPTED, PhaseVerdict.OFF_GRID}
+    assert PhaseVerdict.RELOCKED not in verdicts
+    assert clock.bpm == pytest.approx(63.0, abs=0.2)
+
+
+def test_latch_holds_grid_at_half_detection():
+    """Защёлка 126 при детекции 63: реже сетки — период не растягивается."""
+    now, clock, _ = _locked_clock()
+    clock.set_latch(126.0, 0.10)
+    period_ns = int(round(NS_PER_MINUTE / 126.0))
+    start_ns = clock.next_beat_ns()
+
+    for index in range(1, 13):
+        now[0] = start_ns + index * 2 * period_ns
+        assert clock.feed(now[0], 63.0, 0.5)
+
+    assert clock.bpm == pytest.approx(126.0, abs=0.5)
+
+
+def test_off_grid_beats_never_relock():
+    """Суб-доли подряд не считаются отказами: ре-лока при защёлке нет."""
+    now, clock, _ = _locked_clock()
+    clock.set_latch(63.0, 0.10)
+    period_ns = int(round(NS_PER_MINUTE / 63.0))
+    start_ns = clock.next_beat_ns()
+
+    for index in range(1, 7):
+        now[0] = start_ns + index * period_ns + period_ns // 2
+        assert not clock.feed(now[0], 126.0, 0.5)
+        assert clock.last_verdict is PhaseVerdict.OFF_GRID
+
+    assert clock.bpm == pytest.approx(63.0, abs=0.2)
+
+
+def test_latched_period_stays_on_band_edge():
+    """Серия детекций за полосой: период упирается в границу, а не уезжает."""
+    now, clock, _ = _locked_clock()
+    clock.set_latch(63.0, 0.10)
+    start_ns = clock.next_beat_ns()
+    foreign_ns = int(round(NS_PER_MINUTE / 70.0))
+
+    for index in range(1, 9):
+        now[0] = start_ns + index * foreign_ns
+        clock.feed(now[0], 70.0, 0.5)
+
+    # 63 + 10 % = 69.3 BPM: полоса не пускает детекцию 70 BPM
+    assert clock.bpm == pytest.approx(63.0 * 1.1, abs=0.5)
+
+
+def test_zero_band_freezes_period_at_latch():
+    """Полоса нулевой ширины — период прибит к защёлке наглухо."""
+    now, clock, _ = _locked_clock()
+    clock.set_latch(63.0, 0.0)
+    start_ns = clock.next_beat_ns()
+    foreign_ns = int(round(NS_PER_MINUTE / 70.0))
+
+    for index in range(1, 9):
+        now[0] = start_ns + index * foreign_ns
+        clock.feed(now[0], 70.0, 0.5)
+
+    assert clock.bpm == pytest.approx(63.0, abs=0.01)
+
+
+def test_set_latch_rebases_period_without_moving_phase():
+    """Защёлка меняет период сетки, но не якорь следующей точки."""
+    now, clock, _ = _locked_clock()
+    next_before_ns = clock.next_beat_ns()
+
+    clock.set_latch(63.0, 0.10)
+
+    assert clock.latched
+    assert clock.latched_bpm == pytest.approx(63.0)
+    assert clock.period_ns == pytest.approx(NS_PER_MINUTE / 63.0)
+    assert clock.next_beat_ns() == next_before_ns
+
+
+def test_reset_keeps_latch_inside_band():
+    """reset() пере-якорит фазу, но порядок темпа живёт до нового тапа."""
+    now, clock, _ = _locked_clock()
+    clock.set_latch(63.0, 0.10)
+
+    clock.reset(120.0)
+
+    assert clock.latched
+    assert clock.latched_bpm == pytest.approx(63.0)
+    # базовый 120 BPM зажат полосой защёлки, а не глобальным диапазоном
+    assert clock.bpm == pytest.approx(63.0 * 1.1, abs=0.05)
+
+
+def test_clear_latch_restores_relock():
+    """Снятая защёлка возвращает прежнее поведение: три отказа — ре-лок."""
+    now, clock, _ = _locked_clock()
+    clock.set_latch(63.0, 0.10)
+
+    clock.clear_latch()
+
+    assert not clock.latched
+    clock.reset(120.0)
+    period_ns = int(round(NS_PER_MINUTE / 120.0))
+    base_ns = T0 + 100 * period_ns
+    for index in range(1, 9):
+        now[0] = base_ns + index * period_ns
+        clock.feed(now[0], 120.0, 0.5)
+
+    shift_ns = int(period_ns * 0.4)
+    verdicts = []
+    for index in range(9, 13):
+        now[0] = base_ns + index * period_ns + shift_ns
+        clock.feed(now[0], 120.0, 0.5)
+        verdicts.append(clock.last_verdict)
+
+    assert PhaseVerdict.RELOCKED in verdicts
+
+
 def test_reset_drops_lock_and_grid():
     now = [T0]
     clock = BeatClock(BeatClockConfig(), now_ns_fn=lambda: now[0])

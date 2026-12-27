@@ -21,6 +21,13 @@
   ``drop_out_after`` периодов без принятых битов ``locked`` становится
   ``False`` (только статус, эмиссия продолжается).
 
+Защёлка порядка темпа (``set_latch``) — второй режим: период ходит только в
+полосе ``±band`` вокруг защёлкнутого значения (измерение внутри полосы
+живое, октава 50 % в неё не влезает), бит вне ``T/3`` не считается ложным —
+это ожидаемая суб-доля соседнего уровня: вердикт ``OFF_GRID``, сетку не
+двигаем и ре-лок не запускаем. Снимается только ``clear_latch`` (новый
+тап), ``reset`` его сохраняет.
+
 ``accent`` — только телеметрия и лог: aubio уверенность не отдаёт, а энергия
 онсета не равна надёжности тайминга, поэтому в приёмку бита она не входит.
 
@@ -35,6 +42,7 @@ from collections import deque
 from dataclasses import dataclass
 from typing import Callable
 
+from app.lib.audio.tempo_octave import band_limits
 from app.lib.dto.component.beats_stream.phase_feedback import PhaseVerdict
 
 logger = logging.getLogger(__name__)
@@ -100,6 +108,10 @@ class BeatClock:
         self._config = config
         self._now_ns = now_ns_fn
         self._max_step_ns = float(config.max_step_ms) * NS_PER_MS
+        # защёлка порядка темпа по тапу: период ходит только в её полосе.
+        # Заводится ДО первого _period_from_bpm — тот читает пределы
+        self._latch_bpm: float | None = None
+        self._latch_band = 0.0
         self._base_period_ns = self._period_from_bpm(DEFAULT_BASE_BPM)
         self._period_ns = self._base_period_ns
         # следующая точка сетки; None — сетка ещё не заякорена
@@ -161,6 +173,16 @@ class BeatClock:
     def last_step_ns(self) -> int:
         """Шаг коррекции фазы за последний принятый бит, нс."""
         return self._last_step_ns
+
+    @property
+    def latched(self) -> bool:
+        """Порядок темпа защёлкнут (период ограничен полосой вокруг него)."""
+        return self._latch_bpm is not None
+
+    @property
+    def latched_bpm(self) -> float | None:
+        """Защёлкнутый темп сетки, BPM (None — защёлки нет)."""
+        return self._latch_bpm
 
     # --- расписание -----------------------------------------------------
 
@@ -238,6 +260,22 @@ class BeatClock:
         error_ns = _wrap(t_ns - self._nearest_grid_ns(t_ns, next_ns), period_ns)
         self._last_error_ns = int(round(error_ns))
         if abs(error_ns) >= period_ns / ACCEPT_FRACTION:
+            if self._latch_bpm is not None:
+                # Порядок защёлкнут, а бит попал в суб-долю сетки: при
+                # удвоенном/утроенном уровне детекция попадает между нашими
+                # точками штатно. Это не ложный бит — сетку не двигаем, но и
+                # в счётчик отказов не пишем, иначе три суб-доли подряд
+                # перелочили бы сетку на чужой паритет.
+                logger.debug(
+                    "beat_clock: off-grid detection t=%.3f error=%.1f ms "
+                    "(latched %.2f) bpm=%s",
+                    t_ns / 1e9,
+                    error_ns / NS_PER_MS,
+                    self._latch_bpm,
+                    bpm,
+                )
+                self._last_verdict = PhaseVerdict.OFF_GRID
+                return False
             self._reject_streak += 1
             logger.debug(
                 "beat_clock: rejected detection t=%.3f error=%.1f ms "
@@ -281,10 +319,15 @@ class BeatClock:
     # --- ручное управление ----------------------------------------------
 
     def reset(self, bpm: float | None = None) -> None:
-        """Забыть сетку и историю детекций (перезапуск таймлайна)."""
+        """Забыть сетку и историю детекций (перезапуск таймлайна).
+
+        Защёлку порядка темпа НЕ снимает: перезапуск трека и ``RESET_BEAT``
+        пере-якорят фазу, а уровень задаёт человек — его решение живёт до
+        нового тапа.
+        """
         if bpm is not None:
             self._base_period_ns = self._period_from_bpm(bpm)
-        self._period_ns = self._base_period_ns
+        self._period_ns = self._clamp_period(self._base_period_ns)
         self._next_ns = None
         self._accepted.clear()
         self._beat_index = 0
@@ -294,6 +337,39 @@ class BeatClock:
         self._last_error_ns = None
         self._last_verdict = PhaseVerdict.ACCEPTED
         self._last_step_ns = 0
+
+    def set_latch(self, bpm: float, band: float = 0.10) -> None:
+        """Защёлкнуть порядок темпа: период ходит только в полосе вокруг него.
+
+        Ставит период на защёлкнутое значение и чистит историю интервалов
+        (она описывает прежний уровень), но НЕ трогает якорь следующей точки
+        сетки: уровень меняется, фаза — нет.
+
+        Args:
+            bpm: Защёлкнутый темп сетки, BPM (уже выбранный по тапу).
+            band: Полуширина полосы, доля (0.10 = ±10 %).
+        """
+        self._latch_bpm = _clamp(float(bpm), self._config.bpm_min, self._config.bpm_max)
+        self._latch_band = max(0.0, float(band))
+        self._period_ns = self._period_from_bpm(self._latch_bpm)
+        self._accepted.clear()
+        self._beat_index = 0
+        self._reject_streak = 0
+        logger.info(
+            "beat_clock: tempo order latched at %.2f BPM (+-%.0f %% within %.1f..%.1f)",
+            self._latch_bpm,
+            self._latch_band * 100.0,
+            *band_limits(self._latch_bpm, self._latch_band),
+        )
+
+    def clear_latch(self) -> None:
+        """Снять защёлку порядка темпа (новый тап): ре-лок снова возможен."""
+        self._latch_bpm = None
+        self._latch_band = 0.0
+        # история набрана под прежней полосой — в новом режиме она не годится
+        self._accepted.clear()
+        self._beat_index = 0
+        self._reject_streak = 0
 
     def set_base_bpm(self, bpm: float) -> None:
         """Сменить базовый темп, не трогая фазу сетки.
@@ -309,9 +385,28 @@ class BeatClock:
 
     # --- внутреннее -----------------------------------------------------
 
+    def _bpm_bounds(self) -> tuple[float, float]:
+        """Пределы темпа: полоса защёлки внутри глобального ``bpm_min..bpm_max``."""
+        low = self._config.bpm_min
+        high = self._config.bpm_max
+        if self._latch_bpm is not None:
+            band_low, band_high = band_limits(self._latch_bpm, self._latch_band)
+            low = max(low, band_low)
+            high = min(high, band_high)
+            if low > high:
+                # полоса не пересекается с глобальным диапазоном (не должна
+                # случаться — set_latch клампит): пределам нечего зажимать
+                return self._config.bpm_min, self._config.bpm_max
+        return low, high
+
+    def _clamp_period(self, period_ns: float) -> float:
+        """Зажать период в текущие пределы темпа (полоса защёлки, если есть)."""
+        low, high = self._bpm_bounds()
+        return _clamp(period_ns, NS_PER_MINUTE / high, NS_PER_MINUTE / low)
+
     def _period_from_bpm(self, bpm: float) -> float:
-        bpm = _clamp(float(bpm), self._config.bpm_min, self._config.bpm_max)
-        return NS_PER_MINUTE / bpm
+        low, high = self._bpm_bounds()
+        return NS_PER_MINUTE / _clamp(float(bpm), low, high)
 
     def _nearest_grid_ns(self, t_ns: int, next_ns: int) -> int:
         steps = round((t_ns - next_ns) / self._period_ns)
@@ -361,15 +456,16 @@ class BeatClock:
             # окну, а не по 4–8 разностям. Медиана интервалов при 25 %
             # пропусков шумела на ±2 BPM и уводила фазу на десятки мс.
             period_ns = _slope_ns(points)
+        elif self._latch_bpm is not None:
+            # уровень задан тапом: априорный BPM анализатора — как раз то, что
+            # может оказаться октавой (детекция суб-доли), поэтому до набора
+            # двух точек период держим защёлкнутым
+            period_ns = self._period_ns
         elif bpm is not None and bpm > 0:
             period_ns = NS_PER_MINUTE / float(bpm)
         else:
             period_ns = self._base_period_ns
-        self._period_ns = _clamp(
-            period_ns,
-            NS_PER_MINUTE / self._config.bpm_max,
-            NS_PER_MINUTE / self._config.bpm_min,
-        )
+        self._period_ns = self._clamp_period(period_ns)
 
 
 def _slope_ns(points: list[tuple[int, int]]) -> float:
