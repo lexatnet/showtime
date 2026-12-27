@@ -30,6 +30,7 @@ from app.lib.config.component.beats_stream.timeline.schema import (
 from app.lib.config.config import Config
 from app.lib.dto.component.audio_stream.beat_timing import BeatTiming
 from app.lib.dto.component.beats_stream.beat import Beat
+from app.lib.dto.component.beats_stream.phase_feedback import PhaseVerdict
 from app.lib.host import Host
 from tests.support.config_builder import make_args, write_config
 
@@ -129,6 +130,47 @@ def _wrapped_error_ms(t_ns: int, reference: list[int], period_ns: float) -> floa
     delta = float(t_ns - nearest)
     delta -= period_ns * math.floor(delta / period_ns + 0.5)
     return delta / 1e6
+
+
+def test_phase_feedback_travels_to_beats_stream(tmp_path, qapp):
+    """Вердикт петли доезжает до потребителя `beats_stream` вместе с ошибкой.
+
+    Без звука: измеренные биты подаются прямо в слот `audio_clock`, а вердикт
+    читается на стороне приёмника линка (маркер в UI красится именно им).
+    """
+    host = _host(tmp_path, qapp, "phase")
+    timeline = host.components.get_by_name("main-beats-stream")
+    monitor = host.components.get_by_name("timeline-beat-monitor")
+    _link_control(qapp, timeline)
+    received = []
+    monitor.beats_stream_channel.signal_phase_feedback.connect(received.append)
+
+    def feed(t_ns: int) -> None:
+        timeline.on_signal_audio_beat(
+            BeatTiming(t_beat_ns=t_ns, bpm=TIMELINE_BPM, accent=0.5)
+        )
+
+    t0 = time.monotonic_ns()
+    feed(t0)  # первый лок: сетка ставится на этот бит
+    period_ns = int(round(timeline.beat_clock.period_ns))
+    feed(t0 + period_ns)  # ровно в точку сетки
+    feed(t0 + 2 * period_ns + int(period_ns * 0.4))  # 0.4 периода — отказ
+
+    assert len(received) == 3, f"вердиктов пришло {len(received)}"
+    assert [item.t_ns for item in received] == [
+        t0,
+        t0 + period_ns,
+        t0 + 2 * period_ns + int(period_ns * 0.4),
+    ]
+    assert [item.verdict for item in received] == [
+        PhaseVerdict.ACCEPTED,
+        PhaseVerdict.ACCEPTED,
+        PhaseVerdict.REJECTED,
+    ]
+    # ошибка приходит со знаком (измеренное минус ближайшая точка сетки)
+    assert received[2].error_ns > 0
+    assert abs(received[2].error_ns) >= timeline.beat_clock.period_ns / 3
+    assert received[2].step_ns == 0
 
 
 def test_phase_mode_emits_beats_on_measured_grid(tmp_path, qapp, paced_synth):

@@ -35,6 +35,8 @@ from collections import deque
 from dataclasses import dataclass
 from typing import Callable
 
+from app.lib.dto.component.beats_stream.phase_feedback import PhaseVerdict
+
 logger = logging.getLogger(__name__)
 
 NS_PER_MINUTE = 60_000_000_000
@@ -109,6 +111,9 @@ class BeatClock:
         self._accepted_streak = 0
         self._reject_streak = 0
         self._last_error_ns: int | None = None
+        # чем кончился последний feed: телеметрия для UI (маркер бита)
+        self._last_verdict: PhaseVerdict = PhaseVerdict.ACCEPTED
+        self._last_step_ns = 0
 
     # --- свойства -------------------------------------------------------
 
@@ -146,6 +151,16 @@ class BeatClock:
     def accepted_beats(self) -> int:
         """Сколько битов подряд принято в текущей серии лока."""
         return self._accepted_streak
+
+    @property
+    def last_verdict(self) -> PhaseVerdict:
+        """Вердикт последнего вызова ``feed`` (телеметрия для UI)."""
+        return self._last_verdict
+
+    @property
+    def last_step_ns(self) -> int:
+        """Шаг коррекции фазы за последний принятый бит, нс."""
+        return self._last_step_ns
 
     # --- расписание -----------------------------------------------------
 
@@ -204,6 +219,7 @@ class BeatClock:
             True — бит принят в сетку (период и/или фаза обновлены).
         """
         t_ns = int(t_ns)
+        self._last_step_ns = 0
         if self._next_ns is None:
             logger.debug(
                 "beat_clock: anchor from detection t=%.3f bpm=%s accent=%s",
@@ -212,6 +228,9 @@ class BeatClock:
                 accent,
             )
             self._reanchor(t_ns, bpm)
+            # сетка поставлена на сам бит: ошибки нет, бит принят
+            self._last_error_ns = 0
+            self._last_verdict = PhaseVerdict.ACCEPTED
             return True
 
         next_ns = self._next_ns
@@ -237,6 +256,9 @@ class BeatClock:
                     error_ns / NS_PER_MS,
                 )
                 self._reanchor(t_ns, bpm)
+                self._last_verdict = PhaseVerdict.RELOCKED
+            else:
+                self._last_verdict = PhaseVerdict.REJECTED
             return False
 
         self._reject_streak = 0
@@ -246,6 +268,8 @@ class BeatClock:
         )
         if self._next_ns is not None and step_ns:
             self._next_ns += int(round(step_ns))
+        self._last_step_ns = int(round(step_ns))
+        self._last_verdict = PhaseVerdict.ACCEPTED
         if self._accepted_streak == self._config.lock_after:
             logger.info(
                 "beat_clock: phase lock after %d accepted beats, period %.3f ms",
@@ -268,6 +292,8 @@ class BeatClock:
         self._accepted_streak = 0
         self._reject_streak = 0
         self._last_error_ns = None
+        self._last_verdict = PhaseVerdict.ACCEPTED
+        self._last_step_ns = 0
 
     def set_base_bpm(self, bpm: float) -> None:
         """Сменить базовый темп, не трогая фазу сетки.

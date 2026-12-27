@@ -57,8 +57,11 @@ def test_metadata_control_get_set_are_source_to_target():
     assert decl["signal_metadata"] is T2S
 
 
-def test_beats_stream_single_s2t():
-    assert _decl(BeatsStreamChannel) == {"signal_beat": S2T}
+def test_beats_stream_s2t_signals():
+    assert _decl(BeatsStreamChannel) == {
+        "signal_beat": S2T,
+        "signal_phase_feedback": S2T,
+    }
 
 
 def test_slides_stream_decl():

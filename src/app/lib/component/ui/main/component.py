@@ -47,6 +47,7 @@ from app.lib.channel.slides_stream_control import (
 from app.lib.component.ui.base import BaseUIComponent
 from app.lib.dto.component.audio_stream.config import AudioStreamComponentConfig
 from app.lib.dto.component.beats_stream.beat import Beat
+from app.lib.dto.component.beats_stream.phase_feedback import PhaseFeedbackData
 from app.lib.dto.component.beats_stream.timeline.status import Status as TimelineStatus
 from app.lib.dto.component.metadata.metadata import Metadata
 from app.lib.dto.component.slides_source.slide import Slide
@@ -200,6 +201,9 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
             channel_name = f"{self.objectName()}/{Protocol.BEATS_STREAM}"
             channel = BeatsStreamChannel(parent=self, objectName=channel_name)
             channel.signal_beat.connect(self.on_signal_beats_stream_beat)
+            channel.signal_phase_feedback.connect(
+                self.on_signal_beats_stream_phase_feedback
+            )
             self._beats_stream_channel = channel
         return self._beats_stream_channel
 
@@ -418,6 +422,10 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
     def on_signal_beats_stream_beat(self, beat: Beat):
         """Пробросить бит в главное окно."""
         self.ui_main_window.on_beat(beat)
+
+    def on_signal_beats_stream_phase_feedback(self, feedback: PhaseFeedbackData):
+        """Пробросить вердикт фазовой петли в главное окно."""
+        self.ui_main_window.on_phase_feedback(feedback)
 
     def on_signal_beats_stream_control_status_updated(self, bs_status: TimelineStatus):
         """Обновить статус UI по статусу потока битов.

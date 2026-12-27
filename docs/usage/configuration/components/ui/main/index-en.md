@@ -398,6 +398,17 @@ The bracket and the chip pair events by the same rule — "nearest point
 within half a period" — but the chip takes the median of the last eight
 errors while each bracket shows its own pair.
 
+In phase mode the loop reports a verdict for every detected beat, and the
+column's colour is that verdict: an accepted beat is yellow as before; one
+the loop rejected (|error| ≥ a third of the period — a false hit or a phase
+jump) is dimmed grey; one that triggered a relock (three rejections in a row,
+grid moved onto that beat) is red. A rejected or relocked beat gets no
+bracket: it did not move the grid, and a bracket would draw an error the
+loop did not trust. The verdict travels as a separate `phase_feedback`
+signal over the same `beats_stream` link from the timeline as the beats
+themselves — no extra links are needed; without that link the columns stay
+yellow.
+
 Markers live on the buffer's time axis: they freeze together with the wave
 on pause and are evicted together with it. Therefore the horizontal gap
 between a column and a grid line IS the phase error (scale: about 1.5 px per

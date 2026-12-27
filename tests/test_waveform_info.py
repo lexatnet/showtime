@@ -18,6 +18,10 @@ from app.lib.component.ui.main.waveform_info import (
 )
 from app.lib.config.component.ui.main.schema import MainUIComponentConfigSchema
 from app.lib.dto.component.audio_stream.waveform_chunk import WaveformChunkData
+from app.lib.dto.component.beats_stream.phase_feedback import (
+    PhaseFeedbackData,
+    PhaseVerdict,
+)
 from app.ui import tokens as design_tokens
 
 
@@ -793,6 +797,125 @@ def test_pairs_ignore_events_outside_buffer(qapp):
         geometry = widget._pair_geometry(widget.rect(), times)
         assert len(geometry) == 1, "бит за буфером нарисован как пара"
         assert geometry[0][2] == pytest.approx(5.0)
+    finally:
+        widget.deleteLater()
+
+
+# ------------------------- вердикты петли (этап 3) ------------------------
+
+
+def _widget_with_detected(delta_ms: float = 10.0):
+    """Виджет с парой «сетка ↔ распознанный» и временем этого бита."""
+    widget, first_grid_ns, _ = _widget_with_pair()
+    t_ns = first_grid_ns + int(delta_ms * 1_000_000)
+    widget._detected.append((t_ns, 1.0))
+    return widget, t_ns
+
+
+def _top_track_columns_changed(widget, before: QImage, after: QImage) -> list[int]:
+    """Столбцы верхней полосы, изменившиеся между снимками."""
+    track = _track(widget)
+    return [
+        x
+        for x in range(widget.width())
+        if any(before.pixelColor(x, y) != after.pixelColor(x, y) for y in range(track))
+    ]
+
+
+def test_rejected_verdict_dims_marker_and_drops_bracket(qapp):
+    """Отклонённый бит: колонка приглушена, скобы нет — сетку он не двигал."""
+    widget, t_ns = _widget_with_detected()
+    warning = QColor(design_tokens.color("warning_base"))
+    try:
+        assert _top_track_has_color(widget, warning)
+        before = _render(widget)
+        widget.on_phase_feedback(
+            PhaseFeedbackData(
+                t_ns=t_ns, error_ns=-60_000_000, verdict=PhaseVerdict.REJECTED
+            )
+        )
+        assert widget._verdicts[t_ns] is PhaseVerdict.REJECTED
+        assert not _top_track_has_color(widget, warning), "колонка осталась яркой"
+        after = _render(widget)
+        assert _top_track_columns_changed(widget, before, after), "колонка исчезла"
+        assert _mid_band_diff(widget, _render_without_bracket(widget), after) is None
+        assert (
+            widget._pair_geometry(widget.rect(), [t for _, t in widget._points]) == []
+        )
+    finally:
+        widget.deleteLater()
+
+
+def test_relocked_verdict_paints_danger_and_drops_bracket(qapp):
+    """Ре-лок: колонка danger_base (петля потеряла фазу), скобы тоже нет."""
+    widget, t_ns = _widget_with_detected()
+    warning = QColor(design_tokens.color("warning_base"))
+    danger = QColor(design_tokens.color("danger_base"))
+    try:
+        widget.on_phase_feedback(
+            PhaseFeedbackData(
+                t_ns=t_ns, error_ns=200_000_000, verdict=PhaseVerdict.RELOCKED
+            )
+        )
+        assert _top_track_has_color(widget, danger)
+        assert not _top_track_has_color(widget, warning)
+        after = _render(widget)
+        assert _mid_band_diff(widget, _render_without_bracket(widget), after) is None
+    finally:
+        widget.deleteLater()
+
+
+def test_accepted_feedback_returns_default_marker_and_bracket(qapp):
+    """Принятый бит: вердикт не хранится, цвет и скоба — как без вердикта."""
+    widget, t_ns = _widget_with_detected()
+    warning = QColor(design_tokens.color("warning_base"))
+    try:
+        widget.on_phase_feedback(
+            PhaseFeedbackData(
+                t_ns=t_ns, error_ns=-40_000_000, verdict=PhaseVerdict.REJECTED
+            )
+        )
+        assert not _top_track_has_color(widget, warning)
+        widget.on_phase_feedback(
+            PhaseFeedbackData(
+                t_ns=t_ns, error_ns=-4_000_000, verdict=PhaseVerdict.ACCEPTED
+            )
+        )
+        assert t_ns not in widget._verdicts
+        assert _top_track_has_color(widget, warning)
+        geometry = widget._pair_geometry(widget.rect(), [t for _, t in widget._points])
+        assert len(geometry) == 1, "у принятого бита скоба обязана вернуться"
+    finally:
+        widget.deleteLater()
+
+
+def test_feedback_for_unknown_beat_is_harmless(qapp):
+    """Вердикт по биту, которого нет на оси: paint не падает, пары не ломаются."""
+    widget, t_ns = _widget_with_detected()
+    try:
+        widget.on_phase_feedback(
+            PhaseFeedbackData(
+                t_ns=t_ns + 7_000_000, error_ns=0, verdict=PhaseVerdict.REJECTED
+            )
+        )
+        _render(widget)
+        # чужое время не съело пару настоящего бита
+        assert len(widget._pair_geometry(widget.rect(), [t for _, t in widget._points])) == 1
+    finally:
+        widget.deleteLater()
+
+
+def test_verdicts_are_evicted_with_buffer(qapp):
+    """Вердикты уходят вместе с событиями: карта не растёт бесконечно."""
+    widget, t_ns = _widget_with_detected()
+    try:
+        widget.on_phase_feedback(
+            PhaseFeedbackData(t_ns=t_ns, error_ns=0, verdict=PhaseVerdict.REJECTED)
+        )
+        assert t_ns in widget._verdicts
+        for _ in range(110):  # 7 с истории при окне 6 с
+            widget.on_waveform_chunk(_chunk([0.1] * 64))
+        assert not widget._verdicts
     finally:
         widget.deleteLater()
 

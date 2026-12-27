@@ -34,6 +34,7 @@ from app.lib.channel.beats_stream_timeline_control import (
 from app.lib.channel.metrics import export_csv, timestamped_csv_path
 from app.lib.channel.slides_stream_control import SlidesStreamControlStateData
 from app.lib.dto.component.beats_stream.beat import Beat, BeatOrigin
+from app.lib.dto.component.beats_stream.phase_feedback import PhaseFeedbackData
 from app.lib.dto.component.metadata.metadata import Metadata
 from app.lib.dto.component.slides_source.slide import Slide
 from app.lib.dto.component.ui.main.config import (
@@ -1160,6 +1161,15 @@ class MainWindow(QMainWindow):
                 self.waveform_info_widget.on_grid_beat(int(beat.t_ns))
         elif beat.t_ns is not None:
             self.waveform_info_widget.on_detected_beat(int(beat.t_ns))
+
+    def on_phase_feedback(self, feedback: PhaseFeedbackData) -> None:
+        """Вердикт фазовой петли: раскрасить маркер распознанного бита.
+
+        Args:
+            feedback: Вердикт по биту (принят / отклонён / ре-лок).
+        """
+        if self.waveform_info_widget is not None:
+            self.waveform_info_widget.on_phase_feedback(feedback)
 
     def on_bpm_updated(self, bpm: float) -> None:
         """Пробросить обновление BPM в виджет BPM.

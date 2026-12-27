@@ -19,6 +19,7 @@ from app.lib.component.beats_stream.timeline.beat_clock import (
     BeatClock,
     BeatClockConfig,
 )
+from app.lib.dto.component.beats_stream.phase_feedback import PhaseVerdict
 
 NS_PER_MS = 1_000_000
 T0 = 1_000_000_000
@@ -345,6 +346,95 @@ def test_set_base_bpm_rebases_period_without_touching_phase():
         clock.feed(now[0], 120.0, 0.5)
         clock.on_beat_emitted(now[0])
     assert clock.bpm == pytest.approx(120.0, abs=1.0)
+
+
+def test_verdict_of_first_anchor_is_accepted_without_error():
+    """Первый лок ставит сетку на бит: вердикт «принят», ошибки и шага нет."""
+    now = [T0]
+    clock = BeatClock(BeatClockConfig(), now_ns_fn=lambda: now[0])
+
+    assert clock.feed(T0, 120.0, 0.5)
+
+    assert clock.last_verdict is PhaseVerdict.ACCEPTED
+    assert clock.last_error_ns == 0
+    assert clock.last_step_ns == 0
+
+
+def test_verdict_of_accepted_beat_has_error_and_clamped_step():
+    """Принятый бит: ошибка со знаком, шаг = α·e с потолком max_step_ms."""
+    period_ns = int(round(NS_PER_MINUTE / 120.0))
+    now = [T0]
+    clock = BeatClock(BeatClockConfig(), now_ns_fn=lambda: now[0])
+    clock.feed(T0, 120.0, 0.5)  # якорь: следующая точка T0 + период
+
+    # бит на 100 мс раньше точки сетки: |e| < T/3 — принят
+    accepted = clock.feed(T0 + period_ns - 100 * NS_PER_MS, 120.0, 0.5)
+
+    assert accepted
+    assert clock.last_verdict is PhaseVerdict.ACCEPTED
+    assert clock.last_error_ns == pytest.approx(-100 * NS_PER_MS)
+    # α·e = −30 мс, но за бит не больше max_step_ms = 12 мс
+    assert clock.last_step_ns == -12 * NS_PER_MS
+
+
+def test_verdict_of_rejected_beat_has_no_step():
+    """Отклонённый бит: вердикт «отклонён», шаг нулевой, сетка не тронута."""
+    period_ns = int(round(NS_PER_MINUTE / 120.0))
+    now = [T0]
+    clock = BeatClock(BeatClockConfig(), now_ns_fn=lambda: now[0])
+    clock.feed(T0, 120.0, 0.5)
+    next_before_ns = clock.next_beat_ns()
+
+    # 0.4 периода мимо точки сетки: |e| ≥ T/3 — отказ
+    accepted = clock.feed(T0 + period_ns + int(period_ns * 0.4), 120.0, 0.5)
+
+    assert not accepted
+    assert clock.last_verdict is PhaseVerdict.REJECTED
+    assert clock.last_step_ns == 0
+    assert abs(clock.last_error_ns) >= period_ns / 3
+    assert clock.next_beat_ns() == next_before_ns
+
+
+def test_verdict_switches_to_relocked_after_three_rejects():
+    """Третий отказ подряд — ре-лок: вердикт RELOCKED, дальше снова ACCEPTED."""
+    period_ns = int(round(NS_PER_MINUTE / 120.0))
+    now = [T0]
+    clock = BeatClock(BeatClockConfig(), now_ns_fn=lambda: now[0])
+    for index in range(1, 9):
+        now[0] = T0 + index * period_ns
+        clock.feed(now[0], 120.0, 0.5)
+        clock.on_beat_emitted(now[0])
+    assert clock.last_verdict is PhaseVerdict.ACCEPTED
+
+    shift_ns = int(period_ns * 0.4)
+    verdicts = []
+    for index in range(9, 13):
+        now[0] = T0 + index * period_ns + shift_ns
+        clock.feed(now[0], 120.0, 0.5)
+        verdicts.append(clock.last_verdict)
+        clock.on_beat_emitted(now[0])
+
+    assert verdicts == [
+        PhaseVerdict.REJECTED,
+        PhaseVerdict.REJECTED,
+        PhaseVerdict.RELOCKED,
+        PhaseVerdict.ACCEPTED,
+    ]
+
+
+def test_verdict_resets_with_clock():
+    """reset забывает вердикт: после него клок снова «принял» по умолчанию."""
+    now = [T0]
+    clock = BeatClock(BeatClockConfig(), now_ns_fn=lambda: now[0])
+    clock.feed(T0, 120.0, 0.5)
+    period_ns = int(round(NS_PER_MINUTE / 120.0))
+    clock.feed(T0 + period_ns + int(period_ns * 0.4), 120.0, 0.5)
+    assert clock.last_verdict is PhaseVerdict.REJECTED
+
+    clock.reset(120.0)
+
+    assert clock.last_verdict is PhaseVerdict.ACCEPTED
+    assert clock.last_step_ns == 0
 
 
 def test_reset_drops_lock_and_grid():

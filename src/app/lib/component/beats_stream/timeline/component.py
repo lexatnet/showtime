@@ -8,6 +8,7 @@ from PySide6.QtCore import QElapsedTimer, Qt, QTimer
 
 from app.lib.channel.audio_clock import AudioClockChannel
 from app.lib.channel.base import (
+    ExceptionChannelNotReady,
     ExceptionConnectTargetAsSource,
     ExceptionUnknownChannel,
 )
@@ -25,6 +26,7 @@ from app.lib.channel.beats_stream_timeline_control import (
 from app.lib.channel.connection_role import ConnectionRole
 from app.lib.component.beats_stream.base import BaseBeatsStreamComponent
 from app.lib.dto.component.audio_stream.beat_timing import BeatTiming
+from app.lib.dto.component.beats_stream.phase_feedback import PhaseFeedbackData
 from app.lib.dto.component.beats_stream.timeline.config import (
     PatternConfig,
     TimelineBeatsStreamComponentConfig,
@@ -188,6 +190,7 @@ class TimelineBeatsStreamComponent(
         """Скормить измеренный бит клоку и применить измеренный темп."""
         clock = self.beat_clock
         accepted = clock.feed(timing.t_beat_ns, timing.bpm, timing.accent)
+        self._send_phase_feedback(timing)
         if not accepted:
             return
         measured = clock.bpm
@@ -197,6 +200,30 @@ class TimelineBeatsStreamComponent(
             self._apply_measured_bpm(measured)
         if self.status == Status.STARTED:
             self._schedule_next_beat()
+
+    def _send_phase_feedback(self, timing: BeatTiming) -> None:
+        """Телеметрия петли в UI: чем кончился этот измеренный бит.
+
+        Вердикт читается у клока сразу после ``feed`` (клок — единственный
+        владелец решения). Отправка необязательная: в конфиге без линка
+        `beats_stream` timeline -> ui (или до конца линковки) вердикт просто
+        никому не нужен, поведение таймлайна не меняется.
+        """
+        clock = self.beat_clock
+        feedback = PhaseFeedbackData(
+            t_ns=int(timing.t_beat_ns),
+            error_ns=int(clock.last_error_ns or 0),
+            verdict=clock.last_verdict,
+            step_ns=clock.last_step_ns,
+        )
+        try:
+            self.send(
+                self.beats_stream_channel,
+                self.beats_stream_channel.signal_phase_feedback,
+                feedback,
+            )
+        except ExceptionChannelNotReady:
+            pass
 
     def _apply_measured_bpm(self, bpm: float) -> None:
         """Записать BPM без перезапуска якоря (phase-режим).

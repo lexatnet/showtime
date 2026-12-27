@@ -26,6 +26,12 @@
 пикселях, сторона — знак. Цифру Δ подписывает только свежая пара; история
 ошибки живёт в чипе в углу.
 
+Вердикт фазовой петли красит колонку распознанного бита: принятый —
+`warning_base` (как раньше), отклонённый — приглушённый `text_secondary`,
+вызвавший ре-лок — `danger_base`. Отклонённый или ре-локированный бит не
+получает пары и скобы: сетку он не двигал, и скоба нарисовала бы ошибку,
+которой петля не поверила.
+
 Фон панели рисуется с альфой (по умолчанию 0.5), элементы поверх него —
 непрозрачные: виджетный QGraphicsOpacityEffect вдвое резал контраст
 маркеров, поэтому не используется.
@@ -53,6 +59,10 @@ from PySide6.QtWidgets import QSizePolicy
 from app.lib.component.ui.main.base_layout_widget import BaseLayoutWidget
 from app.lib.component.ui.main.phase_delta import PhaseDelta
 from app.lib.dto.component.audio_stream.waveform_chunk import WaveformChunkData
+from app.lib.dto.component.beats_stream.phase_feedback import (
+    PhaseFeedbackData,
+    PhaseVerdict,
+)
 from app.ui import tokens as design_tokens
 
 logger = logging.getLogger(__name__)
@@ -85,6 +95,9 @@ PAIR_TICK = 4.0  # половина высоты засечки на конце 
 PAIR_LABEL_FONT_PT = 8  # кегль подписи Δ у свежей пары
 PAIR_LABEL_HEIGHT = 14.0  # высота подписи, px
 PAIR_LABEL_GAP = 4.0  # зазор между подписью и скобой, px
+# вердикты петли живут дольше событий (бит и вердикт едут по разным линкам);
+# предел — страховка от роста карты, если чанки не приходят
+VERDICT_CAPACITY = 512
 
 # точка истории: значение огибающей, время точки (монотонное, нс — время
 # захвата, общее для всей волны)
@@ -198,6 +211,9 @@ class WaveformInfo(BaseLayoutWidget):
         self._detected: deque[BeatEvent] = deque()
         self._grid: deque[BeatEvent] = deque()
         self._unanchored_grid: deque[float] = deque()
+        # вердикт петли по времени бита: отклонён / ре-лок (акцепт — по
+        # умолчанию, в карте не хранится)
+        self._verdicts: dict[int, PhaseVerdict] = {}
         self._phase = PhaseDelta()
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         # фон панели полупрозрачный, элементы — непрозрачные; Qt-подложку
@@ -258,6 +274,27 @@ class WaveformInfo(BaseLayoutWidget):
         self._grid.append((int(t_ns), clamped))
         self.update()
 
+    def on_phase_feedback(self, feedback: PhaseFeedbackData) -> None:
+        """Вердикт фазовой петли по измеренному биту.
+
+        Ключ — время бита: маркер и вердикт приходят по РАЗНЫМ линкам и в
+        любом порядке, поэтому карта заполняется по метке, а не по порядку
+        прихода. Биту, которого на оси нет (вытеснен из буфера, пришёл до
+        первого чанка), вердикт просто не найдётся — ошибки нет.
+
+        Args:
+            feedback: Вердикт петли (принят / отклонён / ре-лок).
+        """
+        t_ns = int(feedback.t_ns)
+        if feedback.verdict == PhaseVerdict.ACCEPTED:
+            # принятый бит — обычный цвет маркера; держать его незачем
+            self._verdicts.pop(t_ns, None)
+            return
+        self._verdicts[t_ns] = feedback.verdict
+        while len(self._verdicts) > VERDICT_CAPACITY:
+            self._verdicts.pop(min(self._verdicts), None)
+        self.update()
+
     def on_grid_beat(self, t_ns: int) -> None:
         """Запомнить точку сетки таймлайна для оценки фазы (монотонные нс)."""
         self._phase.add_grid_point(t_ns)
@@ -304,6 +341,8 @@ class WaveformInfo(BaseLayoutWidget):
             self._detected.popleft()
         while self._grid and self._grid[0][0] < oldest_ns:
             self._grid.popleft()
+        for t_ns in [t for t in self._verdicts if t < oldest_ns]:
+            del self._verdicts[t_ns]
 
     @staticmethod
     def _clamp_accent(value: float) -> float:
@@ -424,42 +463,83 @@ class WaveformInfo(BaseLayoutWidget):
             0, rect.height() - track + 1, rect.width(), rect.height() - track + 1
         )
 
+    def _detected_color(self, t_ns: int) -> QColor:
+        """Цвет колонки распознанного бита по вердикту петли.
+
+        Принятый (или вердикта нет) — штатный `warning_base`; отклонённый
+        приглушён до уровня сетки (сетку он не двигал); ре-лок — `danger_base`
+        (петля потеряла фазу, это редкое событие и должно бросаться в глаза).
+        """
+        verdict = self._verdicts.get(t_ns)
+        if verdict == PhaseVerdict.REJECTED:
+            color = QColor(design_tokens.color("text_secondary"))
+            color.setAlphaF(GRID_ALPHA)
+            return color
+        if verdict == PhaseVerdict.RELOCKED:
+            return QColor(design_tokens.color("danger_base"))
+        return QColor(design_tokens.color("warning_base"))
+
     def _draw_markers(self, painter: QPainter, rect, times: list[int]) -> None:
         """Колонки акцента: верхняя — распознанные, нижняя — генерируемые.
 
         Высота колонки — акцент бита (8–100 % полосы), ширина постоянная:
         позиция метки по времени не должна зависеть от силы удара. Обе
         дорожки раскладываются по оси времени, поэтому их взаимное
-        положение читается как фазовая ошибка.
+        положение читается как фазовая ошибка. Цвет верхней колонки —
+        вердикт петли по этому биту.
         """
         track = self._track_height(rect)
         count = len(times)
-        for top, color_name, events in (
-            (True, "warning_base", self._detected),
-            (False, "accent_hover", self._grid),
-        ):
-            color = QColor(design_tokens.color(color_name))
-            for t_ns, accent in events:
-                position = position_for_time(times, t_ns)
-                if position is None:
-                    continue  # ещё не захвачено или уже вытеснено
-                x = self._x_for_position(rect, position, count)
-                height = max(
-                    2.0,
-                    track * (MIN_ACCENT_HEIGHT + (1.0 - MIN_ACCENT_HEIGHT) * accent),
-                )
-                y = 0.0 if top else rect.height() - height
-                painter.fillRect(QRectF(x, y, MARKER_WIDTH, height), color)
-                cap_y = y + height - CAP_HEIGHT if top else y
-                painter.fillRect(
-                    QRectF(
-                        x - (CAP_WIDTH - MARKER_WIDTH) / 2.0,
-                        cap_y,
-                        CAP_WIDTH,
-                        CAP_HEIGHT,
-                    ),
-                    color,
-                )
+        for t_ns, accent in self._detected:
+            position = position_for_time(times, t_ns)
+            if position is None:
+                continue  # ещё не захвачено или уже вытеснено
+            self._draw_column(
+                painter,
+                rect,
+                track,
+                self._x_for_position(rect, position, count),
+                accent,
+                top=True,
+                color=self._detected_color(t_ns),
+            )
+        grid_color = QColor(design_tokens.color("accent_hover"))
+        for t_ns, accent in self._grid:
+            position = position_for_time(times, t_ns)
+            if position is None:
+                continue
+            self._draw_column(
+                painter,
+                rect,
+                track,
+                self._x_for_position(rect, position, count),
+                accent,
+                top=False,
+                color=grid_color,
+            )
+
+    @staticmethod
+    def _draw_column(
+        painter: QPainter,
+        rect,
+        track: int,
+        x: float,
+        accent: float,
+        *,
+        top: bool,
+        color: QColor,
+    ) -> None:
+        """Одна колонка акцента с торцом у своего края полосы."""
+        height = max(
+            2.0, track * (MIN_ACCENT_HEIGHT + (1.0 - MIN_ACCENT_HEIGHT) * accent)
+        )
+        y = 0.0 if top else rect.height() - height
+        painter.fillRect(QRectF(x, y, MARKER_WIDTH, height), color)
+        cap_y = y + height - CAP_HEIGHT if top else y
+        painter.fillRect(
+            QRectF(x - (CAP_WIDTH - MARKER_WIDTH) / 2.0, cap_y, CAP_WIDTH, CAP_HEIGHT),
+            color,
+        )
 
     def _pair_geometry(
         self, rect, times: list[int]
@@ -473,11 +553,15 @@ class WaveformInfo(BaseLayoutWidget):
         Returns:
             Список ``(x сетки, x распознанного, Δ в мс)`` в порядке времени
             распознанного бита. Пары, у которых хоть один конец вне буфера,
-            не попадают: рисовать половину скобы нечем.
+            не попадают: рисовать половину скобы нечем. Биты с вердиктом
+            «отклонён» / «ре-лок» пар не образуют вовсе.
         """
         count = len(times)
         geometry: list[tuple[float, float, float]] = []
-        for grid_ns, detected_ns in pair_events(list(self._detected), list(self._grid)):
+        # отклонённые и ре-локированные биты сетку не двигали — пары у них
+        # нет: скоба нарисовала бы ошибку, которой петля не поверила
+        accepted = [event for event in self._detected if event[0] not in self._verdicts]
+        for grid_ns, detected_ns in pair_events(accepted, list(self._grid)):
             grid_position = position_for_time(times, grid_ns)
             detected_position = position_for_time(times, detected_ns)
             if grid_position is None or detected_position is None:
