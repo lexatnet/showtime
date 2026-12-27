@@ -27,16 +27,25 @@ In the `slides_stream` component configuration:
 }
 ```
 
-Script contents — only on strong accents:
+Script contents — only on strong timeline beats:
 
 ```python
 log("on_recept_beat SCRIPT BEGIN")
 
-var_bpa = load_from_context("beat.pattern_accent")
-if var_bpa < 1:
-    log("Beat skipped: beat.pattern_accent < 1")
-    pass
+var_origin = load_from_context("beat.origin")
+var_source = load_from_context("beat.source")
+var_accent = load_from_context("beat.pattern_accent")
+
+# The decision is made on the beat kind and source, not on the accent: a
+# detected beat has no pattern, and its pattern_accent is onset energy
+# (clamped to 1, so it passes the accent == 1 check). A strong beat is still
+# accent == 1.
+if var_origin != "timeline":
+    log("Beat skipped: origin=" + var_origin + ", source=" + var_source)
+elif var_accent < 1:
+    log("Beat skipped: weak part, source=" + var_source)
 else:
+    log("Strong beat: source=" + var_source)
     set_next_slide()
     emit_current_slide()
 
@@ -45,6 +54,12 @@ log("on_recept_beat SCRIPT END")
 
 (a working example shipped with the app — `on_recept_beat.script.py` in the
 repository).
+
+The `var_origin != "timeline"` check is not redundant even with `react_to`:
+the component filter drops whole sources, while the hook decides about each
+beat — and a detected beat with onset energy 1.0 would otherwise pass as a
+"strong beat". With several timelines `origin` is the same for all of them, and
+only `beat.source` tells them apart.
 
 The script context exposes the received beat values: `beat.pattern_id`,
 `beat.pattern_name`, `beat.pattern_part` (the beat's position within the

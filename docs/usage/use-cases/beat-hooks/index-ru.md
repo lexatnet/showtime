@@ -27,16 +27,24 @@
 }
 ```
 
-Содержимое скрипта — только на сильную долю:
+Содержимое скрипта — только на сильную долю таймлайна:
 
 ```python
 log("on_recept_beat SCRIPT BEGIN")
 
-var_bpa = load_from_context("beat.pattern_accent")
-if var_bpa < 1:
-    log("Beat skipped: beat.pattern_accent < 1")
-    pass
+var_origin = load_from_context("beat.origin")
+var_source = load_from_context("beat.source")
+var_accent = load_from_context("beat.pattern_accent")
+
+# Решение — по виду и источнику бита, а не по акценту: у распознанного бита
+# нет паттерна, а его pattern_accent — энергия онсета (клампится в 1 и
+# проходит проверку accent == 1). Сильная доля по-прежнему accent == 1.
+if var_origin != "timeline":
+    log("Beat skipped: origin=" + var_origin + ", source=" + var_source)
+elif var_accent < 1:
+    log("Beat skipped: weak part, source=" + var_source)
 else:
+    log("Strong beat: source=" + var_source)
     set_next_slide()
     emit_current_slide()
 
@@ -44,6 +52,12 @@ log("on_recept_beat SCRIPT END")
 ```
 
 (это рабочий пример из комплекта — `on_recept_beat.script.py` в репозитории).
+
+Проверка `var_origin != "timeline"` здесь не лишняя даже при `react_to`:
+фильтр компонента отсекает источники целиком, а хук решает про каждый бит —
+и распознанный бит с энергией онсета 1.0 иначе прошёл бы как «сильная доля».
+При нескольких таймлайнах `origin` у них одинаковый, и различить их можно
+только по `beat.source`.
 
 В контексте скрипта доступны значения принятого бита: `beat.pattern_id`,
 `beat.pattern_name`, `beat.pattern_part` (доля позиции бита в паттерне),
