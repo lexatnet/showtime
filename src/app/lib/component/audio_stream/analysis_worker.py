@@ -86,13 +86,15 @@ class AnalysisWorker(QObject):
                 if self._stop_requested:
                     break
                 samples = np.asarray(chunk, dtype=np.float32)
+                samples_in_chunk = int(samples.size)
                 # счётчик — ДО вычислений и включая текущий чанк: вычти его,
                 # и в модель уедет лишний чанк (11.6 мс), а ошибка спишется
                 # на задержку устройства
-                self.processed_samples += int(samples.size)
+                self.processed_samples += samples_in_chunk
                 t_read_ns = now_ns()
                 self._clock.observe(self.processed_samples, t_read_ns)
                 beat_accent: float | None = None
+                beat_t_ns: int | None = None
                 if self._analyzer.on_chunk(samples):
                     beat_accent = self._analyzer.last_accent
                     timing = BeatTiming(
@@ -102,6 +104,7 @@ class AnalysisWorker(QObject):
                         bpm=float(self._analyzer.last_bpm),
                         accent=float(beat_accent),
                     )
+                    beat_t_ns = timing.t_beat_ns
                     # метка едет вместе с битом: компонент собирает из неё
                     # Beat.t_ns, не полагаясь на порядок двух сигналов
                     self.beat_detected.emit(
@@ -113,12 +116,21 @@ class AnalysisWorker(QObject):
                     self._beat_index += 1
                     self.beat_timed.emit(wrap(timing, t_created_ns=t_read_ns))
                 if self._waveform_enabled:
+                    envelope = downsample_chunk(samples, WAVEFORM_POINTS_PER_CHUNK)
+                    # точки огибающей ложатся на ось времени: последняя — в
+                    # конце чанка, шаг — длительность чанка на число точек
+                    t_end_ns = self._clock.time_at_sample(self.processed_samples)
+                    t_start_ns = self._clock.time_at_sample(
+                        self.processed_samples - samples_in_chunk
+                    )
+                    step_ns = int(round((t_end_ns - t_start_ns) / len(envelope)))
                     self.waveform_chunk.emit(
                         WaveformChunkData(
-                            envelope=downsample_chunk(
-                                samples, WAVEFORM_POINTS_PER_CHUNK
-                            ),
+                            envelope=envelope,
+                            t_end_ns=t_end_ns,
+                            step_ns=step_ns,
                             beat_accent=beat_accent,
+                            beat_t_ns=beat_t_ns,
                         )
                     )
         # pylint: disable-next=broad-exception-caught

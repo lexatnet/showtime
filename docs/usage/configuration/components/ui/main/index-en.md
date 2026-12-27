@@ -353,9 +353,13 @@ bright 5x2 px cap), its height follows the accent (8–100 % of the strip):
 a strong hit gives a tall column, a weak one a short column. A detected
 beat's accent is hit strength (the analyser does not determine a true
 downbeat), a generated beat's accent is an honest fraction of the pattern
-structure. A generated marker is placed on the freshest buffer point, that
-is at the right edge ("now"); if the buffer does not exist yet, the beat
-waits for the first chunk and is not lost.
+structure. Markers are placed on the buffer's time axis by their OWN
+timestamp: a generated beat uses its planned grid point (`Beat.t_ns`), a
+detected one uses the dated onset that arrives together with the envelope.
+A beat whose time is beyond the buffer's right edge is invisible until a
+chunk covers it (20–40 ms); in `off`/`tempo` there is no planned timestamp,
+so the marker sits on the freshest point ("now"); a beat that arrives before
+the first chunk waits for it instead of being lost.
 
 A timeline grid runs over the wave: light vertical lines at the places
 where a beat was generated, so you can see whether a detected hit lands on
@@ -377,13 +381,18 @@ absolute offset is fixed by capture-latency calibration (see
 the timeline; for the first tens of seconds after start Δ shows the
 not-yet-converged transient (up to hundreds of ms).
 
-Markers live in the buffer points: they freeze together with the wave on
-pause and are evicted together with it. Therefore the horizontal gap
-between a column and a grid line is approximate — a detected beat's column
-is placed on chunk arrival, not by its timestamp. Detected beats are never
-duplicated on the lower track (a beat in `beats_stream` carries `origin`:
-`audio` | `timeline`, and the UI passes only `timeline` beats to the lower
-track). Requires:
+Markers live on the buffer's time axis: they freeze together with the wave
+on pause and are evicted together with it. Therefore the horizontal gap
+between a column and a grid line IS the phase error (scale: about 1.5 px per
+11.6 ms with a 6 s window across the widget width), not a difference of
+message arrival times. Both markers are drawn in acoustic time while the
+wave points are in capture time, so both the column and the grid line sit
+`capture_latency_ms` (≈20 ms, 2–3 px) to the left of their impulse: the
+shift is common, so comparing the grid with a detected beat is unaffected.
+Absolute synchronisation is not read from the picture — Δ and latency
+calibration are for that. Detected beats are never duplicated on the lower
+track (a beat in `beats_stream` carries `origin`: `audio` | `timeline`, and
+the UI passes only `timeline` beats to the lower track). Requires:
 1. an `audio_control` link: `ui_main` (source) → `audio_stream` (target);
 2. the `waveform_info` widget in `ui_main` — when present, the UI enables
    envelope streaming on the audio component side automatically;

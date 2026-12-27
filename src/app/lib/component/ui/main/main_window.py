@@ -1151,7 +1151,10 @@ class MainWindow(QMainWindow):
         if self.waveform_info_widget is None:
             return
         if beat.origin == BeatOrigin.TIMELINE:
-            self.waveform_info_widget.on_generated_beat(float(beat.pattern_accent))
+            self.waveform_info_widget.on_generated_beat(
+                float(beat.pattern_accent),
+                None if beat.t_ns is None else int(beat.t_ns),
+            )
             # в off/tempo у бита нет метки времени — фазу по нему не считаем
             if beat.t_ns is not None:
                 self.waveform_info_widget.on_grid_beat(int(beat.t_ns))

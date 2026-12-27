@@ -29,8 +29,34 @@ def widget(qapp):
     w.deleteLater()
 
 
-def _chunk(values: list[float], accent: float | None = None) -> WaveformChunkData:
-    return WaveformChunkData(envelope=list(values), beat_accent=accent)
+_CHUNK_STEP_NS = 1_000_000  # шаг точки огибающей в тестах — 1 мс
+_TEST_CLOCK_NS = [1_000_000_000]
+
+
+def _chunk(
+    values: list[float],
+    accent: float | None = None,
+    beat_shift_ns: int = 0,
+    t_end_ns: int | None = None,
+) -> WaveformChunkData:
+    """Чанк огибающей с осью времени: шаг 1 мс, время растёт от вызова.
+
+    ``beat_shift_ns`` сдвигает время бита относительно конца чанка (обычно
+    бит датирован раньше — онсет попал внутрь чанка).
+    """
+    if t_end_ns is None:
+        t_end_ns = _TEST_CLOCK_NS[0] + len(values) * _CHUNK_STEP_NS
+        _TEST_CLOCK_NS[0] = t_end_ns
+    else:
+        _TEST_CLOCK_NS[0] = t_end_ns
+    beat_t_ns = None if accent is None else t_end_ns + beat_shift_ns
+    return WaveformChunkData(
+        envelope=list(values),
+        t_end_ns=t_end_ns,
+        step_ns=_CHUNK_STEP_NS,
+        beat_accent=accent,
+        beat_t_ns=beat_t_ns,
+    )
 
 
 def _render(widget) -> QImage:
@@ -114,15 +140,19 @@ def test_overload_color(widget):
     assert OVERLOAD_THRESHOLD == 0.95
 
 
-def test_detected_marker_lands_on_last_point_and_evicts(widget):
-    """Маркер распознанного бита — в последней точке чанка, вытесняется с ней."""
-    widget.on_waveform_chunk(_chunk([0.2] * 64, accent=0.8))
-    assert widget._points[-1][1] == pytest.approx(0.8)
-    assert sum(1 for _, detected, _ in widget._points if detected is not None) == 1
-    for _ in range(12):
+def test_detected_event_lands_on_beat_time_and_evicts(widget):
+    """Распознанный бит — событие со временем онсета, а не с концом чанка."""
+    chunk = _chunk([0.2] * 64, accent=0.8, beat_shift_ns=-5_000_000)
+    widget.on_waveform_chunk(chunk)
+    assert len(widget._detected) == 1
+    t_ns, accent = widget._detected[0]
+    assert accent == pytest.approx(0.8)
+    assert t_ns == chunk.beat_t_ns
+    assert t_ns == chunk.t_end_ns - 5_000_000
+    for _ in range(110):  # 7 с истории при окне 6 с — событие вытесняется
         widget.on_waveform_chunk(_chunk([0.1] * 64))
+    assert not widget._detected
     assert len(widget._points) <= widget._palette_capacity
-    assert all(detected is None for _, detected, _ in widget._points)
 
 
 def test_top_track_pixels_follow_marker(widget):
@@ -135,42 +165,42 @@ def test_top_track_pixels_follow_marker(widget):
 
 
 def test_marker_count_grows_with_accented_chunks(widget):
-    """Каждый чанк с битом добавляет ровно один маркер."""
+    """Каждый чанк с битом добавляет ровно одно событие."""
     for expected in range(1, 4):
         widget.on_waveform_chunk(_chunk([0.2] * 8, accent=0.5))
-        assert (
-            sum(1 for _, detected, _ in widget._points if detected is not None)
-            == expected
-        )
+        assert len(widget._detected) == expected
 
 
-def test_generated_marker_lands_on_last_point_and_evicts(widget):
-    """Маркер таймлайна — в последней точке буфера, вытесняется с ней."""
+def test_generated_marker_lands_on_planned_time_and_evicts(widget):
+    """Маркер таймлайна — событие на плановое время, уходит вместе с буфером."""
     widget.on_waveform_chunk(_chunk([0.2] * 64))
-    widget.on_generated_beat(0.75)
-    assert widget._points[-1][2] == pytest.approx(0.75)
-    assert sum(1 for _, _, generated in widget._points if generated is not None) == 1
-    for _ in range(12):
+    t_ns = widget._points[-1][1] - 10_000_000
+    widget.on_generated_beat(0.75, t_ns)
+    assert len(widget._grid) == 1
+    assert widget._grid[0][0] == t_ns
+    assert widget._grid[0][1] == pytest.approx(0.75)
+    for _ in range(110):  # 7 с истории при окне 6 с — событие вытесняется
         widget.on_waveform_chunk(_chunk([0.1] * 64))
-    assert all(generated is None for _, _, generated in widget._points)
+    assert not widget._grid
 
 
 def test_generated_marker_pending_until_first_chunk(widget):
     """Бит до первого чанка не теряется: ждёт и садится на свежую точку."""
     widget.on_generated_beat(0.6)
-    assert widget._pending_generated == pytest.approx(0.6)
+    assert list(widget._unanchored_grid) == [pytest.approx(0.6)]
     assert not widget._points
     widget.on_waveform_chunk(_chunk([0.2] * 16))
-    assert widget._pending_generated is None
-    assert widget._points[-1][2] == pytest.approx(0.6)
-    assert sum(1 for _, _, generated in widget._points if generated is not None) == 1
+    assert not widget._unanchored_grid
+    assert len(widget._grid) == 1
+    assert widget._grid[0][0] == widget._points[-1][1]
+    assert widget._grid[0][1] == pytest.approx(0.6)
 
 
 def test_generated_marker_clamps_accent(widget):
     """Сырой акцент снаружи 0..1 зажимается, как и у распознанного бита."""
     widget.on_waveform_chunk(_chunk([0.2] * 8))
-    widget.on_generated_beat(3.5)
-    assert widget._points[-1][2] == pytest.approx(1.0)
+    widget.on_generated_beat(3.5, widget._points[-1][1])
+    assert widget._grid[-1][1] == pytest.approx(1.0)
 
 
 def test_bottom_track_pixels_follow_generated_marker(widget):
@@ -178,7 +208,7 @@ def test_bottom_track_pixels_follow_generated_marker(widget):
     accent_hover = QColor(design_tokens.color("accent_hover"))
     widget.on_waveform_chunk(_chunk([0.1] * 64))
     assert not _bottom_track_has_color(widget, accent_hover)
-    widget.on_generated_beat(1.0)
+    widget.on_generated_beat(1.0, widget._points[-1][1])
     assert _bottom_track_has_color(widget, accent_hover)
 
 
@@ -188,7 +218,7 @@ def test_tracks_do_not_share_colors(widget):
     accent_hover = QColor(design_tokens.color("accent_hover"))
     assert warning != accent_hover
     widget.on_waveform_chunk(_chunk([0.1] * 64, accent=1.0))
-    widget.on_generated_beat(1.0)
+    widget.on_generated_beat(1.0, widget._points[-1][1])
     assert _top_track_has_color(widget, warning)
     assert _bottom_track_has_color(widget, accent_hover)
     assert not _bottom_track_has_color(widget, warning)
@@ -222,7 +252,7 @@ def test_marker_height_follows_accent(qapp):
         widget.resize(200, 100)
         try:
             widget.on_waveform_chunk(_chunk([0.1] * 8))
-            widget.on_generated_beat(accent)
+            widget.on_generated_beat(accent, widget._points[-1][1])
             heights[accent] = _marker_height(widget, accent_hover, from_bottom=True)
         finally:
             widget.deleteLater()
@@ -237,7 +267,7 @@ def test_marker_column_width_and_cap(qapp):
     widget.resize(240, 100)
     try:
         widget.on_waveform_chunk(_chunk([0.1] * 8))
-        widget.on_generated_beat(1.0)
+        widget.on_generated_beat(1.0, widget._points[-1][1])
         widget.on_waveform_chunk(_chunk([0.1] * 30))
         accent_hover = QColor(design_tokens.color("accent_hover"))
         image = _render(widget)
@@ -272,8 +302,10 @@ def test_grid_column_visible_over_wave(qapp):
     widget = WaveformInfo()
     widget.resize(200, 100)
     try:
-        widget.on_waveform_chunk(_chunk([0.05] * 8))
-        widget.on_generated_beat(0.0)
+        chunk = _chunk([0.05] * 8)
+        widget.on_waveform_chunk(chunk)
+        # 7-я точка чанка: событие с этим временем должно лечь ровно в неё
+        widget.on_generated_beat(0.0, chunk.t_end_ns)
         widget.on_waveform_chunk(_chunk([0.05] * 30))
         image = _render(widget)
         n = len(widget._points)
@@ -465,26 +497,18 @@ def test_waveform_reaches_widget_through_host(tmp_path, qapp):
             len(widget._points) > 0
         ), "осциллограмма пуста — огибающая не дошла до виджета"
         deadline = time.monotonic() + 3
-        while time.monotonic() < deadline and not any(
-            detected is not None for _, detected, _ in widget._points
-        ):
+        while time.monotonic() < deadline and not widget._detected:
             QCoreApplication.processEvents()
             time.sleep(0.01)
-        markers = [
-            index
-            for index, (_, detected, _) in enumerate(widget._points)
-            if detected is not None
-        ]
-        assert markers, "маркеры распознанных битов не появились за 3 с"
         # aubio.tempo на synth-клик-треке выдаёт биты разреженно (часть
-        # кликов пропускает), поэтому точное число маркеров не фиксируем:
-        # проверяем, что они дошли и живут внутри буфера
-        assert all(0 <= index < len(widget._points) for index in markers)
-        # UI подключён только к аудио-потоку: генерируемых маркеров нет,
+        # кликов пропускает), поэтому точное число событий не фиксируем:
+        # проверяем, что они дошли, несут время и живут внутри буфера
+        assert widget._detected, "события распознанных битов не появились за 3 с"
+        times = [t_ns for _, t_ns in widget._points]
+        assert all(times[0] <= t_ns <= times[-1] for t_ns, _ in widget._detected)
+        # UI подключён только к аудио-потоку: генерируемых событий нет,
         # иначе распознанные биты дублировались бы на нижней дорожке
-        assert all(
-            generated is None for _, _, generated in widget._points
-        ), "генерируемые маркеры появились без таймлайна"
+        assert not widget._grid, "генерируемые маркеры появились без таймлайна"
         assert len(widget._points) <= widget._palette_capacity
     finally:
         audio.stop()
@@ -573,15 +597,85 @@ def test_toggle_pause_starts_audio_capture(tmp_path, qapp):
         audio.stop()
 
 
-def test_generated_markers_keep_buffer_order(widget):
-    """Без вытеснения индексы генерируемых маркеров растут по буферу."""
-    widget.on_waveform_chunk(_chunk([0.2] * 8))
-    widget.on_generated_beat(0.5)
-    widget.on_waveform_chunk(_chunk([0.2] * 8))
-    widget.on_generated_beat(1.0)
-    indices = [
-        index
-        for index, (_, _, generated) in enumerate(widget._points)
-        if generated is not None
+def test_generated_markers_keep_time_order(widget):
+    """События сетки хранятся в порядке времени."""
+    first = _chunk([0.2] * 8)
+    widget.on_waveform_chunk(first)
+    widget.on_generated_beat(0.5, first.t_end_ns - 4 * _CHUNK_STEP_NS)
+    second = _chunk([0.2] * 8)
+    widget.on_waveform_chunk(second)
+    widget.on_generated_beat(1.0, second.t_end_ns)
+    times = [t_ns for t_ns, _ in widget._grid]
+    assert times == sorted(times)
+    assert len(times) == 2
+
+
+def _bottom_marker_center(widget, color: QColor) -> float | None:
+    """Центр колонки на нижней дорожке (None — колонки нет)."""
+    image = _render(widget)
+    track = _track(widget)
+    height = widget.height()
+    columns = [
+        x
+        for x in range(widget.width())
+        if any(image.pixelColor(x, y) == color for y in range(height - track, height))
     ]
-    assert indices == [7, 15]
+    if not columns:
+        return None
+    return (columns[0] + columns[-1]) / 2.0
+
+
+def test_marker_position_follows_time_not_arrival(qapp):
+    """Маркер стоит по своему времени: середина буфера — середина виджета."""
+    widget = WaveformInfo()
+    widget.resize(200, 100)
+    accent_hover = QColor(design_tokens.color("accent_hover"))
+    try:
+        chunk = _chunk([0.1] * 100)
+        widget.on_waveform_chunk(chunk)
+        times = [t_ns for _, t_ns in widget._points]
+        # середина по времени, а не «последняя точка» (раньше маркер был бы
+        # у правого края)
+        middle_ns = (times[0] + times[-1]) // 2
+        widget.on_generated_beat(1.0, middle_ns)
+        center = _bottom_marker_center(widget, accent_hover)
+        assert center is not None
+        expected = widget.width() / 2.0
+        assert abs(center - expected) <= 2.0, f"маркер в {center}, ждали {expected}"
+    finally:
+        widget.deleteLater()
+
+
+def test_future_event_not_drawn_until_covered(qapp):
+    """Бит с временем за правым краем не рисуется, пока чанк его не покрыл."""
+    widget = WaveformInfo()
+    widget.resize(200, 100)
+    accent_hover = QColor(design_tokens.color("accent_hover"))
+    try:
+        chunk = _chunk([0.1] * 32)
+        widget.on_waveform_chunk(chunk)
+        future_ns = chunk.t_end_ns + 30_000_000  # на 30 мс позже буфера
+        widget.on_generated_beat(1.0, future_ns)
+        assert _bottom_marker_center(widget, accent_hover) is None
+        # чанк накрыл это время — маркер появился
+        widget.on_waveform_chunk(
+            _chunk([0.1] * 40, t_end_ns=future_ns + 10_000_000)
+        )
+        assert _bottom_marker_center(widget, accent_hover) is not None
+    finally:
+        widget.deleteLater()
+
+
+def test_position_for_time_interpolates_and_bounds(qapp):
+    """Позиция по времени: интерполяция между точками, за буфером — None."""
+    from app.lib.component.ui.main.waveform_info import position_for_time
+
+    times = [0, 10, 20, 30]
+    assert position_for_time([], 0) is None
+    assert position_for_time([5], 5) == 0.0
+    assert position_for_time(times, 0) == 0.0
+    assert position_for_time(times, 10) == pytest.approx(1.0)
+    assert position_for_time(times, 15) == pytest.approx(1.5)
+    assert position_for_time(times, 30) == pytest.approx(3.0)
+    assert position_for_time(times, 31) is None
+    assert position_for_time(times, -1) is None

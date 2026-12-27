@@ -187,7 +187,9 @@ class TestBeatOriginRouting:
 
         widget = window.waveform_info_widget
         assert widget is not None
-        widget.on_waveform_chunk(WaveformChunkData(envelope=[0.2] * 16))
+        widget.on_waveform_chunk(
+            WaveformChunkData(envelope=[0.2] * 16, t_end_ns=1_000_000_000, step_ns=1_000_000)
+        )
 
     @staticmethod
     def _beat(origin=None, t_ns=None) -> Beat:
@@ -231,7 +233,10 @@ class TestBeatOriginRouting:
         self._feed_chunk(window_with_waveform)
         window_with_waveform.on_beat(self._beat())
         widget = window_with_waveform.waveform_info_widget
-        assert widget._points[-1][2] == pytest.approx(0.75)
+        # off/tempo: планового времени нет — маркер садится на свежую точку
+        assert len(widget._grid) == 1
+        assert widget._grid[-1][0] == widget._points[-1][1]
+        assert widget._grid[-1][1] == pytest.approx(0.75)
 
     def test_audio_beat_does_not_reach_waveform(self, window_with_waveform):
         """Распознанный бит уже пришёл с волной — дублировать нельзя."""
@@ -240,4 +245,4 @@ class TestBeatOriginRouting:
         self._feed_chunk(window_with_waveform)
         window_with_waveform.on_beat(self._beat(BeatOrigin.AUDIO))
         widget = window_with_waveform.waveform_info_widget
-        assert all(generated is None for _, _, generated in widget._points)
+        assert not widget._grid

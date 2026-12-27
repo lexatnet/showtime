@@ -41,6 +41,7 @@ from app.lib.dto.component.audio_stream.beat_timing import BeatTiming
 from app.lib.dto.component.audio_stream.config import (
     AudioStreamComponentConfig,
 )
+from app.lib.dto.component.audio_stream.waveform_chunk import WaveformChunkData
 from app.lib.dto.component.beats_stream.beat import Beat, BeatOrigin
 from app.lib.dto.component.beats_stream.pattern_accent import PatternAccent
 from app.lib.dto.component.beats_stream.pattern_part import PatternPart
@@ -298,6 +299,18 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
         latency_ns = int(round(self.capture_latency_ms * 1_000_000))
         return replace(timing, t_beat_ns=timing.t_beat_ns - latency_ns)
 
+    def _compensated_chunk(self, chunk: WaveformChunkData) -> WaveformChunkData:
+        """Чанк огибающей: время бита — в акустической шкале.
+
+        Точки волны остаются во времени захвата (это шкала буфера), а время
+        бита приводится к той же шкале, где живут `Beat.t_ns` и сетка
+        таймлайна: метка воркера минус задержка захвата.
+        """
+        if chunk.beat_t_ns is None:
+            return chunk
+        latency_ns = int(round(self.capture_latency_ms * 1_000_000))
+        return replace(chunk, beat_t_ns=chunk.beat_t_ns - latency_ns)
+
     @property
     def capture_latency_ms(self) -> float:
         """Эффективная задержка захвата: конфиг главнее дефолта по типу."""
@@ -326,7 +339,7 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
             self.send(
                 self.audio_control_channel,
                 self.audio_control_channel.signal_waveform,
-                payload,
+                self._compensated_chunk(payload),
             )
         except ExceptionChannelNotReady:
             pass  # UI не подключён (или канал не готов) — огибающая никому не нужна

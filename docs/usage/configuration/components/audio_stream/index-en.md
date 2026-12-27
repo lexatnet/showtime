@@ -463,12 +463,15 @@ timeline-generated (bottom) beat columns, a timeline grid, a phase Δ chip
 in the top-right corner, a red line on overload.
 
 The envelope arrives at the UI together with the detected beat of the same
-chunk: the beat marker is placed at the same wave point as the signal value,
-so no time-based synchronisation is needed. The alignment accuracy is one
-chunk (~12 ms at 44.1 kHz/512); the analyser's decision latency is not
-compensated. For the same reason a detected beat's column may sit a point or
-two off the grid line: the exact error comes from the Δ chip — it is computed
-from timestamps, not from pixels.
+chunk, and both carry time: wave points are in capture time (a chunk's last
+point), the beat is the onset position in the same scale minus
+`capture_latency_ms`. Markers are laid out by that time, so a column sits
+where the beat sounded rather than where the message arrived. Alignment
+accuracy is one chunk (~12 ms at 44.1 kHz/512): every envelope point is a
+peak of its own chunk dated by the chunk end. The absolute sound-path offset
+(`capture_latency_ms`, ≈20 ms) is common to both markers, so the relative
+position of the grid and a detected beat is exact, while the phase error
+comes from the Δ chip — computed from timestamps, not from pixels.
 
 Detected beats are emitted to `beats_stream` with `origin: "audio"`; the
 `waveform_info` widget never puts them on the lower track again — that track

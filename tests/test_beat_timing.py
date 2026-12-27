@@ -208,6 +208,38 @@ def test_component_subtracts_configured_capture_latency(qapp):
     assert timing.t_beat_ns == 5_000_000_000, "исходный DTO не меняется"
 
 
+def test_component_compensates_chunk_beat_time(qapp):
+    """Время бита в чанке огибающей — тоже в акустической шкале.
+
+    Маркер на осциллограмме ставится по `beat_t_ns` чанка, поэтому у него
+    должна быть вычтена та же задержка захвата, что и у `Beat.t_ns`;
+    исходный DTO не меняется (send получает копию).
+    """
+    from app.lib.dto.component.audio_stream.waveform_chunk import WaveformChunkData
+
+    component = AudioStreamComponent(
+        parent=qapp, config=_audio_config(capture_latency_ms=12.5)
+    )
+    chunk = WaveformChunkData(
+        envelope=[0.3],
+        t_end_ns=5_000_000_000,
+        beat_accent=0.7,
+        beat_t_ns=4_990_000_000,
+    )
+    compensated = component._compensated_chunk(  # pylint: disable=protected-access
+        chunk
+    )
+    assert compensated.beat_t_ns == 4_990_000_000 - 12_500_000
+    assert compensated.t_end_ns == 5_000_000_000
+    assert chunk.beat_t_ns == 4_990_000_000, "исходный DTO не меняется"
+    # чанк без бита не трогается вовсе
+    plain = WaveformChunkData(envelope=[0.3], t_end_ns=1_000_000_000)
+    assert (
+        component._compensated_chunk(plain)  # pylint: disable=protected-access
+        is plain
+    )
+
+
 def test_component_capture_latency_default_by_source(qapp):
     """None в конфиге — дефолт по типу источника (synth 0, pulse 30, wasapi 20)."""
     expected = {"synth": 0.0, "pulse": 30.0, "wasapi": 20.0}

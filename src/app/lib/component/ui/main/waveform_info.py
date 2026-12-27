@@ -7,21 +7,31 @@
 съедал плотный сигнал.
 
 Две полосы меток: сверху распознанные биты (aubio), снизу генерируемые
-(таймлайн). Точка буфера = (значение огибающей, акцент распознанного бита,
-акцент генерируемого бита); маркеры живут в точках буфера — на паузе
-замирают вместе с волной, при вытеснении уходят вместе с ней. Высота
-колонки = акцент (8–100 % полосы), яркий торец 5x2 px держит конец шкалы.
+(таймлайн). Точка буфера — (значение огибающей, время точки); биты — события
+(время, акцент), и обе дорожки раскладываются по ОСИ ВРЕМЕНИ: маркер стоит
+там, где его `t_ns` попадает между точками волны. Поэтому на паузе волна и
+маркеры замирают вместе (ось считается по содержимому буфера, а не по
+часам), а вытесненное старой точкой уходит вместе с ней. Высота колонки =
+акцент (8–100 % полосы), яркий торец 5x2 px держит конец шкалы.
+
+Шкалы двух сортов: точки волны — время ЗАХВАТА, время битов и сетки —
+акустическое (задержка захвата вычтена в компоненте audio). Общий сдвиг
+`capture_latency_ms` (~20 мс, 2–3 px влево от импульса) одинаков у обоих
+маркеров, поэтому взаимное положение сетки и распознанного бита — точное:
+«ровно» на картинке означает фазу 0.
 
 Фон панели рисуется с альфой (по умолчанию 0.5), элементы поверх него —
 непрозрачные: виджетный QGraphicsOpacityEffect вдвое резал контраст
 маркеров, поэтому не используется.
 
 Данные приходят по AUDIO_CONTROL (signal_waveform) через окно: одна
-точка-пик на чанк (~11.6 мс при 44.1 кГц/512); ёмкость буфера считается
-по времени и частоте чанков, чтобы «6 секунд истории» были честными.
+точка-пик на чанк (~11.6 мс при 44.1 кГц/512) с временем; ёмкость буфера
+режется по времени, чтобы «6 секунд истории» были честными при любой
+частоте дискретизации.
 """
 
 import logging
+from bisect import bisect_left
 from collections import deque
 
 # pylint: disable-next=no-name-in-module
@@ -62,9 +72,41 @@ CHIP_PADDING = 6.0  # горизонтальный отступ текста ч�
 CHIP_HEIGHT = 18.0  # высота чипа, px
 CHIP_MARGIN = 3.0  # отступ чипа от правого/верхнего края, px
 
-# точка истории: значение огибающей, акцент распознанного бита,
-# акцент генерируемого бита
-WaveformPoint = tuple[float, float | None, float | None]
+# точка истории: значение огибающей, время точки (монотонное, нс — время
+# захвата, общее для всей волны)
+WaveformPoint = tuple[float, int]
+# событие бита: время бита (монотонное, нс — акустическое), акцент 0..1
+BeatEvent = tuple[int, float]
+
+
+def position_for_time(times: list[int], t_ns: int) -> float | None:
+    """Дробная позиция в точках буфера для времени.
+
+    Args:
+        times: Времена точек буфера, неубывающие.
+        t_ns: Время события, нс.
+
+    Returns:
+        Позиция в точках (0.0 — первая, ``len(times)-1`` — последняя,
+        дробная — между соседями); ``None`` — событие вне буфера (старше
+        первой точки или ещё не захвачено).
+    """
+    if not times:
+        return None
+    if t_ns < times[0] or t_ns > times[-1]:
+        return None
+    if len(times) == 1:
+        return 0.0
+    right = bisect_left(times, t_ns)
+    if right <= 0:
+        return 0.0
+    if right >= len(times):
+        return float(len(times) - 1)
+    left_time = times[right - 1]
+    right_time = times[right]
+    if right_time <= left_time:
+        return float(right)
+    return (right - 1) + (t_ns - left_time) / (right_time - left_time)
 
 
 class WaveformInfo(BaseLayoutWidget):
@@ -75,7 +117,10 @@ class WaveformInfo(BaseLayoutWidget):
         self._panel_alpha = float(opacity)
         self._palette_capacity = 0
         self._points: deque[WaveformPoint] = deque()
-        self._pending_generated: float | None = None
+        # события битов на оси времени; до первого чанка якоря нет — ждут
+        self._detected: deque[BeatEvent] = deque()
+        self._grid: deque[BeatEvent] = deque()
+        self._unanchored_grid: deque[float] = deque()
         self._phase = PhaseDelta()
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         # фон панели полупрозрачный, элементы — непрозрачные; Qt-подложку
@@ -86,40 +131,54 @@ class WaveformInfo(BaseLayoutWidget):
 
     @Slot(object)
     def on_waveform_chunk(self, chunk: WaveformChunkData) -> None:
-        """Чанк из канала: дописать точки огибающей и маркер бита."""
+        """Чанк из канала: точки огибающей со временем и событие бита."""
         envelope = chunk.envelope
         if not envelope:
             return
-        capacity = int(BUFFER_SECONDS * CHUNKS_PER_SECOND)
-        if capacity != self._palette_capacity:
-            self._palette_capacity = capacity
-            self._trim(capacity)
-        self._points.extend((float(value), None, None) for value in envelope)
+        cap = int(BUFFER_SECONDS * CHUNKS_PER_SECOND)
+        if cap != self._palette_capacity:
+            self._palette_capacity = cap
+        t_end_ns = int(chunk.t_end_ns)
+        step_ns = int(chunk.step_ns)
+        count = len(envelope)
+        self._points.extend(
+            (float(value), t_end_ns - (count - 1 - index) * step_ns)
+            for index, value in enumerate(envelope)
+        )
         if chunk.beat_accent is not None:
-            value, _, generated = self._points[-1]
-            accent = self._clamp_accent(chunk.beat_accent)
-            self._points[-1] = (value, accent, generated)
-        if self._pending_generated is not None:
-            # бит таймлайна пришёл до первого чанка: буфера ещё не было,
-            # ставим его на самую свежую точку первого чанка
-            value, detected, _ = self._points[-1]
-            self._points[-1] = (value, detected, self._pending_generated)
-            self._pending_generated = None
-        self._trim(capacity)
+            # время едет вместе с акцентом; без метки — время конца чанка
+            beat_t_ns = chunk.beat_t_ns
+            self._detected.append(
+                (
+                    t_end_ns if beat_t_ns is None else int(beat_t_ns),
+                    self._clamp_accent(chunk.beat_accent),
+                )
+            )
+        if self._unanchored_grid:
+            # биты пришли до первого чанка: сажаем их на свежую точку
+            last_ns = self._points[-1][1]
+            for accent in self._unanchored_grid:
+                self._grid.append((last_ns, accent))
+            self._unanchored_grid.clear()
+        self._trim()
         self.update()
 
-    def on_generated_beat(self, accent: float) -> None:
-        """Маркер сгенерированного таймлайном бита — на последнюю точку.
+    def on_generated_beat(self, accent: float, t_ns: int | None = None) -> None:
+        """Маркер сгенерированного таймлайном бита на ось времени.
 
-        Бит рождается «сейчас», то есть у правого края буфера; если буфера
-        ещё нет — акцент ждёт первого чанка (ставится на его свежую точку).
+        Args:
+            accent: Акцент бита (зажимается в 0..1).
+            t_ns: Плановое время точки сетки; ``None`` (off/tempo) — время
+                последней точки буфера, то есть нынешний правый край, как
+                было до оси времени.
         """
         clamped = self._clamp_accent(accent)
-        if not self._points:
-            self._pending_generated = clamped
-            return
-        value, detected, _ = self._points[-1]
-        self._points[-1] = (value, detected, clamped)
+        if t_ns is None:
+            if not self._points:
+                self._unanchored_grid.append(clamped)
+                return
+            t_ns = self._points[-1][1]
+        self._grid.append((int(t_ns), clamped))
         self.update()
 
     def on_grid_beat(self, t_ns: int) -> None:
@@ -143,10 +202,26 @@ class WaveformInfo(BaseLayoutWidget):
             return "warning_base"
         return "danger_base"
 
-    def _trim(self, capacity: int) -> None:
-        """Вытеснить точки слева, сохранив ёмкость буфера."""
-        while len(self._points) > capacity:
+    def _trim(self) -> None:
+        """Вытеснить из буфера всё, что старше ``BUFFER_SECONDS``.
+
+        Обрезка по ВРЕМЕНИ, а не по числу точек: точки несут метки, поэтому
+        «6 секунд истории» честные при любой частоте дискретизации. Сверху
+        остаётся жёсткий предел по числу точек — страховка от буфера, в
+        котором время не двигается (одинаковые метки).
+        """
+        if not self._points:
+            return
+        oldest_ns = self._points[-1][1] - int(BUFFER_SECONDS * 1_000_000_000)
+        while self._points and self._points[0][1] < oldest_ns:
             self._points.popleft()
+        while self._points and len(self._points) > max(2, self._palette_capacity):
+            self._points.popleft()
+        oldest_ns = self._points[0][1]
+        while self._detected and self._detected[0][0] < oldest_ns:
+            self._detected.popleft()
+        while self._grid and self._grid[0][0] < oldest_ns:
+            self._grid.popleft()
 
     @staticmethod
     def _clamp_accent(value: float) -> float:
@@ -173,12 +248,14 @@ class WaveformInfo(BaseLayoutWidget):
             if not self._points:
                 return
 
-            self._draw_wave(painter, rect, mid_y)
-            self._draw_grid(painter, rect)
+            points = list(self._points)
+            times = [t_ns for _, t_ns in points]
+            self._draw_wave(painter, rect, mid_y, points)
+            self._draw_grid(painter, rect, times)
             self._draw_strip(painter, rect, top=True)
             self._draw_strip(painter, rect, top=False)
             self._draw_reference(painter, rect)
-            self._draw_markers(painter, rect)
+            self._draw_markers(painter, rect, times)
             self._draw_delta(painter, rect)
         finally:
             painter.end()
@@ -187,9 +264,15 @@ class WaveformInfo(BaseLayoutWidget):
         """Высота полосы меток: 24 px, но не больше 1/5 виджета."""
         return min(TRACK_HEIGHT, max(4, rect.height() // 5))
 
-    def _draw_wave(self, painter: QPainter, rect, mid_y: float) -> None:
+    @staticmethod
+    def _x_for_position(rect, position: float, count: int) -> float:
+        """Пиксель для дробной позиции в точках буфера."""
+        step = (rect.width() - 1) / max(1, count - 1)
+        return rect.left() + position * step
+
+    def _draw_wave(self, painter: QPainter, rect, mid_y: float, points) -> None:
         """Огибающая на всю высоту; границы виджета — максимум амплитуды."""
-        max_amp = max(abs(value) for value, _, _ in self._points)
+        max_amp = max(abs(value) for value, _ in points)
         line_color = (
             QColor(design_tokens.color("danger_base"))
             if max_amp > OVERLOAD_THRESHOLD
@@ -199,12 +282,12 @@ class WaveformInfo(BaseLayoutWidget):
         pen.setWidthF(1.2)
         painter.setPen(pen)
 
-        n = len(self._points)
+        n = len(points)
         step = (rect.width() - 1) / max(1, n - 1)
         amplitude = mid_y - 1.0
         previous_top: QPointF | None = None
         previous_bottom: QPointF | None = None
-        for index, (value, _, _) in enumerate(self._points):
+        for index, (value, _) in enumerate(points):
             x = rect.left() + index * step
             current_top = QPointF(x, mid_y - value * amplitude)
             current_bottom = QPointF(x, mid_y + value * amplitude)
@@ -214,17 +297,17 @@ class WaveformInfo(BaseLayoutWidget):
             previous_top, previous_bottom = current_top, current_bottom
             painter.drawLine(current_top, current_bottom)
 
-    def _draw_grid(self, painter: QPainter, rect) -> None:
-        """Сетка по точкам сетки таймлайна — поверх волны."""
-        n = len(self._points)
-        step = (rect.width() - 1) / max(1, n - 1)
+    def _draw_grid(self, painter: QPainter, rect, times: list[int]) -> None:
+        """Сетка по точкам сетки таймлайна — поверх волны, по оси времени."""
         color = QColor(design_tokens.color("text_secondary"))
         color.setAlphaF(GRID_ALPHA)
         painter.setPen(QPen(color, 1.0))
-        for index, (_, _, generated) in enumerate(self._points):
-            if generated is None:
-                continue
-            x = rect.left() + index * step
+        count = len(times)
+        for t_ns, _ in self._grid:
+            position = position_for_time(times, t_ns)
+            if position is None:
+                continue  # ещё не захвачено или уже вытеснено
+            x = self._x_for_position(rect, position, count)
             painter.drawLine(int(x), rect.top(), int(x), rect.bottom())
 
     def _draw_strip(self, painter: QPainter, rect, top: bool) -> None:
@@ -258,25 +341,26 @@ class WaveformInfo(BaseLayoutWidget):
             0, rect.height() - track + 1, rect.width(), rect.height() - track + 1
         )
 
-    def _draw_markers(self, painter: QPainter, rect) -> None:
+    def _draw_markers(self, painter: QPainter, rect, times: list[int]) -> None:
         """Колонки акцента: верхняя — распознанные, нижняя — генерируемые.
 
         Высота колонки — акцент бита (8–100 % полосы), ширина постоянная:
-        позиция метки по времени не должна зависеть от силы удара.
+        позиция метки по времени не должна зависеть от силы удара. Обе
+        дорожки раскладываются по оси времени, поэтому их взаимное
+        положение читается как фазовая ошибка.
         """
         track = self._track_height(rect)
-        n = len(self._points)
-        step = (rect.width() - 1) / max(1, n - 1)
-        for top, color_name, accent_index in (
-            (True, "warning_base", 1),
-            (False, "accent_hover", 2),
+        count = len(times)
+        for top, color_name, events in (
+            (True, "warning_base", self._detected),
+            (False, "accent_hover", self._grid),
         ):
             color = QColor(design_tokens.color(color_name))
-            for index, point in enumerate(self._points):
-                accent = point[accent_index]
-                if accent is None:
-                    continue
-                x = rect.left() + index * step
+            for t_ns, accent in events:
+                position = position_for_time(times, t_ns)
+                if position is None:
+                    continue  # ещё не захвачено или уже вытеснено
+                x = self._x_for_position(rect, position, count)
                 height = max(
                     2.0,
                     track * (MIN_ACCENT_HEIGHT + (1.0 - MIN_ACCENT_HEIGHT) * accent),
