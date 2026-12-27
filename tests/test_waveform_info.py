@@ -658,9 +658,7 @@ def test_future_event_not_drawn_until_covered(qapp):
         widget.on_generated_beat(1.0, future_ns)
         assert _bottom_marker_center(widget, accent_hover) is None
         # чанк накрыл это время — маркер появился
-        widget.on_waveform_chunk(
-            _chunk([0.1] * 40, t_end_ns=future_ns + 10_000_000)
-        )
+        widget.on_waveform_chunk(_chunk([0.1] * 40, t_end_ns=future_ns + 10_000_000))
         assert _bottom_marker_center(widget, accent_hover) is not None
     finally:
         widget.deleteLater()
@@ -679,3 +677,136 @@ def test_position_for_time_interpolates_and_bounds(qapp):
     assert position_for_time(times, 30) == pytest.approx(3.0)
     assert position_for_time(times, 31) is None
     assert position_for_time(times, -1) is None
+
+
+# ------------------------- скоба пары (этап 2) ---------------------------
+
+
+def test_pair_events_needs_grid_and_window(qapp):
+    """Пара — ближайшая точка сетки в пределах полупериода, точки не делят."""
+    from app.lib.component.ui.main.waveform_info import pair_events
+
+    grid = [(0, 0.5), (500_000_000, 0.5)]
+    assert pair_events([], grid) == []
+    assert pair_events([(10, 1.0)], []) == []
+    # 15 мс от точки — пара; 800 мс (больше полупериода 250 до ближайшей
+    # точки 500) — нет
+    assert pair_events([(15_000_000, 1.0)], grid) == [(0, 15_000_000)]
+    assert pair_events([(800_000_000, 1.0)], grid) == []
+    # одна точка сетки: периода нет, окно не применяется
+    assert pair_events([(100_000_000, 1.0)], [(0, 0.5)]) == [(0, 100_000_000)]
+    # каждый бит получает свою точку: второй рядом с занятой — без пары
+    assert pair_events([(10_000_000, 1.0), (20_000_000, 1.0)], grid) == [
+        (0, 10_000_000)
+    ]
+    both = pair_events([(10_000_000, 1.0), (510_000_000, 1.0)], grid)
+    assert both == [(0, 10_000_000), (500_000_000, 510_000_000)]
+
+
+def _mid_band_diff(widget, before: QImage, after: QImage) -> tuple[int, int] | None:
+    """Столбцы, изменившиеся в полосе скобы (чуть ниже оси): (min, max)."""
+    mid = widget.height() // 2
+    columns = [
+        x
+        for x in range(widget.width())
+        for y in range(mid, min(widget.height(), mid + 13))
+        if before.pixelColor(x, y) != after.pixelColor(x, y)
+    ]
+    if not columns:
+        return None
+    return min(columns), max(columns)
+
+
+def _widget_with_pair() -> tuple[WaveformInfo, int, int]:
+    """Виджет с двумя точками сетки (период 200 мс) и точками волны.
+
+    Returns:
+        (виджет, время первой точки сетки, время второй).
+    """
+    widget = WaveformInfo()
+    widget.resize(300, 100)
+    widget.on_waveform_chunk(_chunk([0.1] * 500))
+    times = [t_ns for _, t_ns in widget._points]
+    first_grid_ns = times[100]
+    second_grid_ns = times[300]
+    widget.on_generated_beat(0.5, first_grid_ns)
+    widget.on_generated_beat(0.5, second_grid_ns)
+    return widget, first_grid_ns, second_grid_ns
+
+
+def test_bracket_absent_without_pair(qapp):
+    """Без пары скобы нет: бит вне полупериода обеих точек линию не рисует."""
+    widget, _, second_grid_ns = _widget_with_pair()
+    try:
+        before = _render(widget)
+        # 120 мс от точки сетки — больше полупериода (100 мс)
+        widget._detected.append((second_grid_ns + 120_000_000, 1.0))
+        after = _render(widget)
+        assert _mid_band_diff(widget, before, after) is None
+    finally:
+        widget.deleteLater()
+
+
+@pytest.mark.parametrize("delta_ms", [-15.0, 15.0])
+def test_bracket_length_and_side_follow_delta(qapp, delta_ms):
+    """Длина скобы = |Δ| в пикселях, сторона — знак Δ."""
+    widget, first_grid_ns, _ = _widget_with_pair()
+    try:
+        widget._detected.append((first_grid_ns + int(delta_ms * 1_000_000), 1.0))
+        before = _render_without_bracket(widget)
+        after = _render(widget)
+        geometry = widget._pair_geometry(widget.rect(), [t for _, t in widget._points])
+        assert len(geometry) == 1
+        grid_x, detected_x, delta = geometry[0]
+        assert delta == pytest.approx(delta_ms)
+        span = _mid_band_diff(widget, before, after)
+        assert span is not None, "скоба не нарисована"
+        width = span[1] - span[0]
+        assert width == pytest.approx(abs(detected_x - grid_x), abs=3.0)
+        if delta_ms < 0:
+            assert span[1] <= grid_x + 2, "минус Δ — скоба левее линии сетки"
+        else:
+            assert span[0] <= grid_x + 2, "плюс Δ — скоба правее линии сетки"
+    finally:
+        widget.deleteLater()
+
+
+def _render_without_bracket(widget: WaveformInfo) -> QImage:
+    """Снимок виджета без скоб: события временно убираются и возвращаются."""
+    saved = list(widget._detected)
+    widget._detected.clear()
+    try:
+        return _render(widget)
+    finally:
+        widget._detected.extend(saved)
+
+
+def test_pairs_ignore_events_outside_buffer(qapp):
+    """Пара с концом вне буфера не рисуется: половину скобы не из чего."""
+    widget, first_grid_ns, _ = _widget_with_pair()
+    try:
+        times = [t_ns for _, t_ns in widget._points]
+        widget._detected.append((first_grid_ns + 5_000_000, 1.0))
+        future_ns = times[-1] + 50_000_000
+        widget._grid.append((future_ns, 0.5))
+        widget._detected.append((future_ns + 5_000_000, 1.0))
+        geometry = widget._pair_geometry(widget.rect(), times)
+        assert len(geometry) == 1, "бит за буфером нарисован как пара"
+        assert geometry[0][2] == pytest.approx(5.0)
+    finally:
+        widget.deleteLater()
+
+
+def test_pair_label_only_for_freshest(qapp):
+    """Подпись Δ — только у свежей пары: остальные скобы без цифры."""
+    widget, first_grid_ns, second_grid_ns = _widget_with_pair()
+    try:
+        widget._detected.append((first_grid_ns + 10_000_000, 1.0))
+        widget._detected.append((second_grid_ns + 20_000_000, 1.0))
+        geometry = widget._pair_geometry(widget.rect(), [t for _, t in widget._points])
+        assert len(geometry) == 2
+        # отрисовка подписывает ровно geometry[-1]; проверяем её Δ
+        assert geometry[-1][2] == pytest.approx(20.0)
+        assert geometry[0][2] == pytest.approx(10.0)
+    finally:
+        widget.deleteLater()

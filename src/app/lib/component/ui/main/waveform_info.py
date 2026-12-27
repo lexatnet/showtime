@@ -20,6 +20,12 @@
 маркеров, поэтому взаимное положение сетки и распознанного бита — точное:
 «ровно» на картинке означает фазу 0.
 
+Каждая пара «распознанный бит ↔ ближайшая точка сетки» соединена светлой
+скобой чуть ниже осевой линии (на самой оси лежит волна и съела бы линию):
+концы скобы стоят на колонке и на линии сетки, длина — фазовая ошибка в
+пикселях, сторона — знак. Цифру Δ подписывает только свежая пара; история
+ошибки живёт в чипе в углу.
+
 Фон панели рисуется с альфой (по умолчанию 0.5), элементы поверх него —
 непрозрачные: виджетный QGraphicsOpacityEffect вдвое резал контраст
 маркеров, поэтому не используется.
@@ -33,6 +39,7 @@
 import logging
 from bisect import bisect_left
 from collections import deque
+from statistics import median
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import QPointF, QRectF, Qt, Slot
@@ -71,6 +78,13 @@ CHIP_FONT_PT = 9  # кегль чипа Δ
 CHIP_PADDING = 6.0  # горизонтальный отступ текста чипа, px
 CHIP_HEIGHT = 18.0  # высота чипа, px
 CHIP_MARGIN = 3.0  # отступ чипа от правого/верхнего края, px
+MATCH_WINDOW_FRACTION = 0.5  # пара — ближайшая точка сетки в полупериоде
+PAIR_ALPHA = 0.85  # альфа скобы пары (на оси её съедает линия волны)
+PAIR_OFFSET = 7.0  # скоба ниже осевой линии, px: ось занята волной
+PAIR_TICK = 4.0  # половина высоты засечки на конце скобы, px
+PAIR_LABEL_FONT_PT = 8  # кегль подписи Δ у свежей пары
+PAIR_LABEL_HEIGHT = 14.0  # высота подписи, px
+PAIR_LABEL_GAP = 4.0  # зазор между подписью и скобой, px
 
 # точка истории: значение огибающей, время точки (монотонное, нс — время
 # захвата, общее для всей волны)
@@ -107,6 +121,69 @@ def position_for_time(times: list[int], t_ns: int) -> float | None:
     if right_time <= left_time:
         return float(right)
     return (right - 1) + (t_ns - left_time) / (right_time - left_time)
+
+
+def grid_period_ns(grid: list[BeatEvent]) -> int | None:
+    """Период сетки — медиана расстояний между соседними событиями.
+
+    Args:
+        grid: События сетки по порядку времени.
+
+    Returns:
+        Период в нс; ``None`` — точек меньше двух.
+
+    Брать период из соседних событий, а не из конфига: после смены паттерна
+    шаг сетки меняется, и окно из конфига потянуло бы скобу к чужой точке.
+    """
+    if len(grid) < 2:
+        return None
+    diffs = [b[0] - a[0] for a, b in zip(grid, grid[1:]) if b[0] > a[0]]
+    if not diffs:
+        return None
+    return int(median(diffs))
+
+
+def pair_events(
+    detected: list[BeatEvent], grid: list[BeatEvent]
+) -> list[tuple[int, int]]:
+    """Пары «распознанный бит ↔ ближайшая точка сетки».
+
+    Args:
+        detected: События распознанных битов (время, акцент).
+        grid: События сетки (время, акцент).
+
+    Returns:
+        Список ``(время сетки, время распознанного)`` в порядке времени
+        распознанного; каждая точка сетки используется не больше одного
+        раза. Пара собирается только в пределах полупериода сетки — более
+        далёкий бит попарился бы с соседней точкой; пока период неизвестен
+        (одна точка сетки), окно не применяется.
+
+    Скоба рисует именно эту пару, поэтому правило обязано совпадать с тем,
+    по которому считается чип Δ (`phase_delta`), иначе цифры на картинке и
+    в углу разойдутся.
+    """
+    if not detected or not grid:
+        return []
+    ordered = sorted(grid, key=lambda event: event[0])
+    period = grid_period_ns(ordered)
+    window_ns = None if period is None else period * MATCH_WINDOW_FRACTION
+    used: set[int] = set()
+    pairs: list[tuple[int, int]] = []
+    for detected_ns, _ in sorted(detected, key=lambda event: event[0]):
+        candidates = [
+            (abs(grid_ns - detected_ns), index)
+            for index, (grid_ns, _) in enumerate(ordered)
+            if index not in used
+        ]
+        if not candidates:
+            continue
+        distance, index = min(candidates)
+        if window_ns is not None and distance > window_ns:
+            continue
+        used.add(index)
+        pairs.append((ordered[index][0], detected_ns))
+    return pairs
 
 
 class WaveformInfo(BaseLayoutWidget):
@@ -195,6 +272,11 @@ class WaveformInfo(BaseLayoutWidget):
         value = self._phase.value_ms()
         if value is None:
             return None
+        return self._delta_color_for_ms(value)
+
+    @staticmethod
+    def _delta_color_for_ms(value: float) -> str:
+        """Токен цвета по величине ошибки (та же шкала, что у чипа Δ)."""
         magnitude = abs(value)
         if magnitude <= DELTA_WARNING_MS:
             return "success_base"
@@ -256,6 +338,7 @@ class WaveformInfo(BaseLayoutWidget):
             self._draw_strip(painter, rect, top=False)
             self._draw_reference(painter, rect)
             self._draw_markers(painter, rect, times)
+            self._draw_pairs(painter, rect, times, mid_y)
             self._draw_delta(painter, rect)
         finally:
             painter.end()
@@ -377,6 +460,84 @@ class WaveformInfo(BaseLayoutWidget):
                     ),
                     color,
                 )
+
+    def _pair_geometry(
+        self, rect, times: list[int]
+    ) -> list[tuple[float, float, float]]:
+        """Геометрия пар «сетка ↔ распознанный» для отрисовки.
+
+        Args:
+            rect: Прямоугольник виджета.
+            times: Времена точек буфера (неубывающие).
+
+        Returns:
+            Список ``(x сетки, x распознанного, Δ в мс)`` в порядке времени
+            распознанного бита. Пары, у которых хоть один конец вне буфера,
+            не попадают: рисовать половину скобы нечем.
+        """
+        count = len(times)
+        geometry: list[tuple[float, float, float]] = []
+        for grid_ns, detected_ns in pair_events(list(self._detected), list(self._grid)):
+            grid_position = position_for_time(times, grid_ns)
+            detected_position = position_for_time(times, detected_ns)
+            if grid_position is None or detected_position is None:
+                continue
+            geometry.append(
+                (
+                    self._x_for_position(rect, grid_position, count),
+                    self._x_for_position(rect, detected_position, count),
+                    (detected_ns - grid_ns) / 1_000_000,
+                )
+            )
+        return geometry
+
+    def _draw_pairs(
+        self, painter: QPainter, rect, times: list[int], mid_y: float
+    ) -> None:
+        """Скоба пары на оси виджета + подпись Δ у самой свежей пары.
+
+        Скоба — горизонтальная линия от колонки распознанного бита до линии
+        его точки сетки с короткими засечками; её длина и есть фазовая
+        ошибка в пикселях, сторона — знак (скоба влево от линии сетки —
+        распознанный бит раньше плановой точки). Цифру подписывает только
+        свежая пара: подписи у всех пар сливаются в кашу на густой сетке, а
+        история всё равно видна в чипе Δ.
+        """
+        geometry = self._pair_geometry(rect, times)
+        if not geometry:
+            return
+        color = QColor(design_tokens.color("text_primary"))
+        color.setAlphaF(PAIR_ALPHA)
+        painter.setPen(QPen(color, 1.0))
+        # скоба ниже оси: на самой оси лежит линия волны и съедает её
+        y = min(mid_y + PAIR_OFFSET, rect.height() - PAIR_OFFSET - PAIR_TICK)
+        for grid_x, detected_x, _ in geometry:
+            painter.drawLine(QPointF(grid_x, y), QPointF(detected_x, y))
+            for x in (grid_x, detected_x):
+                painter.drawLine(QPointF(x, y - PAIR_TICK), QPointF(x, y + PAIR_TICK))
+        self._draw_pair_label(painter, rect, geometry[-1], mid_y)
+
+    def _draw_pair_label(
+        self, painter: QPainter, rect, pair: tuple[float, float, float], mid_y: float
+    ) -> None:
+        """Подпись «Δ +N ms» над скобой свежей пары."""
+        grid_x, detected_x, delta_ms = pair
+        text = f"Δ {delta_ms:+.0f} ms"
+        font = QFont(design_tokens.font_family("mono"))
+        font.setPointSize(PAIR_LABEL_FONT_PT)
+        painter.setFont(font)
+        width = painter.fontMetrics().horizontalAdvance(text) + 2 * CHIP_PADDING
+        left = (grid_x + detected_x) / 2.0 - width / 2.0
+        left = max(0.0, min(left, rect.width() - width))
+        top = mid_y - PAIR_LABEL_GAP - PAIR_LABEL_HEIGHT
+        label = QRectF(left, top, width, PAIR_LABEL_HEIGHT)
+        background = QColor(design_tokens.color("bg_base"))
+        background.setAlphaF(0.85)
+        painter.fillRect(label, background)
+        painter.setPen(
+            QPen(QColor(design_tokens.color(self._delta_color_for_ms(delta_ms))), 1.0)
+        )
+        painter.drawText(label, Qt.AlignmentFlag.AlignCenter, text)
 
     def _draw_delta(self, painter: QPainter, rect) -> None:
         """Чип фазовой ошибки в правом верхнем углу: «Δ +N ms»."""

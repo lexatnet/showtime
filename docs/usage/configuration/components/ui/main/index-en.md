@@ -381,6 +381,23 @@ absolute offset is fixed by capture-latency calibration (see
 the timeline; for the first tens of seconds after start Δ shows the
 not-yet-converged transient (up to hundreds of ms).
 
+Pairs are also visible on the picture itself: a detected beat's column is
+joined to its grid point's line by a light bracket a little below the wave's
+centre line (the axis itself is taken by the wave and would swallow the
+line). The bracket's ends sit on the column and on the line, so its length
+is the phase error in pixels and its side is the sign: a bracket to the left
+of the grid line means the hit came before our point (we lag), to the right
+means we run ahead. The freshest pair carries Δ in milliseconds above its
+bracket, in the same colour as the chip; the other brackets have no number —
+labels would merge on a dense grid and the chip gives the history anyway. No
+bracket is drawn when a beat has no pair within half a period or one of its
+ends has already been evicted from the buffer. The window's period is taken
+from neighbouring grid points (median of distances), not from the config:
+after a pattern change the old step would pull the bracket to a wrong point.
+The bracket and the chip pair events by the same rule — "nearest point
+within half a period" — but the chip takes the median of the last eight
+errors while each bracket shows its own pair.
+
 Markers live on the buffer's time axis: they freeze together with the wave
 on pause and are evicted together with it. Therefore the horizontal gap
 between a column and a grid line IS the phase error (scale: about 1.5 px per
