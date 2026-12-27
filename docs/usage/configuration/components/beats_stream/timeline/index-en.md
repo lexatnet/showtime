@@ -98,6 +98,11 @@ per beat). After the lock the emission error is in the low milliseconds;
 before it the divergence can reach 100–200 ms — that is the transient, not a
 defect.
 
+A ready-made config for the mode is `showtime-config.phase.example.json` in the
+repository root: `pulse` capture, the `audio_clock` link, `waveform_info` in
+the overlay and `react_to` on the slides stream. Slide and metadata paths in it
+are placeholders — replace them.
+
 ## `sync_offset_ms`
 
 Residual trim of the beat emission moment, ms. Default: `0.0`.

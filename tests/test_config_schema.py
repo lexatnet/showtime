@@ -220,6 +220,59 @@ def test_component_dump_load_roundtrip_full_config():
     assert reloaded.connections == data.connections
 
 
+def test_phase_example_is_valid_and_complete():
+    """Пример фазового конфига грузится и содержит всё, что нужно режиму.
+
+    Файл `showtime-config.phase.example.json` — рабочая отправная точка для
+    `audio_sync: "phase"`: без любого из перечисленных полей/связей режим
+    либо не включится, либо останется без чипа Δ.
+    """
+    import json as jsonlib
+    from pathlib import Path
+
+    config_path = (
+        Path(__file__).resolve().parent.parent / "showtime-config.phase.example.json"
+    )
+    if not config_path.exists():
+        pytest.skip("showtime-config.phase.example.json not found")
+    raw = jsonlib.loads(config_path.read_text())
+    # схема принимает файл целиком (marshmallow strict — лишних ключей нет)
+    ConfigDataSchema().load(raw)
+
+    by_type = {component["type"]: component for component in raw["components"]}
+    timeline = by_type["beats_stream_timeline"]
+    assert timeline["audio_sync"] == "phase"
+    assert timeline["sync_offset_ms"] == 0.0
+
+    audio = by_type["audio_stream"]
+    assert audio["source"] == "pulse"
+    assert audio["latency_msec"] == 10
+
+    slides = by_type["slides_stream"]
+    assert slides["react_to"] == [timeline["name"]], "слайды должны слушать таймлайн"
+
+    ui = by_type["ui_main"]
+    widget_types = [w["type"] for w in ui["main_window"]["overlay"]["widgets"]]
+    assert "waveform_info" in widget_types, "без виджета нет ни сетки, ни чипа Δ"
+
+    links = [
+        (link["protocols"], link["sources"], link["targets"])
+        for link in raw["connections"]
+    ]
+    assert any(
+        "audio_clock" in protocols
+        and sources == [audio["name"]]
+        and targets == [timeline["name"]]
+        for protocols, sources, targets in links
+    ), "нет линка audio_clock: фазовая петля не получит измерений"
+    assert any(
+        "beats_stream" in protocols
+        and sources == [audio["name"]]
+        and ui["name"] in targets
+        for protocols, sources, targets in links
+    ), "нет линка beats_stream audio → ui: чип Δ не появится"
+
+
 def _config_with(components: list[dict], connections: list[dict]) -> dict:
     return {"components": components, "connections": connections}
 
