@@ -10,6 +10,7 @@ from app.lib.dto.component.metadata.metadata import Metadata
 from app.lib.dto.component.slides_source.slide import Slide
 from app.lib.expressions import Context, ContextValue, Script
 
+from .history import SHOW_HISTORY_LIMIT
 from .types.component import BaseSlidesStreamComponentProto
 
 C = TypeVar("C")
@@ -78,12 +79,46 @@ class BaseSlidesStreamAPI[
                 return meta.tags
             return None
 
+        def fact(name: str) -> int | None:
+            """Значение read-only факта компонента или None для неизвестного."""
+            if not isinstance(name, str):
+                return None
+            if name == "shown_total":
+                return self.component.history.shown_total
+            if name == "history_length":
+                return self.component.history.history_length
+            if name == "library_index":
+                return self.component.playlist.current_index
+            if name == "library_count":
+                return len(self.component.playlist)
+            return None
+
+        def recent_shows(limit: int = SHOW_HISTORY_LIMIT) -> list[dict[str, Any]]:
+            """Последние показы (старые → новые) копиями словарей."""
+            if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
+                return []
+            return [record.as_dict() for record in self.component.history.recent(limit)]
+
+        def current_index() -> int:
+            """Индекс текущего слайда в библиотеке."""
+            return self.component.playlist.current_index
+
+        def set_current_slide(index: int) -> None:
+            """Сделать текущим слайд с индексом в библиотеке (тихо игнорирует плохой)."""
+            if isinstance(index, bool) or not isinstance(index, int):
+                return
+            self.component.set_current_slide(index)
+
         return {
             "get_slides": lambda: self.component.slides,
             "set_slides": set_slides,
             "get_slide_metadata": get_slide_metadata,
             "get_slide_rate": get_slide_rate,
             "get_slide_tags": get_slide_tags,
+            "fact": fact,
+            "recent_shows": recent_shows,
+            "current_index": current_index,
+            "set_current_slide": set_current_slide,
             "shuffling": lambda sequence: random.sample(sequence, k=len(sequence)),
             "set_next_slide": self.component.set_next_slide,
             "emit_current_slide": self.component.emit_current_slide,

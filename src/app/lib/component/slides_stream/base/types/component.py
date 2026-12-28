@@ -2,6 +2,7 @@
 
 from typing import Protocol
 
+from app.lib.component.slides_stream.base.history import ShowHistory
 from app.lib.component.slides_stream.base.playlist import Playlist
 from app.lib.dto.component.metadata.metadata import Metadata
 from app.lib.dto.component.slides_source.slide import Slide
@@ -36,6 +37,11 @@ class BaseSlidesStreamComponentProto(Protocol):
     @property
     def playlist(self) -> Playlist:
         """Плейлист слайдов (список + курсор текущего)."""
+        ...
+
+    @property
+    def history(self) -> ShowHistory:
+        """История показов: кольцо эмиссий и коммиты выборов."""
         ...
 
     def set_next_slide(self):

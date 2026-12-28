@@ -38,9 +38,17 @@ from app.lib.dto.component.slides_source.slide import Slide
 from app.lib.dto.component.slides_stream.base.config import (
     BaseSlidesStreamComponentConfig,
 )
+from app.lib.dto.connection.envelope import now_ns
 from app.lib.dto.connection.protocol import Protocol
 
 from .api import BaseSlidesStreamAPI
+from .history import (
+    TRIGGER_BEAT,
+    TRIGGER_INIT,
+    TRIGGER_MANUAL,
+    ShowHistory,
+    ShowRecord,
+)
 from .metadata_cache import SlideMetadataCache
 from .playlist import Playlist
 
@@ -61,6 +69,9 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
         #: когда react_to не задан и биты приходят из нескольких мест)
         self._beats_sources = 0
         self._metadata_cache = SlideMetadataCache()
+        self._history = ShowHistory()
+        #: триггер показа для emit_current_slide() из hook-скрипта
+        self._emit_trigger: str | None = None
         #: список слайдов запрашивается один раз (см. on_signal_slides_source_state)
         self._slides_requested = False
         self.api: BaseSlidesStreamAPI = BaseSlidesStreamAPI(
@@ -202,10 +213,14 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
             return
         self._last_beat = beat
         if self.api.on_recept_beat_script:
-            self.api.on_recept_beat(beat=beat)
+            self._emit_trigger = TRIGGER_BEAT
+            try:
+                self.api.on_recept_beat(beat=beat)
+            finally:
+                self._emit_trigger = None
         else:
             self.set_next_slide()
-            self.emit_current_slide()
+            self.emit_current_slide(trigger=TRIGGER_BEAT)
 
     def _accepts_beat(self, beat: Beat) -> bool:
         """Пускает ли `react_to` бит этого источника."""
@@ -214,8 +229,17 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
             return True
         return beat.source in react_to
 
-    def emit_current_slide(self):
+    def emit_current_slide(
+        self, trigger: str | None = None, *, commit: bool | None = None
+    ):
         """Отправить текущий слайд и предсказание следующего показа.
+
+        ``trigger`` — триггер показа для истории: ``beat`` (бит), ``manual``
+        (ручной NEXT/PREV), ``init`` (первичный показ/emit из хука вне бита).
+        Явный аргумент сильнее контекста хука ``on_recept_beat``; без них —
+        ``init``. Коммит выбора (``history_length``) происходит на показе с
+        триггером ``beat``/``manual``, но не на PREV (``commit=False``) и не
+        на ``init``.
 
         Оба события — timing: несут срок ``t_due_ns`` (D11). У слайда это
         момент, когда он должен быть на экране (``Beat.t_ns``), у предсказания
@@ -235,6 +259,9 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
         в прошлом дал бы мгновенный показ и ложное опоздание в метрике.
         """
         if self.current_slide:
+            resolved_trigger = trigger or self._emit_trigger or TRIGGER_INIT
+            if commit is None:
+                commit = resolved_trigger in (TRIGGER_BEAT, TRIGGER_MANUAL)
             beat = self._last_beat
             planned = beat is not None and beat.origin == BeatOrigin.TIMELINE
             due_ns = beat.t_ns if planned and beat is not None else None
@@ -245,6 +272,7 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
                 self.current_slide,
                 t_due_ns=due_ns,
             )
+            self._record_show(trigger=resolved_trigger, commit=commit)
             self.send(
                 self.slides_stream_channel,
                 self.slides_stream_channel.signal_prediction,
@@ -255,6 +283,24 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
                 t_due_ns=next_ns,
             )
             self.send_state()
+
+    def _record_show(self, *, trigger: str, commit: bool) -> None:
+        """Записать эмиссию слайда в историю (кольцо и коммит выбора)."""
+        slide = self.current_slide
+        if slide is None:
+            return
+        beat = self._last_beat
+        record = ShowRecord(
+            path=slide.path,
+            index=self.playlist.current_index,
+            t_ns=now_ns(),
+            trigger=trigger,
+            pattern_name=beat.pattern_name if beat is not None else None,
+            pattern_accent=(float(beat.pattern_accent) if beat is not None else None),
+        )
+        self._history.record(record)
+        if commit:
+            self._history.commit(slide.path)
 
     def on_signal_slides_source_state(self, data: SlidesSourceStateData):
         """Реакция на состояние источника: запросить список ОДИН раз.
@@ -303,10 +349,10 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
         if len(self.playlist) > 0:
             if action.action == SlidesStreamControlAction.NEXT_SLIDE:
                 self.set_next_slide()
-                self.emit_current_slide()
+                self.emit_current_slide(trigger=TRIGGER_MANUAL)
             elif action.action == SlidesStreamControlAction.PREV_SLIDE:
                 self.set_previous_slide()
-                self.emit_current_slide()
+                self.emit_current_slide(trigger=TRIGGER_MANUAL, commit=False)
         else:
             self.logger.info("Slides is empty")
 
@@ -328,11 +374,30 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
         """Кэш метаданных слайдов (id -> Metadata)."""
         return self._metadata_cache
 
+    @property
+    def history(self) -> ShowHistory:
+        """История показов: кольцо эмиссий и коммиты выборов."""
+        return self._history
+
+    @property
+    def shown_total(self) -> int:
+        """Всего эмиссий слайда (включая повторный показ после PREV)."""
+        return self._history.shown_total
+
+    @property
+    def history_length(self) -> int:
+        """Число коммитов выборов (без PREV)."""
+        return self._history.history_length
+
     def set_next_slide(self):
         self.playlist.next()
 
     def set_previous_slide(self):
         self.playlist.previous()
+
+    def set_current_slide(self, index: int):
+        """Сделать текущим слайд с индексом ``index`` в плейлисте."""
+        self.playlist.set_current(index)
 
     def on_signal_host_connected(self):
         self.send(

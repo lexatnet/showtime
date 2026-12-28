@@ -145,6 +145,10 @@ sequenceDiagram
 - `get_slide_metadata(slide)` - получить метаданные слайда;
 - `get_slide_rate(slide)` - получить оценку слайда;
 - `get_slide_tags(slide)` - получить теги слайда;
+- `fact(name)` - значение read-only факта компонента: `shown_total` (всего передач слайда, включая повторный показ после PREV), `history_length` (число новых выборов слайда, без PREV), `library_index` (индекс текущего слайда в библиотеке) и `library_count` (размер библиотеки);
+- `recent_shows(limit)` - последние `limit` показов (кольцо на 64 записи) в хронологическом порядке: словари с полями `path`, `index`, `t_ns`, `trigger` (`beat`/`manual`/`init`), `pattern_name`, `pattern_accent`; возвращаются копии;
+- `current_index()` - индекс текущего слайда в библиотеке;
+- `set_current_slide(index)` - сделать текущим слайд с указанным индексом;
 - `shuffling(sequence)` - перемешать последовательность;
 - `set_next_slide()` - перейти к следующему слайду;
 - `emit_current_slide()` - передать текущий слайд в `ui_main`;

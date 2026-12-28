@@ -27,6 +27,12 @@ def test_context_names_match_runtime_static_context():
     assert set(SLIDES_STREAM_CONTEXT_NAMES) == runtime_names
 
 
+def test_context_names_include_history_and_facts_helpers():
+    """Хелперы фактов и истории доступны автодополнению редактора."""
+    for name in ("fact", "recent_shows", "current_index", "set_current_slide"):
+        assert name in SLIDES_STREAM_CONTEXT_NAMES
+
+
 def test_context_names_for_unknown_type_empty():
     assert context_names_for("monitor_logger") == []
 

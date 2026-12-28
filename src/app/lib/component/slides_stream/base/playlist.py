@@ -22,8 +22,23 @@ class Playlist:
 
     @slides.setter
     def slides(self, slides: list[Slide]) -> None:
-        """Заменить список слайдов и сбросить курсор в начало."""
+        """Заменить список слайдов, сохранив текущий слайд по пути.
+
+        Если текущего слайда в новом списке нет (или список задаётся
+        впервые), курсор сбрасывается в начало. Явный сброс — отдельный
+        :meth:`reset_cursor`.
+        """
+        current = self.current
         self._slides = slides
+        self._current_index = 0
+        if current is not None:
+            for index, slide in enumerate(slides):
+                if slide.path == current.path:
+                    self._current_index = index
+                    break
+
+    def reset_cursor(self) -> None:
+        """Явно сбросить курсор на первый слайд."""
         self._current_index = 0
 
     def __len__(self) -> int:

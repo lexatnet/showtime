@@ -145,6 +145,10 @@ Available script context functions:
 - `get_slide_metadata(slide)` - get slide metadata;
 - `get_slide_rate(slide)` - get the slide rate;
 - `get_slide_tags(slide)` - get the slide tags;
+- `fact(name)` - value of a read-only component fact: `shown_total` (all slide emissions, including a re-show after PREV), `history_length` (committed selections, without PREV), `library_index` (current slide index in the library) and `library_count` (library size);
+- `recent_shows(limit)` - the last `limit` shows (ring of 64 records) in chronological order: dictionaries with `path`, `index`, `t_ns`, `trigger` (`beat`/`manual`/`init`), `pattern_name`, `pattern_accent`; copies are returned;
+- `current_index()` - current slide index in the library;
+- `set_current_slide(index)` - make the slide with the given index current;
 - `shuffling(sequence)` - shuffle a sequence;
 - `set_next_slide()` - advance to the next slide;
 - `emit_current_slide()` - pass the current slide to `ui_main`;

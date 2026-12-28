@@ -93,9 +93,11 @@ class BaseComponentLoggerAdapter(logging.LoggerAdapter):
         """
         kwargs["extra"] = kwargs.get("extra", {})
         kwargs["extra"].update(self.extra)
-        msg = f"({{component}}): {msg}"
-        msg = msg.format_map(kwargs["extra"])
-        return msg, kwargs
+        # Подставляем только плейсхолдер компонента: фигурные скобки в
+        # самом сообщении (например, pformat словаря из hook-скрипта) не
+        # должны трактоваться как поля format_map.
+        prefix = f"({kwargs['extra'].get('component', '')}): "
+        return prefix + msg, kwargs
 
 
 class BaseComponent(QObject, Generic[T]):
