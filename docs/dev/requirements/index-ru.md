@@ -41,9 +41,9 @@ install pipenv for python 3.14 in your working environment
 ### linux
 ```bash
 cd <path-to-slideshow-application-folder>
-export PYTHON_312_PATH=<path-to-python-installation-folder>
-export PYTHON_312_SCRIPTS=${PYTHON_312_PATH}\Scripts\
-export PATH=${PYTHON_312_PATH};${PYTHON_312_SCRIPTS};${PATH}"
+export PYTHON_PATH=<path-to-python-installation-folder>
+export PYTHON_SCRIPTS=${PYTHON_PATH}/bin
+export PATH=${PYTHON_PATH}:${PYTHON_SCRIPTS}:${PATH}
 pipenv install
 ```
   
@@ -55,17 +55,17 @@ we recommend use bat script file which prepare environment only for application
 
 ```bat 
 cd <path-to-slideshow-application-folder>
-set "PYTHON_312_PATH=<path-to-python-installation-folder>"
-set "PYTHON_312_SCRIPTS=%PYTHON_312_PATH%\Scripts\"
-set "PATH=%PYTHON_312_PATH%;%PYTHON_312_SCRIPTS%;%PATH%"
+set "PYTHON_PATH=<path-to-python-installation-folder>"
+set "PYTHON_SCRIPTS=%PYTHON_PATH%\Scripts\"
+set "PATH=%PYTHON_PATH%;%PYTHON_SCRIPTS%;%PATH%"
 pipenv install
 ```
 
 example for someuser and python installed only for this user:
 ```bat
 cd \Users\someuser\apps\python-qt-slideshow
-set "PYTHON_312_PATH=C:\Users\someuser\AppData\Local\Programs\Python\Python312\"
-set "PYTHON_312_SCRIPTS=C:\Users\someuser\AppData\Local\Programs\Python\Python312\Scripts\"
-set "PATH=%PYTHON_312_PATH%;%PYTHON_312_SCRIPTS%;%PATH%"
+set "PYTHON_PATH=C:\Users\someuser\AppData\Local\Programs\Python\Python314\"
+set "PYTHON_SCRIPTS=C:\Users\someuser\AppData\Local\Programs\Python\Python314\Scripts\"
+set "PATH=%PYTHON_PATH%;%PYTHON_SCRIPTS%;%PATH%"
 pipenv install"
 ```

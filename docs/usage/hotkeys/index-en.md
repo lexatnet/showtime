@@ -3,7 +3,7 @@
 [Клавиши быстрого доступа (хоткеи)](index-en.md)
 
 
-## hotkeys/shortcuts
+# Hotkeys and keyboard shortcuts
 
 Hotkeys are configured in the configuration file in the [`main_window.shortcuts`](../configuration/components/ui/main/index-en.md) section of the `ui_main` component.
 
@@ -118,6 +118,26 @@ Instead of an action you may specify a path to a Python script. The script runs 
 - `get_status()` - current status (`idle`, `in_progress`, `paused`).
 
 Scripts run in a sandbox: only context functions and `var_`-prefixed variables are available; f-strings, attribute access (`x.y`) and names outside the context are forbidden — a script with a forbidden construct is rejected at config load.
+
+## Keyboard layout and `layout_map`
+
+Hotkeys fire regardless of the active layout: the built-in `layout_map` table
+(JCUKEN) links physical keys — a `T` trigger also fires on the `Е` key of the
+Russian layout.
+
+Combinations with several modifiers (`"Ctrl+Shift+F"`) and IDE-style key
+sequences separated by a space (`"G G"`, `"Ctrl+K B"`) are supported.
+
+For a non-standard layout the table can be extended with a `layout_map`
+section in `main_window` (format: Latin letter -> symbol of the same physical
+key):
+
+```json
+"main_window": {
+  "layout_map": { "q": "й", "b": "и" },
+  "shortcuts": [...]
+}
+```
 
 ## Tags and rating dialogs
 

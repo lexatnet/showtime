@@ -45,7 +45,7 @@ echo "==> UI literals (i18n: no bare cyrillic strings)"
 echo "==> i18n catalog (каждая строка _() есть в locale/*.po)"
 "$VENV_BIN/python" scripts/check-translations.py
 
-echo "==> docs sync (структура, крошки, ссылки, хоткеи, контексты скриптов)"
+echo "==> docs sync (структура, крошки, ссылки, якоря, паритет ru/en, nav, хоткеи, контексты)"
 # check-docs.py импортирует модули приложения: нужен PYTHONPATH=src (выше) и
 # offscreen-Qt, иначе системный python3 падает на импорте PySide6.
 QT_QPA_PLATFORM=offscreen "$VENV_BIN/python" scripts/check-docs.py

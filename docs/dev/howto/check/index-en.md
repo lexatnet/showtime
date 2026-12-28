@@ -32,7 +32,8 @@ The script runs under `set -e` and stops at the first red step, so the last
 - `scripts/check-translations.py` — every `_()` string exists in
   `locale/<lang>/LC_MESSAGES/showtime.po`; an empty `msgstr` or a `.mo` older
   than the `.po` is an error (fixed with `scripts/build-translations.py`);
-- `scripts/check-docs.py` — structure of `docs/`, breadcrumbs, links, hotkey
+- `scripts/check-docs.py` — structure of `docs/`, breadcrumbs, links and
+  `#...` anchors, ru/en heading parity, `mkdocs.yml` `nav` coverage, hotkey
   tables and script context are cross-checked against the code.
 
 The script prepares its own environment: it exports `PYTHONPATH=src`, takes the

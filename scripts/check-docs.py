@@ -18,6 +18,12 @@
 8. README.md / README-ru.md зеркальны: заголовки (количество/уровень) и
    ссылки попарно (языковые страницы docs/ — с суффиксом языка, картинки —
    только путь, перекрёстные ссылки зеркала — легитимны).
+9. Якоря: `#anchor` в ссылке существует на целевой странице (заголовки,
+   включённые в список статей mkdocs; оглавление — расширение toc).
+10. Паритет перевода: у пары index-ru.md / index-en.md совпадает структура
+    заголовков (количество и уровни H1–H6); страницы-заглушки пропускаются.
+11. Навигация: `nav` в mkdocs.yml покрывает ВСЕ страницы docs/ (index*.md),
+    каждая запись nav указывает на существующий файл.
 
 Использование: python scripts/check-docs.py [--root docs]
 Код возврата: 0 — ошибок нет, 1 — есть ошибки.
@@ -28,6 +34,9 @@ import inspect
 import re
 import sys
 from pathlib import Path
+
+import yaml
+from pymdownx.slugs import slugify as _pymdown_slugify
 
 # импорт кода приложения (ShortcutEngine, BaseSlidesStreamAPI):
 # scripts/ лежит рядом с src/, добавляем её в путь сами
@@ -192,7 +201,7 @@ def quoted_names(rows: list[dict[str, str]], col: str) -> set[str]:
     return names
 
 
-STUB_MARKERS = ("not yet translated", "see the russian version")
+STUB_MARKERS = ("not yet translated", "see the russian version", "is a stub")
 
 
 def is_stub(text: str) -> bool:
@@ -418,6 +427,173 @@ def check_stub_markers(root: Path, rep: Report) -> None:
                            "See the [Russian version](index-ru.md).')")
 
 
+HEADING_RE = re.compile(r"^(#{1,6}) (.+)$", flags=re.M)
+INLINE_LINK_RE = re.compile(r"\[([^\]]*)\]\([^)]+\)")
+
+
+def heading_texts(text: str) -> list[tuple[int, str]]:
+    """Заголовки страницы (уровень, текст) вне code-блоков, в порядке появления.
+
+    Markdown-разметка в тексте (ссылки) сворачивается до текста; бэктики и
+    звёздочки не трогаем — slugify убирает их сам, а подчёркивания значимы
+    (``tap_octave`` -> ``#tap_octave``).
+    """
+    text = strip_code_fences(text)
+    out: list[tuple[int, str]] = []
+    for marks, raw in HEADING_RE.findall(text):
+        # mkdocs slugify'ит уже отрендеренный заголовок: серии пробелов в нём
+        # свёрнуты, иначе «Компонент  `x`» дал бы на сайте другой якорь
+        title = " ".join(INLINE_LINK_RE.sub(r"\1", raw).split())
+        out.append((len(marks), title))
+    return out
+
+
+_SLUGIFY = _pymdown_slugify(case="lower")
+
+
+def slugify(text: str) -> str:
+    """Якорь заголовка так, как его строит mkdocs для сайта.
+
+    Считается тем же slugify, что настроен в `mkdocs.yml` для расширения toc:
+    копия правил в скрипте разошлась бы с публикацией (кириллица, дефисы,
+    угловые скобки в заголовках).
+    """
+    return _SLUGIFY(text, "-")
+
+
+def page_anchors(text: str) -> set[str]:
+    """Множество якорей страницы, включая суффиксы markdown для дублей (_1, _2)."""
+    anchors: set[str] = set()
+    seen: dict[str, int] = {}
+    for _, title in heading_texts(text):
+        base = slugify(title)
+        if not base:
+            continue
+        count = seen.get(base, 0)
+        anchors.add(base if count == 0 else f"{base}_{count}")
+        seen[base] = count + 1
+    return anchors
+
+
+def check_anchors(root: Path, rep: Report) -> None:
+    """Каждый локальный `#anchor` резолвится в заголовок целевой страницы."""
+    from urllib.parse import unquote
+
+    anchors_cache: dict[Path, set[str]] = {}
+    for p in sorted(root.rglob("*.md")):
+        for m in LINK_RE.finditer(strip_code_fences(p.read_text())):
+            target = m.group(2)
+            if target.startswith(("http://", "https://", "mailto:")):
+                continue
+            path, _, anchor = target.partition("#")
+            if not anchor:
+                continue
+            dest = (p.parent / path).resolve() if path else p.resolve()
+            if not dest.is_file() or dest.suffix != ".md":
+                continue  # отсутствие файла — забота check_links
+            if dest not in anchors_cache:
+                anchors_cache[dest] = page_anchors(dest.read_text())
+            slug = unquote(anchor)
+            if slug not in anchors_cache[dest]:
+                rel_dest = (
+                    dest.relative_to(root.parent)
+                    if dest.is_relative_to(root.parent)
+                    else dest
+                )
+                rep.err(p, f"broken anchor [{m.group(1)}]({target}): "
+                           f"no '#{slug}' in {rel_dest}")
+
+
+def check_translation_parity(root: Path, rep: Report) -> None:
+    """Структура заголовков ru/en совпадает: количество и уровни.
+
+    Тексты не сверяются — объём перевода машинно не проверить. Страницы-заглушки
+    («not yet translated») из сверки исключены: у них по определению нет структуры.
+    """
+    for ru in sorted(root.rglob("index-ru.md")):
+        if "_tpl" in ru.parts:
+            continue
+        en = ru.with_name("index-en.md")
+        if not en.exists():
+            continue
+        ru_text, en_text = ru.read_text(), en.read_text()
+        if is_stub(ru_text) or is_stub(en_text):
+            continue
+        ru_heads = heading_texts(ru_text)
+        en_heads = heading_texts(en_text)
+        ru_levels = [level for level, _ in ru_heads]
+        en_levels = [level for level, _ in en_heads]
+        if ru_levels == en_levels:
+            continue
+        # первое расхождение — в сообщение: какие секции отсутствуют в переводе
+        for i in range(min(len(ru_levels), len(en_levels))):
+            if ru_levels[i] != en_levels[i]:
+                detail = (f"heading #{i + 1}: ru H{ru_levels[i]} {ru_heads[i][1]!r} "
+                          f"vs en H{en_levels[i]} {en_heads[i][1]!r}")
+                break
+        else:
+            missing = "ru-only" if len(ru_levels) > len(en_levels) else "en-only"
+            detail = f"{missing} section(s): ru={len(ru_levels)} heading(s), en={len(en_levels)}"
+        rep.err(en, f"heading structure differs from index-ru.md: {detail}")
+
+
+def nav_entries(node: object) -> list[str]:
+    """Все пути страниц из дерева nav (строки-листья, включая index.md)."""
+    if isinstance(node, str):
+        return [node]
+    if isinstance(node, list):
+        out: list[str] = []
+        for item in node:
+            out.extend(nav_entries(item))
+        return out
+    if isinstance(node, dict):
+        out = []
+        for value in node.values():
+            out.extend(nav_entries(value))
+        return out
+    return []
+
+
+class _MkDocsLoader(yaml.SafeLoader):
+    """SafeLoader, терпящий mkdocs-теги (!!python/name:… в markdown_extensions)."""
+
+
+_MkDocsLoader.add_multi_constructor(
+    "tag:yaml.org,2002:python/name:", lambda loader, suffix, node: f"!!{suffix}"
+)
+_MkDocsLoader.add_multi_constructor(
+    "tag:yaml.org,2002:python/object/apply:", lambda loader, suffix, node: f"!!{suffix}"
+)
+
+
+def check_nav(root: Path, rep: Report) -> None:
+    """Сверка `nav` из mkdocs.yml с деревом docs/ (все index*.md покрыты)."""
+    config_path = root.parent / "mkdocs.yml"
+    if not config_path.exists():
+        rep.err(config_path, "mkdocs.yml not found")
+        return
+    config = yaml.load(config_path.read_text(), Loader=_MkDocsLoader)
+    entries = [e for e in nav_entries(config.get("nav") or []) if e.endswith(".md")]
+    listed = {e.strip("/") for e in entries}
+    if len(entries) != len(listed):
+        seen: set[str] = set()
+        dupes = {e for e in entries if e in seen or seen.add(e) is not None}
+        rep.err(config_path, f"duplicate nav entries: {sorted(dupes)}")
+
+    pages = {
+        p.relative_to(root).as_posix()
+        for p in root.rglob("index*.md")
+        if "_tpl" not in p.parts
+    }
+    for missing in sorted(pages - listed):
+        rep.err(config_path, f"page not in nav: {missing}")
+    # запись nav может указывать и на вспомогательную страницу (например,
+    # dev/design/README.md) — важно лишь, что файл существует
+    existing = {p.relative_to(root).as_posix() for p in root.rglob("*.md")}
+    for stale in sorted(listed - existing):
+        rep.err(config_path, f"nav entry has no page: {stale}")
+
+
 def check_readme_mirror(root: Path, rep: Report) -> None:
     """README.md и README-ru.md зеркальны: заголовки и ссылки попарно.
 
@@ -491,6 +667,9 @@ def main() -> int:
     check_slides_stream_hooks(root, rep)
     check_stub_markers(root, rep)
     check_readme_mirror(root, rep)
+    check_anchors(root, rep)
+    check_translation_parity(root, rep)
+    check_nav(root, rep)
     return rep.finish()
 
 

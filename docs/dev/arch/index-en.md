@@ -294,3 +294,55 @@ Implementation consequences:
 - `MainWindow` owns the window state (display, status, slide metadata — the single source of truth); `MainUIComponent` reads/writes metadata directly through the window, without a duplicated store.
 - Tag/rate dialogs, tag suggestions and dialog geometry live in `TagsController` (`tags_controller.py`); pure suggestion logic is the Qt-free `TagsSuggestionsStore` (`tags/suggestions.py`).
 - Overlay construction from config — `OverlayFactory`; hotkeys — `ShortcutEngine` with the `ALLOWED_ACTIONS` white-list: a config `action` is resolved via `getattr` only among the allowed window methods; anything outside the list is logged as a warning and skipped.
+## Design system and themes
+
+Details — [`docs/dev/design/README.md`](../design/README.md). Architecturally:
+
+```mermaid
+flowchart LR
+    TJ["tokens.json<br/>(source of truth)"] -->|scripts/gen_qss.py| Q["showtime.qss (dark)<br/>showtime-light.qss (light)"]
+    Q --> TH["theme.load_theme(app, theme)"]
+    TH -->|"Fusion + QPalette + static QSS (once at startup)"| APP["QApplication"]
+    TH -->|set_theme| TK["tokens.py: color(path)"]
+    TK --> P["paint code (node, edge, minimap,<br/>script_editor, overlays)"]
+```
+
+- All styling is a single static QSS per application (no per-widget or
+  per-frame `setStyleSheet`: a recolour would mean re-parse + full repaint).
+  Dynamic runtime overlay colours go through `QPalette`.
+- Theme choice — `editor.theme` in the config (`dark` default | `light`),
+  applied at editor startup; there is no runtime switching.
+- Colours from code — only via `app/ui/tokens.py`; hardcoded `QColor` in
+  widgets is forbidden. Paint code reads tokens while drawing, so it
+  recolours when the active theme changes.
+- Both QSS files are bundled into the PyInstaller binary (`--add-data`,
+  `scripts/build.py`).
+
+## Hook script editor (config editor)
+
+Hook scripts (slides stream, slide sources) are edited visually — see
+[`docs/usage/config-editor/index-en.md`](../../usage/config-editor/index-en.md).
+Architecturally (`app/lib/component/ui/config_editor/`):
+
+- `script_editor.py` — `ScriptEditorWidget`: QPlainTextEdit with line numbers,
+  pygments highlighting (`QSyntaxHighlighter`, one `lex()` pass per block),
+  completion (`QCompleter` over the sandbox white-lists) and live validation
+  (300 ms debounce → `ast.parse` + `validate_script_ast`; an error becomes a
+  red wavy `ExtraSelection` on the line).
+- `script_completion.py` / `script_validation.py` — Qt-free cores (tested
+  without Qt): word prefix + candidate filtering; syntax + AST guard.
+- `script_edit_dialog.py` — dialog for a single hook value: inline script or
+  a `.py` path (suffix-based detection — the same rule as in
+  `Script.__init__`); an invalid inline script blocks accept and is not
+  returned from `collect()`.
+- `script_context_names.py` — white-list of context names per component type
+  (a test compares them against the real `_build_static_context` keys — a
+  guard against drift).
+- `hooks_editor.py` — «event → script» table; `has_script_error()` blocks the
+  component dialog accept when an inline script is invalid.
+
+## audio_stream: the second beat source
+
+The `audio_stream` component (`app/lib/component/audio_stream/`) is the second
+source for the `BEATS_STREAM` protocol: beats are taken from audio (capture +
+aubio analysis), consumers (slides stream, UI) stay unchanged.

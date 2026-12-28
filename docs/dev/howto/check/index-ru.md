@@ -32,8 +32,9 @@ scripts/check-quality.sh
 - `scripts/check-translations.py` — каждая строка `_()` есть в каталоге
   `locale/<lang>/LC_MESSAGES/showtime.po`; пустой `msgstr` или `.mo` старше
   `.po` — ошибка (чинится `scripts/build-translations.py`);
-- `scripts/check-docs.py` — структура `docs/`, хлебные крошки, ссылки,
-  таблицы хоткеев и контекст скриптов сверяются с кодом.
+- `scripts/check-docs.py` — структура `docs/`, хлебные крошки, ссылки и
+  якоря `#...`, паритет структуры заголовков ru/en, покрытие `nav` в
+  `mkdocs.yml`, таблицы хоткеев и контекст скриптов сверяются с кодом.
 
 Окружение скрипт готовит сам: `PYTHONPATH=src` выставляет внутри,
 интерпретатор и инструменты берёт из `VENV_PATH` (по умолчанию `.venv`), а

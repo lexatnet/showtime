@@ -68,6 +68,62 @@ nav:
           - usage/configuration/index.md
           - Русский: usage/configuration/index-ru.md
           - English: usage/configuration/index-en.md
+          - Компоненты:
+              - usage/configuration/components/index.md
+              - Русский: usage/configuration/components/index-ru.md
+              - English: usage/configuration/components/index-en.md
+              - audio_stream:
+                  - usage/configuration/components/audio_stream/index.md
+                  - Русский: usage/configuration/components/audio_stream/index-ru.md
+                  - English: usage/configuration/components/audio_stream/index-en.md
+              - beats_stream:
+                  - usage/configuration/components/beats_stream/index.md
+                  - Русский: usage/configuration/components/beats_stream/index-ru.md
+                  - English: usage/configuration/components/beats_stream/index-en.md
+                  - timeline:
+                      - usage/configuration/components/beats_stream/timeline/index.md
+                      - Русский: usage/configuration/components/beats_stream/timeline/index-ru.md
+                      - English: usage/configuration/components/beats_stream/timeline/index-en.md
+              - metadata:
+                  - usage/configuration/components/metadata/index.md
+                  - Русский: usage/configuration/components/metadata/index-ru.md
+                  - English: usage/configuration/components/metadata/index-en.md
+                  - json:
+                      - usage/configuration/components/metadata/json/index.md
+                      - Русский: usage/configuration/components/metadata/json/index-ru.md
+                      - English: usage/configuration/components/metadata/json/index-en.md
+              - monitor:
+                  - usage/configuration/components/monitor/index.md
+                  - Русский: usage/configuration/components/monitor/index-ru.md
+                  - English: usage/configuration/components/monitor/index-en.md
+                  - logger:
+                      - usage/configuration/components/monitor/logger/index.md
+                      - Русский: usage/configuration/components/monitor/logger/index-ru.md
+                      - English: usage/configuration/components/monitor/logger/index-en.md
+              - slides_source:
+                  - usage/configuration/components/slides_source/index.md
+                  - Русский: usage/configuration/components/slides_source/index-ru.md
+                  - English: usage/configuration/components/slides_source/index-en.md
+                  - folder:
+                      - usage/configuration/components/slides_source/folder/index.md
+                      - Русский: usage/configuration/components/slides_source/folder/index-ru.md
+                      - English: usage/configuration/components/slides_source/folder/index-en.md
+              - slides_stream:
+                  - usage/configuration/components/slides_stream/index.md
+                  - Русский: usage/configuration/components/slides_stream/index-ru.md
+                  - English: usage/configuration/components/slides_stream/index-en.md
+                  - base:
+                      - usage/configuration/components/slides_stream/base/index.md
+                      - Русский: usage/configuration/components/slides_stream/base/index-ru.md
+                      - English: usage/configuration/components/slides_stream/base/index-en.md
+              - ui:
+                  - usage/configuration/components/ui/index.md
+                  - Русский: usage/configuration/components/ui/index-ru.md
+                  - English: usage/configuration/components/ui/index-en.md
+                  - main:
+                      - usage/configuration/components/ui/main/index.md
+                      - Русский: usage/configuration/components/ui/main/index-ru.md
+                      - English: usage/configuration/components/ui/main/index-en.md
       - Пакет для обмена:
           - usage/bundles/index.md
           - Русский: usage/bundles/index-ru.md
@@ -80,6 +136,57 @@ nav:
       - dev/index.md
       - Русский: dev/index-ru.md
       - English: dev/index-en.md
+      - Архитектура:
+          - dev/arch/index.md
+          - Русский: dev/arch/index-ru.md
+          - English: dev/arch/index-en.md
+      - Сборка (Build):
+          - dev/build/index.md
+          - Русский: dev/build/index-ru.md
+          - English: dev/build/index-en.md
+      - Дизайн-система: dev/design/README.md
+      - Соглашение о структуре документации:
+          - dev/documentation/index.md
+          - Русский: dev/documentation/index-ru.md
+          - English: dev/documentation/index-en.md
+      - Настройка окружения:
+          - dev/environment/index.md
+          - Русский: dev/environment/index-ru.md
+          - English: dev/environment/index-en.md
+      - How-to:
+          - dev/howto/index.md
+          - Русский: dev/howto/index-ru.md
+          - English: dev/howto/index-en.md
+          - Проверки проекта:
+              - dev/howto/check/index.md
+              - Русский: dev/howto/check/index-ru.md
+              - English: dev/howto/check/index-en.md
+          - Запуск:
+              - dev/howto/run/index.md
+              - Русский: dev/howto/run/index-ru.md
+              - English: dev/howto/run/index-en.md
+          - Обновление версии Python:
+              - dev/howto/update-pyhton-version/index.md
+              - Русский: dev/howto/update-pyhton-version/index-ru.md
+              - English: dev/howto/update-pyhton-version/index-en.md
+          - Агент GitFlic Runner (CI):
+              - dev/howto/gitflic-runner/index.md
+              - Русский: dev/howto/gitflic-runner/index-ru.md
+              - English: dev/howto/gitflic-runner/index-en.md
+      - Процесс релиза:
+          - dev/release-process/index.md
+          - Русский: dev/release-process/index-ru.md
+          - English: dev/release-process/index-en.md
+      - Требования (requirements):
+          - dev/requirements/index.md
+          - Русский: dev/requirements/index-ru.md
+          - English: dev/requirements/index-en.md
+
+# битые ссылки и якоря — предупреждения, а strict превращает их в ошибку
+# сборки: документ с несуществующим `#anchor` не публикуется молча
+validation:
+  links:
+    anchors: warn
 
 strict: true
 use_directory_urls: true
@@ -95,3 +202,7 @@ markdown_extensions:
   - tables
   - toc:
       permalink: true
+      # кириллические заголовки получают кириллические якоря: со slugify по
+      # умолчанию (ASCII) они превращаются в `_1`, `_2` и все ссылки на
+      # русские разделы ломаются на опубликованном сайте
+      slugify: !!python/object/apply:pymdownx.slugs.slugify {kwds: {case: lower}}
