@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 
 from app.lib.component.ui.common.geometry_memo import GeometryMemo
 from app.lib.component.ui.config_editor.model import EditorModel
+from app.lib.config.atomic_write import write_json_atomic
 from app.lib.config.config import format_validation_error
 from app.lib.config.data import ConfigDataSchema
 from app.lib.i18n import _
@@ -311,8 +312,7 @@ class ConfigEditorWindow(QMainWindow):
         if errors:
             QMessageBox.warning(self, _("Validation errors"), "\n".join(errors))
             return errors
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(self.model.to_config_data(), f, indent=2, ensure_ascii=False)
+        write_json_atomic(path, self.model.to_config_data())
         return []
 
     def validate(self) -> list[str]:

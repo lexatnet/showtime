@@ -1,6 +1,5 @@
 import json
 import logging
-from dataclasses import dataclass
 from pathlib import Path
 
 from marshmallow import ValidationError
@@ -15,6 +14,7 @@ from app.lib.dto.component.slides_stream.base.config import (
 from app.lib.dto.component.ui.main.config import MainUIMainWindowConfig
 from app.lib.dto.connection.config import ConnectionConfig
 
+from .atomic_write import write_json_atomic
 from .bundle import Bundle, config_fingerprint, is_bundle, load_bundle
 from .code_consent import collect_code_files
 from .data import ConfigDataSchema
@@ -49,7 +49,6 @@ def format_validation_error(messages, prefix: str = "") -> list[str]:
     return lines
 
 
-@dataclass
 class Config:
     def __init__(self, args: ArgNamespace):
         self.config_file_path: str = args.config_file_path
@@ -71,10 +70,6 @@ class Config:
             self.mark_metadata_read_only()
         else:
             self._config_data = self.parse_config_data(self.config_file_path)
-        self.merge_args(args)
-
-    def merge_args(self, args: ArgNamespace):
-        pass
 
     @property
     def code_files(self) -> list[Path]:
@@ -177,9 +172,9 @@ class Config:
         """Сохранить раскладку dock-панелей ui_main-компонента в конфиг-файл.
 
         Обновляет ТОЛЬКО секцию main_window.docks указанного компонента
-        в сыром JSON (json.load -> правка -> валидация схемы -> json.dump),
-        не пересобирая весь конфиг типизированно — неизвестные секции
-        сохраняются как есть. Ошибки (чтение, валидация, запись)
+        в сыром JSON (json.load -> правка -> валидация схемы -> атомарная
+        запись), не пересобирая весь конфиг типизированно — неизвестные
+        секции сохраняются как есть. Ошибки (чтение, валидация, запись)
         логируются и не роняют завершение приложения.
 
         Args:
@@ -204,8 +199,7 @@ class Config:
                 docks["overlay_visible"] = overlay_visible
             # запись только если файл остаётся валидным конфигом
             ConfigDataSchema().load(raw)
-            with open(self.config_file_path, "w", encoding="utf-8") as config_file:
-                json.dump(raw, config_file, indent=2, ensure_ascii=False)
+            write_json_atomic(self.config_file_path, raw)
         except (OSError, json.JSONDecodeError, ValidationError) as error:
             logger.warning("Docks layout save failed: %s", error)
         except Exception as error:  # pylint: disable=broad-except
