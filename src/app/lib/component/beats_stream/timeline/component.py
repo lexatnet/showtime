@@ -32,6 +32,7 @@ from app.lib.channel.beats_stream_timeline_control import (
 from app.lib.channel.connection_role import ConnectionRole
 from app.lib.component.beats_stream.base import BaseBeatsStreamComponent
 from app.lib.dto.component.audio_stream.beat_timing import BeatTiming
+from app.lib.dto.component.beats_stream.beat import Beat
 from app.lib.dto.component.beats_stream.phase_feedback import PhaseFeedbackData
 from app.lib.dto.component.beats_stream.timeline.config import (
     PatternConfig,
@@ -343,6 +344,20 @@ class TimelineBeatsStreamComponent(
 
     # --- эмиссия по сетке клока ------------------------------------------
 
+    def _attach_preview(self, beat: Beat) -> None:
+        """Положить в бит данные следующего бита паттерна (если знаем).
+
+        Таймлайн знает будущее: следующий бит — это текущий индекс паттерна
+        (на границе — первый бит следующего паттерна). Потребители получают
+        точное предсказание вместо набора кандидатов. Плановая точка
+        следующего бита — ``next_ns`` текущего (в off/tempo её нет).
+        """
+        preview = self.timeline.preview_beat()
+        if preview is None:
+            return
+        preview.t_ns = beat.next_ns
+        beat.preview = preview
+
     def _schedule_next_beat(self) -> None:
         """Поставить single-shot таймер на следующую точку сетки (phase)."""
         clock = self.beat_clock
@@ -391,6 +406,7 @@ class TimelineBeatsStreamComponent(
                 # lookahead для потребителей: следующая точка той же сетки
                 # (с тем же тримом) — под неё готовится переход слайда
                 beat.next_ns = due_ns + int(round(clock.period_ns))
+                self._attach_preview(beat)
                 self.send(
                     self.beats_stream_channel,
                     self.beats_stream_channel.signal_beat,
@@ -406,6 +422,7 @@ class TimelineBeatsStreamComponent(
         beat = self.timeline.advance_beat()
         beat.t_ns = now_ns
         beat.next_ns = now_ns + int(round(self.beat_clock.period_ns))
+        self._attach_preview(beat)
         self.send(
             self.beats_stream_channel,
             self.beats_stream_channel.signal_beat,
@@ -571,6 +588,7 @@ class TimelineBeatsStreamComponent(
             if beat:
                 if self.logger.isEnabledFor(logging.DEBUG):
                     self.logger.debug("beat")
+                self._attach_preview(beat)
                 self.send(
                     self.beats_stream_channel,
                     self.beats_stream_channel.signal_beat,

@@ -194,6 +194,11 @@ and the weight is clamped to 0..1000 after every step.
 - Manual NEXT shows the top prediction candidate and commits the selection; PREV
   rewinds the show history without committing. The prediction of the next show
   is computed by the same policy (up to 3 candidates).
+- The prediction is exact when the source knows the future beat: a timeline beat
+  carries `preview` (pattern, part, accent of the next beat), the policy computes
+  the selection from it and returns exactly the slide that will be shown.
+  Recognized (audio) beats have no `preview` — a set of up to 3 candidates
+  remains.
 - The `slides_stream_info` panel shows the **position in the library** (and the
   library size), not "queue progress": with topic-based shows the position may
   jump. The actual progress is the "Shown: N" line (committed selections).
@@ -398,6 +403,14 @@ a beat, so the script decides the slide and the effect for N+1 rather than for
 the current beat. The value is present only when the source knows the future —
 the timeline `phase` mode; in `off`/`tempo` and for recognized beats it is
 absent, so test `load_from_context('beat.next_ns')` for truthiness.
+
+The whole future beat: when the source knows the next beat (timeline), the
+context also provides `beat.next_pattern_id`, `beat.next_pattern_name`,
+`beat.next_pattern_part`, `beat.next_pattern_accent`, `beat.next_origin` and
+`beat.next_source`. With these the prediction is exact: for `queue` the policy
+computes the selection from the future beat and returns a single slide instead
+of a set. Recognized (audio) beats have none of these — a candidate set
+remains.
 
 When to predict several variants: if the next slide depends on the
 parameters of the future beat (e.g. "on the strong beat show slide A, on a

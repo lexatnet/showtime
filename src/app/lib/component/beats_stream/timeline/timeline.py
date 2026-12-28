@@ -75,6 +75,20 @@ class Timeline:
         """
         return self.get_beat()
 
+    def preview_beat(self) -> Beat | None:
+        """Следующий бит к выдаче, без продвижения состояния.
+
+        Зеркалит `get_beat`: индекс — «следующий к выдаче», на границе
+        паттерна берётся первый бит следующего паттерна. Чистая функция:
+        preview не двигает ни паттерн, ни индекс, поэтому его можно звать
+        на каждой эмиссии.
+        """
+        pattern = self.current_pattern
+        if self._current_pattern_beat_index < pattern.length:
+            return pattern.beat(self._current_pattern_beat_index)
+        next_pattern = self._flow[(self._current_pattern_index + 1) % len(self._flow)]
+        return next_pattern.beat(0)
+
     def step_beat_back(self) -> None:
         """Шаг паттерна назад на один бит (ручной PREV_BEAT в phase-режиме).
 

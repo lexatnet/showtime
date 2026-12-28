@@ -95,9 +95,11 @@ class BaseComponentLoggerAdapter(logging.LoggerAdapter):
         kwargs["extra"].update(self.extra)
         # Подставляем только плейсхолдер компонента: фигурные скобки в
         # самом сообщении (например, pformat словаря из hook-скрипта) не
-        # должны трактоваться как поля format_map.
+        # должны трактоваться как поля format_map. Нестроковая полезная
+        # нагрузка (monitor_logger логирует объект канала, например Beat)
+        # приводится к строке, а не роняет слот логирования.
         prefix = f"({kwargs['extra'].get('component', '')}): "
-        return prefix + msg, kwargs
+        return f"{prefix}{msg}", kwargs
 
 
 class BaseComponent(QObject, Generic[T]):

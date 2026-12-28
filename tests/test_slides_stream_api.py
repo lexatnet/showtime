@@ -104,6 +104,18 @@ def test_logger_adapter_does_not_format_braces_in_message():
     assert msg == "(stream): {'shown_total': 3}"
 
 
+def test_logger_adapter_accepts_non_string_payload():
+    """Объект канала (monitor_logger логирует Beat) не роняет логирование."""
+    adapter = BaseComponentLoggerAdapter(
+        logger=logging.getLogger("test-adapter"), extra={"component": "monitor"}
+    )
+
+    msg, _kwargs = adapter.process(make_beat(), {})
+
+    assert msg.startswith("(monitor): ")
+    assert "rock" in msg
+
+
 class TestHookParsing:
     """Разбор параметров хуков из конфигурации."""
 

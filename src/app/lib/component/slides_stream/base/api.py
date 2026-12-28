@@ -182,6 +182,21 @@ class BaseSlidesStreamAPI[
                 # текущего бита
                 if beat.next_ns is not None:
                     context.add("beat.next_ns", int(beat.next_ns))
+                # будущий бит известен (таймлайн): точные данные N+1
+                preview = beat.preview
+                if preview is not None:
+                    context.add("beat.next_pattern_id", preview.pattern_id)
+                    context.add("beat.next_pattern_name", preview.pattern_name)
+                    context.add(
+                        "beat.next_pattern_part",
+                        ContextValue(float, preview.pattern_part),
+                    )
+                    context.add(
+                        "beat.next_pattern_accent",
+                        ContextValue(float, preview.pattern_accent),
+                    )
+                    context.add("beat.next_origin", str(preview.origin))
+                    context.add("beat.next_source", preview.source)
             self.on_prediction_script.exec(
                 context=self._get_script_context(hook_context=context)
             )

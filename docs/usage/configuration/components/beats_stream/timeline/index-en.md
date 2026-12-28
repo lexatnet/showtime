@@ -262,6 +262,22 @@ Accents inside a pattern are normalized by the number of distinct values
 the accents `1`, `1/2`, `1/2` — these fractions become
 `beat.pattern_accent`.
 
+### Next beat preview (`preview`)
+
+The timeline knows which beat comes next: the current pattern position, or the
+first beat of the next pattern in `flow` at a boundary. Every emitted beat
+therefore carries a `preview` field — the next beat with `pattern_id`,
+`pattern_name`, `pattern_part`, `pattern_accent`, `source` and `t_ns` (the
+planned grid point; in phase mode it equals the current beat's `next_ns`).
+
+Consumers use it for exact prediction: `slides_stream` with `queue` computes
+the selection from the future beat and returns a single slide instead of a
+candidate set, and the `on_prediction` hook sees `beat.next_*`. Recognized
+(audio) beats have no `preview` — the future is unknown.
+
+Manual timeline commands (`NEXT_BEAT`, `PREV_BEAT`, `RESET_PATTERN`) change the
+next beat; `preview` is refreshed on the next emission.
+
 
 
 ## `hooks`

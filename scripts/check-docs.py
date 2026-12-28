@@ -290,7 +290,12 @@ def slides_stream_context() -> tuple[set[str], set[str]]:
     funcs |= set(re.findall(r'"(\w+)":\s*hook_context', src_ctx))
     src_beats = inspect.getsource(BaseSlidesStreamAPI.on_recept_beat)
     src_beats += inspect.getsource(BaseSlidesStreamAPI.on_prediction)
-    beats = {f"beat.{name}" for name in re.findall(r'context\.add\("beat\.(\w+)"', src_beats)}
+    # перенос строки между context.add( и ключом — обычное форматирование
+    # длинного вызова; сверка не должна зависеть от него
+    beats = {
+        f"beat.{name}"
+        for name in re.findall(r'context\.add\(\s*"beat\.(\w+)"', src_beats)
+    }
     return funcs, beats
 
 

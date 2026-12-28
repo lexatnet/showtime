@@ -633,11 +633,13 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
     def prediction_slides(self, beat: Beat | None) -> list[Slide]:
         """Кандидаты следующего показа.
 
-        С ``queue`` — кандидаты политики (K=3 по умолчанию); кеш привязан к ревизии
-        состояния, биту и показанному слайду, поэтому после PREV или коммита
-        устаревший набор не отдаётся. С контроллером — кандидаты, которые он
-        передал через ``api.predict`` (иначе сосед текущего слайда). Без них —
-        прежний путь через хук ``on_prediction``.
+        С ``queue`` — кандидаты политики (K=3 по умолчанию); если источник
+        бита знает следующий бит (``beat.preview`` у таймлайна), политика
+        считает по нему ТОЧНЫЙ выбор — один слайд вместо набора. Кеш привязан
+        к ревизии состояния, биту и показанному слайду, поэтому после PREV или
+        коммита устаревший набор не отдаётся. С контроллером — кандидаты,
+        которые он передал через ``api.predict`` (иначе сосед текущего
+        слайда). Без них — прежний путь через хук ``on_prediction``.
         """
         if self._controller is not None:
             candidates = self._controller.take_predictions()
@@ -653,9 +655,17 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
         exclude = self.current_slide.path if self.current_slide is not None else None
         key = (self._policy.revision, id(beat), exclude)
         if key != self._prediction_key:
-            self._prediction_value = self._policy.candidates(
-                beat, k=PREDICTION_TOP_K, exclude=exclude
-            )
+            preview = beat.preview if beat is not None else None
+            if preview is not None:
+                # будущий бит известен: ровно тот выбор, который сделает
+                # selection() на следующем бите (состояние уже с коммитом
+                # текущего показа)
+                exact = self._policy.selection(preview)
+                self._prediction_value = [exact.slide] if exact is not None else []
+            else:
+                self._prediction_value = self._policy.candidates(
+                    beat, k=PREDICTION_TOP_K, exclude=exclude
+                )
             self._prediction_key = key
         return list(self._prediction_value)
 
