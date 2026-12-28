@@ -668,3 +668,10 @@ msgstr "Добавьте хотя бы один множитель"
 
 msgid "Multiplier 1 is required (it keeps the detected level)"
 msgstr "Нужен множитель 1 (он сохраняет уровень детекции)"
+
+# --- оверлей: позиция в библиотеке и история показов (slides_stream_info.py) ---
+msgid "Position in library"
+msgstr "Позиция в библиотеке"
+
+msgid "Shown: {count}"
+msgstr "Показано: {count}"

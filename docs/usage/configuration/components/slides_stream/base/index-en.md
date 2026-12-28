@@ -102,6 +102,102 @@ the log: slides react to every source, including detected audio beats. Names,
 not beat kind: two timelines share the same `origin`, only the component name
 tells them apart.
 
+## `queue`
+
+A declarative show policy: the queue is built from data, not code. The field is
+optional; without it the component acts as before — a flat playlist.
+
+```json
+"queue": {
+  "seed": 1,
+  "library": { "order": "path", "shuffle": false },
+  "topics": {
+    "base":  { "tags_none": ["promo"] },
+    "promo": { "tags_any": ["promo"], "rate_min": 3, "repeat": "rate", "shuffle": true }
+  },
+  "weights": { "base": 1.0, "promo": 0.25 },
+  "pattern": ["base", "base", "base", "promo"],
+  "rules": [
+    { "scope": "beat",
+      "when": { "origin": ["timeline"], "accent_min": 0.5 },
+      "then": { "topic": "promo", "weight_multiply": 2.0 } },
+    { "scope": "window", "window": 12,
+      "when": { "topic_absent": "promo" },
+      "then": { "topic": "promo", "weight_multiply": 2.0 },
+      "reset": "on_hit" }
+  ]
+}
+```
+
+A complete configuration to start from lives in
+`showtime-config.queue.example.json` in the repository root.
+
+### Library and topics
+
+- **Library** — every slide of the source, unique by path.
+  `library.order`: `path` (sorted by path, the default, deterministic) or
+  `source` (source order); `library.shuffle` permutes it with the global
+  `seed`.
+- **Topic** — a materialized ordered list of library slides built by criteria.
+  An empty object `{}` means the whole library. Filters combine with AND:
+  `tags_any` (at least one tag), `tags_all` (all of them), `tags_none` (none),
+  `rate_min`, `rate_max`, `rated` (`true` — only slides with rate > 0). A slide
+  without metadata counts as "tags `[]`, rate 0".
+- `repeat` — how many times a slide enters the topic list: an integer ≥ 1 or
+  `"rate"` (as many times as its rate; 0/missing — once). Duplicates in a topic
+  are normal: a topic is a play order, not a set. Topic `shuffle`/`seed` define
+  its own order.
+
+### Show selection
+
+- `pattern` — a strict rotation: show position = `show count % len(pattern)`.
+  An unusable topic (empty list or weight 0) is skipped and the first usable one
+  further along the rotation is taken. Without `pattern` every non-empty topic
+  is eligible and the topic is chosen by weights (deterministically from `seed`
+  and the show number).
+- Inside a topic slides go sequentially through its list; exhaustion starts a
+  new round.
+- `weights` — a number ≥ 0 per topic, a missing one is 1.0. Weight 0 excludes a
+  topic even if `pattern` names it. If no eligible topic remains, the next
+  library slide is shown and a warning is logged.
+
+### Rules
+
+One list of rules, `scope` is required, there are no `else` branches. A rule is
+a `when` condition plus exactly one weight action in `then`
+(`weight_multiply` / `weight_add` / `weight_set`). Actions apply in list order
+and the weight is clamped to 0..1000 after every step.
+
+- `scope: "beat"` — affects the current show only, no lifetime; conditions:
+  `origin` (e.g. `["timeline"]`), `source` (component names),
+  `accent_min`/`accent_max`, `part_min`/`part_max`. Accent/part conditions
+  require `origin`: the timeline pattern accent and detected audio energy are
+  different quantities.
+- `scope: "window"` — looks at the last `window` shows and latches when the
+  condition goes from false to true. Conditions: `topic_absent` /
+  `topic_present`. Lifetime is set by `reset`: `on_hit` (the default, released
+  when a shown slide matches the rule's topic filters), `after_n` (plus the
+  `after_n` field — how many selections the correction lives, the trigger
+  selection included), `decay` (plus `decay_factor` 0.5 and `decay_floor`
+  1.01 — the correction weakens on every show), `never` (until restart, with a
+  warning). Re-arming happens only after the condition goes false → true again.
+
+### Compatibility and metadata
+
+- `queue` is incompatible with the `on_recept_beat` and `on_prediction` hooks
+  and with a controller: two selection sources are two truths.
+  `on_after_metadata_loaded` is allowed and runs after the library and topics
+  are built.
+- Metadata is not required: topics are built from an empty cache and rebuilt on
+  the metadata response. Rebuilding a topic keeps the current slide by path when
+  it is still in the new list.
+- Manual NEXT shows the top prediction candidate and commits the selection; PREV
+  rewinds the show history without committing. The prediction of the next show
+  is computed by the same policy (up to 3 candidates).
+- The `slides_stream_info` panel shows the **position in the library** (and the
+  library size), not "queue progress": with topic-based shows the position may
+  jump. The actual progress is the "Shown: N" line (committed selections).
+
 ## Default behavior
 
 Without the `on_recept_beat` hook, every received beat advances to the next slide and passes it to `ui_main`.

@@ -9,6 +9,7 @@ from PySide6.QtGui import QColor, QPalette
 # pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import (
     QGraphicsOpacityEffect,
+    QLabel,
     QLayout,
     QSizePolicy,
     QVBoxLayout,
@@ -18,6 +19,7 @@ from app.lib.channel.slides_stream_control import (
     SlidesStreamControlStateData,
 )
 from app.lib.component.ui.main.base_layout_widget import BaseLayoutWidget
+from app.lib.i18n import _
 from app.ui import tokens as design_tokens
 
 from .label_progressbar import LabelProgressBar
@@ -33,6 +35,7 @@ class SlidesStreamInfo(BaseLayoutWidget):
         self._opacity = opacity
         self._palette: QPalette | None = None
         self._progress_display: LabelProgressBar | None = None
+        self._history_label: QLabel | None = None
 
         # #  "prefers to be small"
         # self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Maximum)
@@ -70,11 +73,21 @@ class SlidesStreamInfo(BaseLayoutWidget):
     @property
     def progress_display(self) -> LabelProgressBar:
         if self._progress_display is None:
-            widget = LabelProgressBar(self, label_text="Progress")
+            # «позиция в библиотеке», а не «прогресс очереди»: при политике
+            # показ идёт по топикам, и позиция может прыгать
+            widget = LabelProgressBar(self, label_text=_("Position in library"))
             widget.progressbar.setFormat("%v / %m")
             self.layout.addWidget(widget)
             self._progress_display = widget
         return self._progress_display
+
+    @property
+    def history_label(self) -> QLabel:
+        if self._history_label is None:
+            label = QLabel(_("Shown: {count}").format(count=0), self)
+            self.layout.addWidget(label)
+            self._history_label = label
+        return self._history_label
 
     @Slot(int)
     def on_state(self, state: SlidesStreamControlStateData):
@@ -82,6 +95,9 @@ class SlidesStreamInfo(BaseLayoutWidget):
             0, state.slides_count
         )  # Minimum and Total
         self.progress_display.setValue(state.current_slide_index + 1)
+        self.history_label.setText(
+            _("Shown: {count}").format(count=state.history_length)
+        )
 
 
 __all__ = ["SlidesStreamInfo"]

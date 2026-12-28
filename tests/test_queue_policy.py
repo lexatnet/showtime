@@ -304,7 +304,10 @@ class TestQueueSchema:
             ({"weights": {"all": -1.0}}, "weights"),
             # scope обязателен и известен: второго scope в одном правиле
             # JSON не выражает, поэтому проверяем отсутствие и опечатку
-            (load_rule({"when": {}, "then": {"topic": "promo", "weight_add": 1}}), "scope"),
+            (
+                load_rule({"when": {}, "then": {"topic": "promo", "weight_add": 1}}),
+                "scope",
+            ),
             (
                 load_rule(
                     {

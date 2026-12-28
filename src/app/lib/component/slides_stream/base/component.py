@@ -51,6 +51,7 @@ from .history import (
 )
 from .metadata_cache import SlideMetadataCache
 from .playlist import Playlist
+from .queue_policy import PREDICTION_TOP_K, QueuePolicy, Selection
 
 T = TypeVar("T")
 
@@ -70,6 +71,16 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
         self._beats_sources = 0
         self._metadata_cache = SlideMetadataCache()
         self._history = ShowHistory()
+        #: декларативная политика показа (секция ``queue``); None — плоский
+        #: плейлист, поведение старых конфигов
+        self._policy: QueuePolicy | None = (
+            QueuePolicy(config.queue, logger=self.logger)
+            if config.queue is not None
+            else None
+        )
+        #: кеш кандидатов предсказания: ключ (ревизия, бит, показанный слайд)
+        self._prediction_key: tuple[int, int, str | None] | None = None
+        self._prediction_value: list[Slide] = []
         #: триггер показа для emit_current_slide() из hook-скрипта
         self._emit_trigger: str | None = None
         #: список слайдов запрашивается один раз (см. on_signal_slides_source_state)
@@ -212,6 +223,14 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
                 self.logger.debug("beat from %s skipped: not in react_to", beat.source)
             return
         self._last_beat = beat
+        if self._policy is not None:
+            # декларативная политика: выбор и коммит нового показа на бите
+            self._show_selection(
+                self._policy.select_and_commit(beat),
+                trigger=TRIGGER_BEAT,
+                commit=True,
+            )
+            return
         if self.api.on_recept_beat_script:
             self._emit_trigger = TRIGGER_BEAT
             try:
@@ -277,7 +296,7 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
                 self.slides_stream_channel,
                 self.slides_stream_channel.signal_prediction,
                 SlidesStreamPredictionData(
-                    slides=self.api.on_prediction(beat=beat),
+                    slides=self.prediction_slides(beat),
                     t_due_ns=next_ns,
                 ),
                 t_due_ns=next_ns,
@@ -331,7 +350,7 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
         )
 
     def on_signal_slides_source_slides(self, data: SlidesData):
-        self.playlist.slides = data.slides
+        self.set_slides(data.slides)
         if self.metadata_control_channel_connected:
             self.load_metadata()
 
@@ -348,9 +367,15 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
     ):
         if len(self.playlist) > 0:
             if action.action == SlidesStreamControlAction.NEXT_SLIDE:
+                if self._policy is not None:
+                    self._manual_next()
+                    return
                 self.set_next_slide()
                 self.emit_current_slide(trigger=TRIGGER_MANUAL)
             elif action.action == SlidesStreamControlAction.PREV_SLIDE:
+                if self._policy is not None:
+                    self._manual_previous()
+                    return
                 self.set_previous_slide()
                 self.emit_current_slide(trigger=TRIGGER_MANUAL, commit=False)
         else:
@@ -362,6 +387,10 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
 
     def on_signal_metadata_metadata(self, data: GetMetadataResponse):
         self._metadata_cache.set(metas=data.data)
+        if self._policy is not None:
+            # D24: топики уже построены по пустому кэшу — перестраиваем их
+            # по ответу метаданных, сохраняя текущий слайд по пути (Q8)
+            self._policy.rebuild(metadata=self._metadata_cache.mapping())
         if self.api.on_after_metadata_loaded_script:
             self.api.on_after_metadata_loaded()
 
@@ -399,6 +428,116 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
         """Сделать текущим слайд с индексом ``index`` в плейлисте."""
         self.playlist.set_current(index)
 
+    # --- декларативная очередь (секция ``queue``) ---------------------------
+
+    @property
+    def policy(self) -> QueuePolicy | None:
+        """Политика показа или ``None``, если конфиг без ``queue``."""
+        return self._policy
+
+    @property
+    def queue_mode(self) -> bool:
+        """Работает ли компонент по декларативной политике."""
+        return self._policy is not None
+
+    def set_slides(self, slides: list[Slide]) -> None:
+        """Заменить библиотеку слайдов.
+
+        Без ``queue`` — прямое присваивание плейлисту (поведение до фичи).
+        С ``queue`` — дубли по пути схлопываются с предупреждением, политика
+        пересобирает библиотеку и топики, текущий слайд сохраняется по пути.
+        """
+        if self._policy is None:
+            self.playlist.slides = slides
+            return
+        unique: list[Slide] = []
+        seen: set[str] = set()
+        for slide in slides:
+            if slide.path in seen:
+                continue
+            seen.add(slide.path)
+            unique.append(slide)
+        dropped = len(slides) - len(unique)
+        if dropped:
+            self.logger.warning(
+                "queue: %d duplicate slide(s) by path dropped from the library",
+                dropped,
+            )
+        self._policy.rebuild(unique)
+        # D14: индекс текущего слайда — позиция в библиотеке, значит плейлист
+        # хранит именно библиотеку политики (порядок и дедупликация её)
+        self.playlist.slides = self._policy.library
+
+    def _index_of(self, path: str) -> int | None:
+        """Индекс слайда с путём ``path`` в плейлисте (``None`` — нет такого)."""
+        for index, slide in enumerate(self.playlist.slides):
+            if slide.path == path:
+                return index
+        return None
+
+    def _show_selection(
+        self, selection: Selection | None, *, trigger: str, commit: bool
+    ) -> bool:
+        """Показать выбор политики: выставить курсор по пути и эмитировать."""
+        if selection is None:
+            return False
+        index = self._index_of(selection.slide.path)
+        if index is None:
+            self.logger.warning(
+                "queue: selected slide %s is not in the library — skipped",
+                selection.slide.path,
+            )
+            return False
+        self.set_current_slide(index)
+        self.emit_current_slide(trigger=trigger, commit=commit)
+        return True
+
+    def _manual_next(self) -> None:
+        """Ручной NEXT в режиме ``queue``.
+
+        Вперёд по истории показов — повтор без нового выбора; на конце
+        истории — коммит верхнего свежего кандидата (D11).
+        """
+        assert self._policy is not None
+        forward = self._policy.advance_in_history()
+        if forward is not None:
+            self._show_selection(forward, trigger=TRIGGER_MANUAL, commit=False)
+            return
+        exclude = self.current_slide.path if self.current_slide is not None else None
+        candidate = self._policy.top_candidate(beat=self._last_beat, exclude=exclude)
+        if candidate is None:
+            return
+        self._policy.commit(candidate)
+        self._show_selection(candidate, trigger=TRIGGER_MANUAL, commit=True)
+
+    def _manual_previous(self) -> None:
+        """Ручной PREV в режиме ``queue``: перемотка истории без коммита."""
+        assert self._policy is not None
+        selection = self._policy.rewind()
+        if selection is None:
+            self.logger.debug("queue: PREV at the beginning of the show history")
+            return
+        self._show_selection(selection, trigger=TRIGGER_MANUAL, commit=False)
+
+    def prediction_slides(self, beat: Beat | None) -> list[Slide]:
+        """Кандидаты следующего показа.
+
+        С ``queue`` — кандидаты политики (K из Q1); кеш привязан к ревизии
+        состояния, биту и показанному слайду, поэтому после PREV или коммита
+        устаревший набор не отдаётся. Без ``queue`` — прежний путь через хук
+        ``on_prediction``.
+        """
+        if self._policy is None:
+            return self.api.on_prediction(beat=beat)
+        exclude = self.current_slide.path if self.current_slide is not None else None
+        key = (self._policy.revision, id(beat), exclude)
+        if key != self._prediction_key:
+            self._prediction_value = self._policy.candidates(
+                beat, k=PREDICTION_TOP_K, exclude=exclude
+            )
+            self._prediction_key = key
+        return list(self._prediction_value)
+
     def on_signal_host_connected(self):
         self.send(
             self.slides_source_channel,
@@ -412,6 +551,7 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
             SlidesStreamControlStateData(
                 slides_count=len(self.playlist),
                 current_slide_index=self.playlist.current_index,
+                history_length=self.history_length,
             ),
         )
 
@@ -421,7 +561,7 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
 
     @slides.setter
     def slides(self, slides: list[Slide]):
-        self.playlist.slides = slides
+        self.set_slides(slides)
 
 
 __all__ = ["BaseSlidesStreamComponent"]

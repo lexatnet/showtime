@@ -245,7 +245,9 @@ COMPONENT_FIXTURES = {
 }
 
 
-@pytest.mark.parametrize("fixture", COMPONENT_FIXTURES.values(), ids=list(COMPONENT_FIXTURES))
+@pytest.mark.parametrize(
+    "fixture", COMPONENT_FIXTURES.values(), ids=list(COMPONENT_FIXTURES)
+)
 def test_component_dump_load_roundtrip(fixture):
     schema = ComponentConfigSchema()
     cfg = schema.load(dict(fixture))
@@ -260,7 +262,9 @@ def test_component_dump_load_roundtrip_full_config():
     import json as jsonlib
     from pathlib import Path
 
-    config_path = Path(__file__).resolve().parent.parent / "showtime-config.example.json"
+    config_path = (
+        Path(__file__).resolve().parent.parent / "showtime-config.example.json"
+    )
     if not config_path.exists():
         pytest.skip("showtime-config.example.json not found")
     schema = ConfigDataSchema()

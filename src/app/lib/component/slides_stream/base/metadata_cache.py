@@ -23,5 +23,9 @@ class SlideMetadataCache:
         """Метаданные по идентификаторам; отсутствующие пропускаются."""
         return [self._map[_id] for _id in ids if _id in self._map]
 
+    def mapping(self) -> dict[str, Metadata]:
+        """Копия кэша «путь слайда → метаданные» (для политики очереди)."""
+        return dict(self._map)
+
 
 __all__ = ["SlideMetadataCache"]

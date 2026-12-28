@@ -199,7 +199,7 @@ class QueuePolicy:
         *,
         library: Iterable[Slide] = (),
         metadata: Mapping[str, Metadata] | None = None,
-        logger: logging.Logger | None = None,
+        logger: logging.Logger | logging.LoggerAdapter | None = None,
     ) -> None:
         """Собрать библиотеку и топики по ``config`` и метаданным.
 
@@ -339,7 +339,19 @@ class QueuePolicy:
                 factor = state.factor if rule.reset == RESET_DECAY else 1.0
             if not active or rule.topic not in weights:
                 continue
-            weights[rule.topic] = self._apply_action(weights[rule.topic], rule, factor)
+            previous = weights[rule.topic]
+            weights[rule.topic] = self._apply_action(previous, rule, factor)
+            if self._logger.isEnabledFor(logging.DEBUG):
+                # цепочка весов: видно, какое правило и на сколько сдвинуло вес
+                self._logger.debug(
+                    "queue: show %d weight %s %s %g: %.3f -> %.3f",
+                    self._show_counter,
+                    rule.topic,
+                    rule.action,
+                    rule.value,
+                    previous,
+                    weights[rule.topic],
+                )
         return weights
 
     @staticmethod
@@ -554,7 +566,11 @@ class QueuePolicy:
         if self._history_pos <= 0:
             return None
         self._history_pos -= 1
-        return self._history[self._history_pos]
+        selection = self._history[self._history_pos]
+        # показываемое сейчас — это возвращённый выбор: fallback «следующий
+        # слайд библиотеки» и перестройка топиков должны видеть именно его
+        self._current_path = selection.slide.path
+        return selection
 
     def advance_in_history(self) -> Selection | None:
         """Вернуть следующий по истории показ без нового выбора.
@@ -565,7 +581,54 @@ class QueuePolicy:
         if self._history_pos >= len(self._history) - 1:
             return None
         self._history_pos += 1
-        return self._history[self._history_pos]
+        selection = self._history[self._history_pos]
+        self._current_path = selection.slide.path
+        return selection
+
+    def _proposals(self, beat: Any | None, *, k: int) -> list[Selection]:
+        """Упорядоченные предложения показа: точный выбор, затем альтернативы."""
+        proposals: list[Selection] = []
+        primary = self.selection(beat)
+        if primary is not None:
+            proposals.append(primary)
+        weights = self.weights(beat)
+        ordered = sorted(
+            (
+                name
+                for name, state in self._topics.items()
+                if state.slides and weights.get(name, 0.0) > WEIGHT_MIN
+            ),
+            key=lambda name: (-weights[name], list(self._topics).index(name)),
+        )
+        # минимум два шага по топику: иначе у top_candidate не будет
+        # альтернативы, которой можно заменить только что показанный слайд
+        steps = max(k, 2)
+        for name in ordered:
+            state = self._topics[name]
+            for step in range(min(len(state.slides), steps)):
+                index = (state.cursor + step) % len(state.slides)
+                proposals.append(
+                    Selection(slide=state.slides[index], topic=name, play_index=index)
+                )
+        unique: list[Selection] = []
+        seen: set[str] = set()
+        for proposal in proposals:
+            path = proposal.slide.path
+            if path in seen:
+                continue
+            seen.add(path)
+            unique.append(proposal)
+        return unique
+
+    @staticmethod
+    def _drop_excluded_top(
+        proposals: list[Selection], exclude: str | None
+    ) -> list[Selection]:
+        """Убрать только что показанный слайд с вершины, если есть альтернатива."""
+        if exclude is not None and len(proposals) > 1:
+            if proposals[0].slide.path == exclude:
+                return proposals[1:]
+        return proposals
 
     def candidates(
         self,
@@ -583,37 +646,21 @@ class QueuePolicy:
         """
         if k <= 0 or not self._library:
             return []
-        proposals: list[Selection] = []
-        primary = self.selection(beat)
-        if primary is not None:
-            proposals.append(primary)
-        weights = self.weights(beat)
-        ordered = sorted(
-            (
-                name
-                for name, state in self._topics.items()
-                if state.slides and weights.get(name, 0.0) > WEIGHT_MIN
-            ),
-            key=lambda name: (-weights[name], list(self._topics).index(name)),
-        )
-        for name in ordered:
-            state = self._topics[name]
-            for step in range(min(len(state.slides), k)):
-                index = (state.cursor + step) % len(state.slides)
-                proposals.append(
-                    Selection(slide=state.slides[index], topic=name, play_index=index)
-                )
-        unique: list[Slide] = []
-        seen: set[str] = set()
-        for selection in proposals:
-            path = selection.slide.path
-            if path in seen:
-                continue
-            seen.add(path)
-            unique.append(selection.slide)
-        if exclude is not None and len(unique) > 1 and unique[0].path == exclude:
-            unique.pop(0)
-        return unique[:k]
+        proposals = self._drop_excluded_top(self._proposals(beat, k=k), exclude)
+        return [proposal.slide for proposal in proposals[:k]]
+
+    def top_candidate(
+        self, beat: Any | None = None, *, exclude: str | None = None
+    ) -> Selection | None:
+        """Верхний кандидат показа (``Selection``) без изменения состояния.
+
+        Ровно то, что показал бы :meth:`selection`, с тем же исключением
+        только что показанного слайда, что и в :meth:`candidates`.
+        """
+        if not self._library:
+            return None
+        proposals = self._drop_excluded_top(self._proposals(beat, k=1), exclude)
+        return proposals[0] if proposals else None
 
 
 __all__ = [

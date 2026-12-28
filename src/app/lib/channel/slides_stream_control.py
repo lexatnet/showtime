@@ -26,10 +26,17 @@ class SlidesStreamControlActionData:
 
 @dataclass
 class SlidesStreamControlStateData:
-    """Состояние слайдстрима: всего слайдов и текущий индекс."""
+    """Состояние слайдстрима: позиция в библиотеке и длина истории.
+
+    ``slides_count``/``current_slide_index`` — размер БИБЛИОТЕКИ и позиция
+    текущего слайда в ней, а не «прогресс очереди»: при декларативной
+    политике показ идёт по топикам, и позиция может прыгать. Фактический
+    прогресс — ``history_length`` (коммиты выборов).
+    """
 
     slides_count: int
     current_slide_index: int
+    history_length: int = 0
 
 
 class SlidesStreamControlChannel(BaseChannel["SlidesStreamControlChannel"]):
