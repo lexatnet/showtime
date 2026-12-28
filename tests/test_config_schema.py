@@ -329,6 +329,49 @@ def _config_with(components: list[dict], connections: list[dict]) -> dict:
     return {"components": components, "connections": connections}
 
 
+def test_queue_example_is_valid_and_builds_topics():
+    """Пример конфига с секцией ``queue`` грузится и даёт рабочую политику.
+
+    Файл `showtime-config.queue.example.json` — отправная точка для
+    декларативной очереди: топики, pattern, веса и правила. Пример обязан
+    загружаться схемой целиком и не зависеть от метаданных на диске.
+    """
+    import json as jsonlib
+    from pathlib import Path
+
+    from app.lib.component.slides_stream.base.queue_policy import QueuePolicy
+    from app.lib.dto.component.slides_source.slide import Slide
+
+    config_path = (
+        Path(__file__).resolve().parent.parent / "showtime-config.queue.example.json"
+    )
+    if not config_path.exists():
+        pytest.skip("showtime-config.queue.example.json not found")
+    raw = jsonlib.loads(config_path.read_text())
+
+    data = ConfigDataSchema().load(raw)
+    slides_cfg = next(
+        component
+        for component in data.components
+        if isinstance(component, BaseSlidesStreamComponentConfig)
+    )
+    queue = slides_cfg.queue
+    assert queue is not None, "пример без queue — не пример политики"
+    assert queue.pattern == ("base", "base", "base", "promo")
+    assert queue.weights["promo"] == 0.25
+    assert {rule.scope for rule in queue.rules} == {"beat", "window"}
+
+    # без метаданных (пустой кэш) политика всё равно строится (D24)
+    policy = QueuePolicy(
+        queue,
+        library=[Slide(f"/photos/{index}.jpg") for index in range(8)],
+        metadata={},
+    )
+    assert policy.topic_length("base") == 8
+    assert policy.topic_length("promo") == 0, "promo — это тег, без метаданных пусто"
+    assert policy.selection() is not None
+
+
 AUDIO = {"type": "audio_stream", "name": "audio"}
 
 
