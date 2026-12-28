@@ -42,7 +42,7 @@ flowchart TB
 Key elements:
 
 - **`Host`** — application entry point; holds `Config`, `Components` (component registry), `Linker` (link builder) and the shared `HostChannel`.
-- **`Components`** — creates components from `config.components` (type → class via `Components._map`), resolves names.
+- **`Components`** — creates components from `config.components` (type → class via the single `component/registry.py` registry), resolves names.
 - **`Linker`** — expands `config.connections` into the cartesian product `protocols × sources × targets` as `Link` objects; for each protocol it creates a link channel (`protocol_to_channels_map`) and connects via `connect_components(source, target)`.
 - **`BaseChannel`** — a link channel between two components of one protocol. Declares `signal_decl` (signal name + direction `SOURCE_TO_TARGET` / `TARGET_TO_SOURCE`) and builds symmetric connections automatically in `_connect_peer`.
 - **`HostChannel`** — a special service protocol `host`: the host notifies components about readiness (`signal_connected`), components may request exit (`signal_exit`).

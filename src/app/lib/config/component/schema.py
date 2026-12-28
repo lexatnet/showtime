@@ -7,34 +7,31 @@ from app.lib.config.component.base.schema import BaseComponentConfigSchema
 from app.lib.dto.component import ComponentConfig
 from app.lib.dto.component.component_type import ComponentType
 
-from .audio_stream.base.schema import AudioStreamComponentConfigSchema
-from .beats_stream.timeline.schema import TimelineComponentConfigSchema
-from .metadata.json.schema import JsonMetadataComponentConfigSchema
-from .monitor.logger.schema import LoggerMonitorComponentConfigSchema
-from .slides_source.folder.schema import FolderSlidesSourceComponentConfigSchema
-from .slides_stream.base.schema import BaseSlidesStreamComponentConfigSchema
-from .ui.main.schema import MainUIComponentConfigSchema
-
 logger = logging.getLogger(__name__)
+
+
+def config_schema_map() -> dict[ComponentType, Type[BaseComponentConfigSchema]]:
+    """Карта тип компонента -> схема его конфига, собранная из реестра.
+
+    Импорт реестра ленивый: сам реестр импортирует суб-схемы, а любой импорт
+    ``app.lib.config.*`` сначала выполняет ``app/lib/config/__init__.py``,
+    который тянет ``Config`` -> ``ConfigDataSchema`` -> этот модуль — прямой
+    модульный импорт дал бы цикл.
+    """
+    from app.lib.component.registry import REGISTRY
+
+    return {
+        component_type: spec.config_schema for component_type, spec in REGISTRY.items()
+    }
 
 
 class ComponentConfigSchema(Schema):
     type = fields.Enum(ComponentType, by_value=True, required=True)
 
-    _config_schema_map: dict[ComponentType, Type[BaseComponentConfigSchema]] = {
-        ComponentType.SLIDES_SOURCE_FOLDER: FolderSlidesSourceComponentConfigSchema,
-        ComponentType.BEATS_STREAM_TIMELINE: TimelineComponentConfigSchema,
-        ComponentType.AUDIO_STREAM: AudioStreamComponentConfigSchema,
-        ComponentType.SLIDES_STREAM: BaseSlidesStreamComponentConfigSchema,
-        ComponentType.UI_MAIN: MainUIComponentConfigSchema,
-        ComponentType.MONITOR_LOGGER: LoggerMonitorComponentConfigSchema,
-        ComponentType.METADATA_JSON: JsonMetadataComponentConfigSchema,
-    }
-
     def create_config(
         self, params_type: ComponentType, params: dict[str, Any]
     ) -> ComponentConfig:
-        schema = self._config_schema_map[params_type]()
+        schema = config_schema_map()[params_type]()
         return schema.load(params)
 
     @staticmethod
@@ -63,7 +60,7 @@ class ComponentConfigSchema(Schema):
         в ComponentConfigSchema, а суб-схемы его не описывают.
         """
         config_type = ComponentType(config.type)
-        schema = self._config_schema_map[config_type]()
+        schema = config_schema_map()[config_type]()
         dumped_untyped = schema.dump(config)
         dumped: dict[str, Any] = dict(dumped_untyped)  # type: ignore[arg-type]
         dumped = self._drop_none(dumped)

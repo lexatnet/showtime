@@ -5,10 +5,8 @@ import pytest
 # pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import QFileDialog, QLineEdit
 
-from app.lib.component.ui.config_editor.component_form import (
-    FIELD_SPECS,
-    ComponentEditDialog,
-)
+from app.lib.component.registry import FIELD_SPECS
+from app.lib.component.ui.config_editor.component_form import ComponentEditDialog
 from app.lib.component.ui.config_editor.path_input import (
     PATH_MODE_DIR,
     PATH_MODE_FILE,

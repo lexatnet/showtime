@@ -42,7 +42,7 @@ flowchart TB
 Ключевые элементы:
 
 - **`Host`** — точка входа приложения; держит `Config`, `Components` (реестр компонентов), `Linker` (построитель линков) и общий `HostChannel`.
-- **`Components`** — создаёт компоненты по `config.components` (тип → класс через `Components._map`), разрешает имена.
+- **`Components`** — создаёт компоненты по `config.components` (тип → класс через единый реестр `component/registry.py`), разрешает имена.
 - **`Linker`** — по `config.connections` разворачивает картезианское произведение `protocols × sources × targets` в объекты `Link`; для каждого протокола создаёт канал-линк (`protocol_to_channels_map`) и связывает через `connect_components(source, target)`.
 - **`BaseChannel`** — канал-линк между двумя компонентами одного протокола. Декларирует `signal_decl` (имя сигнала + направление `SOURCE_TO_TARGET` / `TARGET_TO_SOURCE`); по нему автоматически строит симметричные соединения в `_connect_peer`.
 - **`HostChannel`** — особый служебный протокол `host`: хост уведомляет компоненты о готовности (`signal_connected`), компоненты могут запросить выход (`signal_exit`).

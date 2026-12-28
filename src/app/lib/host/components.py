@@ -1,31 +1,14 @@
 import logging
 from typing import TYPE_CHECKING, Any, Iterator, Type
 
-from app.lib.component.audio_stream import AudioStreamComponent
 from app.lib.component.base.component import BaseComponent
-from app.lib.component.beats_stream import TimelineBeatsStreamComponent
-from app.lib.component.metadata import JsonMetadataComponent
-from app.lib.component.monitor import LoggerMonitorComponent
-from app.lib.component.slides_source import FolderSlidesSourceComponent
-from app.lib.component.slides_stream import BaseSlidesStreamComponent
-from app.lib.component.ui import MainUIComponent
+from app.lib.component.registry import REGISTRY
 from app.lib.dto.component import ComponentConfig
-from app.lib.dto.component.component_type import ComponentType
 
 if TYPE_CHECKING:
     from .host import Host
 
 logger = logging.getLogger(__name__)
-
-_map: dict[ComponentType, Type[BaseComponent[Any]]] = {
-    ComponentType.BEATS_STREAM_TIMELINE: TimelineBeatsStreamComponent,
-    ComponentType.AUDIO_STREAM: AudioStreamComponent,
-    ComponentType.SLIDES_SOURCE_FOLDER: FolderSlidesSourceComponent,
-    ComponentType.METADATA_JSON: JsonMetadataComponent,
-    ComponentType.SLIDES_STREAM: BaseSlidesStreamComponent,
-    ComponentType.MONITOR_LOGGER: LoggerMonitorComponent,
-    ComponentType.UI_MAIN: MainUIComponent,
-}
 
 
 class Components:
@@ -39,7 +22,7 @@ class Components:
             self._components[component.name] = component
 
     def create_component(self, config: ComponentConfig) -> BaseComponent[Any]:
-        klass: Type[BaseComponent[Any]] = _map[config.type]
+        klass: Type[BaseComponent[Any]] = REGISTRY[config.type].component_class()
         logger.info("component config %s.", config)
         component = klass(parent=self.host, config=config)
         # ui_main: проброс пути и Config-объекта для записи dock-раскладки;

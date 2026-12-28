@@ -8,8 +8,7 @@ bool -> QCheckBox, list[str] -> QLineEdit с разделением по про�
 """
 
 import json
-from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import (
@@ -27,6 +26,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.lib.component.registry import FIELD_SPECS, FieldSpec
 from app.lib.config.component.base.schema import SLIDES_STREAM_HOOK_NAMES
 from app.lib.config.component.slides_source.base.schema import (
     SLIDES_SOURCE_HOOK_NAMES,
@@ -42,82 +42,6 @@ from .patterns_editor import PatternsFlowEditor
 from .shortcuts_editor import ShortcutsEditor
 from .sync_offset_input import SyncOffsetInput
 from .tap_octave_editor import TapOctaveEditor
-
-
-@dataclass
-class FieldSpec:
-    """Декларация редактируемого поля компонента."""
-
-    key: str
-    # "str" | "int" | "float" | "bool" | "strlist" | "path" | "choice"
-    # | "device" | "sync_offset"
-    kind: str
-    label: str
-    default: Any = None
-    # для kind="path": режим диалога ("dir"|"file") и фильтр имён файлов
-    path_mode: str = "file"
-    path_filter: str = ""
-    # для kind="choice": [(value, label)]
-    choices: Optional[list[tuple[str, str]]] = None
-    # для kind="strlist": пустое поле сохранять как None, а не как []
-    empty_as_none: bool = False
-
-
-# Поля, редактируемые формой (остальное уходит в JSON-секции).
-FIELD_SPECS: dict[str, list[FieldSpec]] = {
-    "slides_source_folder": [
-        FieldSpec("path", "path", "Slides folder", path_mode="dir"),
-        FieldSpec("slides_extensions", "strlist", "Extensions (space-separated)"),
-    ],
-    "slides_stream": [
-        FieldSpec(
-            "react_to",
-            "strlist",
-            "React to sources (empty = all)",
-            empty_as_none=True,
-        ),
-    ],
-    "beats_stream_timeline": [
-        FieldSpec("bpm", "float", "BPM", default=120.0),
-        FieldSpec("ticks_in_beat", "int", "Ticks per beat", default=10),
-        FieldSpec(
-            "audio_sync",
-            "choice",
-            "Audio sync",
-            default="off",
-            choices=[
-                ("off", "Off — timeline tempo only"),
-                ("tempo", "Tempo — measured BPM, no phase"),
-                ("phase", "Phase — measured tempo and phase"),
-            ],
-        ),
-        FieldSpec("sync_offset_ms", "sync_offset", "Sync offset", default=0.0),
-    ],
-    "audio_stream": [
-        FieldSpec(
-            "source",
-            "choice",
-            "Capture source",
-            default="synth",
-            choices=[
-                ("synth", "Synthetic click (test)"),
-                ("pulse", "System audio (PulseAudio)"),
-                ("wasapi", "System audio (WASAPI loopback)"),
-            ],
-        ),
-        FieldSpec("device", "device", "Capture device"),
-        FieldSpec("sensitivity", "float", "Sensitivity", default=1.0),
-        FieldSpec("beats_per_pattern", "int", "Beats per pattern", default=4),
-        FieldSpec("sample_rate", "int", "Sample rate", default=44100),
-        FieldSpec("synth_bpm", "float", "Synth BPM", default=120.0),
-        FieldSpec("follow_bpm", "bool", "Follow measured BPM", default=False),
-    ],
-    "ui_main": [],
-    "monitor_logger": [],
-    "metadata_json": [
-        FieldSpec("path", "path", "Metadata JSON path", path_filter="JSON (*.json)"),
-    ],
-}
 
 # Ключи, которые форма редактирует специализированными редакторами
 # (исключаются из JSON-секции; недопустимо перекрывать FIELD_SPECS).
