@@ -1,4 +1,4 @@
-"""Тесты этапа A3: saveState/restoreState раскладки доков (roundtrip)."""
+"""SaveState/restoreState раскладки доков (roundtrip)."""
 
 import base64
 

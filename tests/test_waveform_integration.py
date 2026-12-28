@@ -1,4 +1,4 @@
-"""Интеграция waveform (этап 2): компонент → канал → UI-сторона.
+"""Интеграция waveform: компонент → канал → UI-сторона.
 
 Проверяются оба порядка линковки (connect_components source-first и
 target-first manual connect_channel) и END STATE — канал-приёмник получил

@@ -313,7 +313,7 @@ same measurement and writes the same overlay file:
 6. **Late (+5 ms) / Early (−5 ms)** — nudges the accepted value by 5 ms (e.g.
    when the sound path floats). This is a correction of the sound path — the
    visual `sync_offset_ms` trim of the timeline lives separately and never
-   replaces the measurement by eye (D13).
+   replaces the measurement by eye.
 
 The accuracy line under the state says honestly what the platform provides: on
 PipeWire's pulse layer the output buffer is included (error up to one graph
@@ -341,7 +341,7 @@ picture lagging by the whole audio path. The probe that tells the two apart is
 "reports, usec").
 
 A second native capture client (ctypes/COM next to `parec`/`soundcard`) was
-rejected (D15): it wins about 1 ms on platforms with the API and nothing on the
+rejected: it wins about 1 ms on platforms with the API and nothing on the
 current one, while doubling the failure surface — a foreign library crash in the
 worker thread. So there is no system value, the number appears only through
 calibration, and the source is named on every surface: "from the config", "from

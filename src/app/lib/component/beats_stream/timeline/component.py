@@ -93,7 +93,7 @@ class TimelineBeatsStreamComponent(
         self._elapsed = QElapsedTimer()
         self._scheduler = TickScheduler(interval_ms=self.timer_interval.milliseconds)
         # заданный темп: конфиг или последний ручной set_bpm (в phase —
-        # «временное пере-базирование», D7); измеренный темп едет отдельно
+        # «временное пере-базирование»); измеренный темп едет отдельно
         self._base_bpm: float | None = None
         # троттлинг сигнала измеренного BPM в UI
         self._last_measured_bpm: float | None = None
@@ -164,7 +164,7 @@ class TimelineBeatsStreamComponent(
         """Режим синхронизации с аудио: off | tempo | phase.
 
         `follow_bpm` читается как `audio_sync="tempo"` (совместимость
-        конфигов, D9): явный `audio_sync` главнее.
+        конфигов): явный `audio_sync` главнее.
         """
         mode = self.config.audio_sync
         if mode == "off" and self.config.follow_bpm:
@@ -192,7 +192,7 @@ class TimelineBeatsStreamComponent(
 
     @property
     def _sync_offset_ns(self) -> int:
-        """Визуальный трим: эмиссия раньше точки сетки (D13)."""
+        """Визуальный трим: эмиссия раньше точки сетки."""
         return int(round(self.config.sync_offset_ms * NS_PER_MS))
 
     def _feed_phase_clock(self, timing: BeatTiming) -> None:
@@ -211,7 +211,7 @@ class TimelineBeatsStreamComponent(
                 "measured bpm raw %.2f, applied %.2f", timing.bpm, measured
             )
         if abs(measured - self.bpm.value) >= MEASURED_BPM_EPSILON:
-            # В phase измерение главнее ручного темпа (D7): значение BPM в
+            # В phase измерение главнее ручного темпа: значение BPM в
             # состоянии — измеренное, якорь сетки клок держит сам.
             self._apply_measured_bpm(measured)
         if self.status == Status.STARTED:
@@ -221,7 +221,7 @@ class TimelineBeatsStreamComponent(
         """Покормить защёлку порядка темпа; в момент защёлки — применить её.
 
         Окно устаканивания открывает ручной тап (``set_bpm``), поэтому без
-        тапа в сессии защёлки нет и поведение петли прежнее (D7).
+        тапа в сессии защёлки нет и поведение петли прежнее.
         """
         latch = self._latch
         if latch is None or latch.latched:
@@ -303,7 +303,7 @@ class TimelineBeatsStreamComponent(
     def _feed_tempo(self, timing: BeatTiming) -> None:
         """tempo-режим: измеренный BPM применяется с клэмпом, фазы нет.
 
-        Клэмп `bpm_min..bpm_max` — защита от мусорных детекций (D9); порог
+        Клэмп `bpm_min..bpm_max` — защита от мусорных детекций; порог
         заметности — чтобы не перезапускать якорь тик-цикла на каждом бите.
         После защёлки уровня тем же клэмпом работает полоса вокруг защёлки:
         внутри полосы темп живой, октавный скачок не проходит.
@@ -657,12 +657,12 @@ class TimelineBeatsStreamComponent(
 
     def set_bpm(self, bpm: float):
         # заданный темп пере-базирует и состояние, и «базу» для UI: измеренный
-        # темп в phase вернёт своё значение из следующей серии битов (D7)
+        # темп в phase вернёт своё значение из следующей серии битов
         self._base_bpm = bpm
         # ручной темп — ориентир порядка: окно устаканивания начинается заново
         self._create_level_latch(bpm)
         if self.phase_sync:
-            # phase (D7): ручной темп пере-базирует период клока, но не трогает
+            # phase: ручной темп пере-базирует период клока, но не трогает
             # якорь сетки; серия измеренных битов вернёт измеренный темп.
             # Прежняя защёлка уровня снимается — уровень задаёт новый тап
             self.bpm.value = bpm

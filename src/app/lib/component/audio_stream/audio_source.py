@@ -1,4 +1,4 @@
-"""AudioSource: абстракция захвата PCM (этап 1 плана audio_stream).
+"""AudioSource: абстракция захвата PCM.
 
 Реализации per-platform (компонент не знает про ОС):
 - ``SynthAudioSource`` — синтетический клик-трек (тесты, CI без звука);

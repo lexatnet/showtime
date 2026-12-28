@@ -1,4 +1,4 @@
-"""Тесты этапа A1: схема docks (load/dump) и DockFactory (offscreen)."""
+"""Схема docks (load/dump) и DockFactory (offscreen)."""
 
 from typing import cast
 

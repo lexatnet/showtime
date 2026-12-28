@@ -1,6 +1,6 @@
 """Генерация QSS из дизайн-токенов (docs/dev/design/tokens.json).
 
-Этап 1 плана «Дизайн-система»: tokens.json → showtime.qss (шаблон с
+Генерация: tokens.json → showtime.qss (шаблон с
 %(имя)s-подстановками). Запуск:
     pipenv run python scripts/gen_qss.py            # тема по умолчанию (dark)
     pipenv run python scripts/gen_qss.py --theme light

@@ -120,7 +120,7 @@ class ConfigEditorWindow(QMainWindow):
         self._dock_panel.setVisible(not self._dock_panel.isVisible())
 
     def ensure_apply_action(self) -> None:
-        """Добавить «Применить к приложению» (живой запуск, этап A8).
+        """Добавить «Применить к приложению».
 
         Вызывается MainWindow.open_config_editor ПОСЛЕ установки
         apply_to_window; в standalone-редакторе (-e/--edit) не вызывается.
@@ -134,7 +134,7 @@ class ConfigEditorWindow(QMainWindow):
         self._toolbar.addAction(apply_action)
 
     def apply_to_running_app(self) -> None:
-        """Применить текущую модель к живому главному окну (этап A8)."""
+        """Применить текущую модель к живому главному окну."""
         if self.apply_to_window is None:
             return
         data = self.model.to_config_data()

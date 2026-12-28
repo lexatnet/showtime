@@ -1,4 +1,4 @@
-"""Тесты этапа A4: меню «Панели» — добавить/убрать dock-панель на лету."""
+"""Меню «Панели» — добавить/убрать dock-панель на лету."""
 
 import pytest
 
@@ -58,7 +58,7 @@ class TestDocksMenu:
         return menu
 
     def test_menu_built(self, window):
-        """Меню «Панели»: подменю панели с чекбоксом вкладки (A10)."""
+        """Меню «Панели»: подменю панели с чекбоксом вкладки."""
         menu = self._open_panels_menu(window)
         sub = next(
             a for a in menu.actions() if a.objectName() == "docks_panel/bpm_info"

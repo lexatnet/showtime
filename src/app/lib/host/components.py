@@ -42,8 +42,8 @@ class Components:
         klass: Type[BaseComponent[Any]] = _map[config.type]
         logger.info("component config %s.", config)
         component = klass(parent=self.host, config=config)
-        # ui_main: проброс пути и Config-объекта для записи dock-раскладки
-        # (этап A5) — проверка duck-typing'ом (hasattr), не по типу
+        # ui_main: проброс пути и Config-объекта для записи dock-раскладки;
+        # проверка duck-typing'ом (hasattr), не по типу
         if hasattr(component, "config_path"):
             # осознанная инъекция duck-typing'ом: config_path/_layout_save_config
             # живут не на всех компонентах, публичного API для этого нет

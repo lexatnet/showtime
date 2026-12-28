@@ -1,6 +1,6 @@
 """G1 (UC-W12): докинг в config_editor — features, tabify, плавание, roundtrip.
 
-Аудит этапа G1: QDockWidget редактора имеют дефолтные features
+QDockWidget редактора имеют дефолтные features
 (Closable|Movable|Floatable) и objectName (нужен для saveState/restoreState),
 nesting включён. Тест фиксирует это поведение и roundtrip раскладки
 (включая плавающую панель с геометрией) через saveState/restoreState.

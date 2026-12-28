@@ -24,7 +24,7 @@
 ## Токены
 
 Источник истины: `tokens.json` (машинно-читаемый). Из него генерируется
-`showtime.qss` скриптом `scripts/gen_qss.py` (этап 1 плана).
+`showtime.qss` скриптом `scripts/gen_qss.py`.
 
 ### Цвета — тёмная тема (основная, дефолт)
 
@@ -110,4 +110,3 @@ flowchart LR
 - `tokens.json` — машиночитаемые токены (этот каталог).
 - `src/app/ui/showtime.qss` / `showtime-light.qss` — сгенерированные стили.
 - Раздел «Редактор hook-скриптов» — `docs/usage/config-editor/index-ru.md`.
-- План внедрения — `docs/dev/_todo.md`, раздел «Дизайн-система».

@@ -1,4 +1,4 @@
-"""Тесты live-валидации hook-скриптов (этап 3)."""
+"""Тесты live-валидации hook-скриптов."""
 
 from PySide6.QtCore import QTimer
 

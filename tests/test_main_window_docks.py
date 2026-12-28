@@ -1,4 +1,4 @@
-"""Тесты этапа A2: dock-режим MainWindow (структура окна и проброс состояний)."""
+"""Dock-режим MainWindow (структура окна и проброс состояний)."""
 
 from fractions import Fraction
 

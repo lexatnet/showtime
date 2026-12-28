@@ -1,4 +1,4 @@
-"""Док-панель «Dock-панели» в config_editor (этап L6, юзкейсы UC19-UC21, UC23).
+"""Док-панель «Dock-панели» в config_editor.
 
 Список dock-панелей выбранного main-ui компонента поверх Qt-free
 DocksEditorModel: создание/удаление панелей (UC19, UC23), свойства,

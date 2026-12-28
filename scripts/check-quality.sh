@@ -14,6 +14,8 @@ echo "==> pylint no-name-in-module annotations (inline -> warning)"
 "$VENV_BIN/python" scripts/check-pylint-annotations.py
 echo "==> ruff"
 "$VENV_BIN/ruff" check .
+echo "==> plan references (no Dn/An/Qn, «этап N», .plans/)"
+"$VENV_BIN/python" scripts/check-plan-refs.py
 echo "==> UI literals (i18n: no bare cyrillic strings)"
 "$VENV_BIN/python" scripts/check-ui-literals.py
 echo "OK"

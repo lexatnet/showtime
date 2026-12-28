@@ -365,7 +365,7 @@ def test_queue_example_is_valid_and_builds_topics():
     assert queue.weights["promo"] == 0.25
     assert {rule.scope for rule in queue.rules} == {"beat", "window"}
 
-    # без метаданных (пустой кэш) политика всё равно строится (D24)
+    # без метаданных (пустой кэш) политика всё равно строится
     policy = QueuePolicy(
         queue,
         library=[Slide(f"/photos/{index}.jpg") for index in range(8)],

@@ -1,7 +1,6 @@
 """ScriptEditorWidget: редактор hook-скриптов (QPlainTextEdit + подсветка).
 
-Этапы 1–3 плана «Редактор hook-скриптов в UI» (docs/dev/_todo.md):
-номера строк (LineNumberArea), подсветка Python через pygments
+Номера строк (LineNumberArea), подсветка Python через pygments
 (QSyntaxHighlighter), автодополнение по белым спискам песочницы,
 live-валидация (ast.parse + ast_guard) с debounce и волнистой линией.
 Qt-free части вынесены: script_completion.py, script_validation.py.
@@ -140,7 +139,7 @@ class ScriptEditorWidget(QPlainTextEdit):
         self._highlighter = _PygmentsHighlighter(self.document())
         self._completer: QCompleter | None = None
         self._setup_completer()
-        # --- live-валидация (этап 3) ---
+        # --- live-валидация ---
         self._error: str | None = None
         self._error_line: int = -1
         self._underline_cursor: QTextCursor | None = None
@@ -148,7 +147,7 @@ class ScriptEditorWidget(QPlainTextEdit):
         self._setup_validation()
         self._status_callback: Callable[[str | None], None] | None = None
 
-    # --- live-валидация (этап 3) -----------------------------------------
+    # --- live-валидация -----------------------------------------
 
     DEBOUNCE_MS = 300
 
@@ -219,7 +218,7 @@ class ScriptEditorWidget(QPlainTextEdit):
         self._run_validation()
         return self._error
 
-    # --- автодополнение (этап 2) ----------------------------------------
+    # --- автодополнение ----------------------------------------
 
     def _setup_completer(self) -> None:
         completer = QCompleter(self)

@@ -1,4 +1,4 @@
-"""Тесты этапа A2.5: полноэкранные режимы clean/panels и toggle_overlay."""
+"""Полноэкранные режимы clean/panels и toggle_overlay."""
 
 import pytest
 

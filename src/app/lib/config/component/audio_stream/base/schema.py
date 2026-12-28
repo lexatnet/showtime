@@ -1,4 +1,4 @@
-"""Схема конфига audio_stream (этап 4 плана audio_stream)."""
+"""Схема конфига audio_stream."""
 
 from marshmallow import Schema, fields
 from marshmallow.validate import OneOf, Range
@@ -82,7 +82,7 @@ class AudioStreamComponentConfigSchema(BaseComponentConfigSchema):
         allow_none=True,
     )
     # follow_bpm: совместимость конфигов; читается как audio_sync="tempo"
-    # у таймлайна (D9 плана phase sync)
+    # у таймлайна
     follow_bpm = fields.Boolean(load_default=False, dump_default=False)
 
     def load(self, *args, **kwargs) -> AudioStreamComponentConfig:

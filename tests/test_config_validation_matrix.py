@@ -6,8 +6,8 @@
 Живой пользовательский ``showtime-config.json`` (его в git нет) проверяется
 отдельным env_dependent-тестом.
 
-Ожидаемые пути (path_contains) фиксируют требование этапов 1-3 плана
-рефакторинга валидации (docs/dev/plan-config-validation-refactoring.md).
+Ожидаемые пути (path_contains) фиксируют требования к путям вместо
+проверки наличия файлов.
 """
 
 import json
@@ -60,7 +60,7 @@ def _load_mutation(mutation):
 )
 def test_mutation_rejected_with_path(name, mutation, fragment, implemented):
     if not implemented:
-        pytest.xfail("валидация ещё не покрывает этот случай (план, этапы 1-3)")
+        pytest.xfail("валидация ещё не покрывает этот случай")
     with pytest.raises(ValidationError) as excinfo:
         _load_mutation(mutation)
     assert fragment in str(excinfo.value.messages)

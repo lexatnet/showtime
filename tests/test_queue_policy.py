@@ -418,7 +418,7 @@ class TestQueueSchema:
         assert cfg.queue is not None
 
     def test_queue_conflicts_with_controller(self):
-        """``controller`` появится в схеме на этапе 5 плана; пока строгая схема
+        """Поля ``controller`` в схеме ещё нет, поэтому строгая схема
         отвергает его как неизвестное поле — с ``queue`` тем более."""
         payload = {
             "type": "slides_stream",
@@ -535,7 +535,7 @@ class TestTopics:
         assert [s.path for s in policy.topics["unrated"]] == [slides[2].path]
 
     def test_missing_metadata_is_empty_tags_and_zero_rate(self):
-        """D24: без метаданных топик строится по пустому кэшу, а не умирает."""
+        """Без метаданных топик строится по пустому кэшу, а не умирает."""
         slides = make_slides(3)
         policy = make_policy(
             {"promo": TopicConfig(tags_any=("promo",)), "all": TopicConfig()},

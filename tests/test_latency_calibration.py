@@ -881,7 +881,7 @@ def test_summary_with_no_kept_samples_reported():
     assert summary.rejected == 0
 
 
-# --------------------- запрет рантайм-автоподстройки (Q3) -------------------
+# --------------------- запрет рантайм-автоподстройки -------------------
 
 SRC_ROOT = Path(__file__).resolve().parents[1] / "src"
 

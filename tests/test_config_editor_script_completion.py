@@ -1,4 +1,4 @@
-"""Тесты автодополнения hook-скриптов (этап 2, Qt-free ядро + QCompleter)."""
+"""Тесты автодополнения hook-скриптов."""
 
 from src.app.lib.component.ui.config_editor.script_completion import (
     candidates_for_prefix,

@@ -1,4 +1,4 @@
-"""Тесты waveform (этап 1 осциллограммы): огибающая, worker-сигнал, канал."""
+"""Тесты waveform: огибающая, worker-сигнал, канал."""
 
 import numpy as np
 import pytest
@@ -82,7 +82,7 @@ def test_downsample_chunk_invalid_buckets():
 
 
 def test_worker_waveform_chunks_when_enabled():
-    """Приёмка этапа 1: synth-источник → waveform-чанки приходят."""
+    """Synth-источник → waveform-чанки приходят."""
     source = SynthAudioSource(bpm=120.0, chunk_size=512)
     analyzer = BeatAnalyzer(sample_rate=source.sample_rate)
     worker = AnalysisWorker(source=_LimitedSource(source, 400), analyzer=analyzer)

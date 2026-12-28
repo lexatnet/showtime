@@ -1,4 +1,4 @@
-"""Phase-режим таймлайна: биты эмитятся по сетке BeatClock (этап 4a).
+"""Phase-режим таймлайна: биты эмитятся по сетке BeatClock.
 
 Проверяется три вещи:
 
@@ -8,7 +8,7 @@
 - в `audio_sync: "off"` поведение прежнее: биты по таймеру, BPM из конфига,
   `Beat.t_ns` пуст;
 - `audio_sync` объявлен в схеме, неизвестное значение падает с путём до поля,
-  а `follow_bpm` читается как `tempo` (D9).
+  а `follow_bpm` читается как `tempo`.
 
 Синтез в e2e переводится в paced-режим: без него `SynthAudioSource` генерирует
 ~3000 чанков/с и метки времени нефизичны.
@@ -445,7 +445,7 @@ def test_schema_audio_sync_and_sync_offset():
 
 
 def test_follow_bpm_reads_as_tempo(qapp):
-    """D9: `follow_bpm=true` — синоним `audio_sync="tempo"`, не `phase`."""
+    """`follow_bpm=true` — синоним `audio_sync="tempo"`, не `phase`."""
     from app.lib.component.beats_stream.timeline.component import (
         TimelineBeatsStreamComponent,
     )
@@ -470,7 +470,7 @@ def test_follow_bpm_reads_as_tempo(qapp):
     assert not component.phase_sync
 
 
-# --- порядок темпа по тапу: ориентир, устаканивание, применение (этап 3) ---
+# --- порядок темпа по тапу: ориентир, устаканивание, применение ---
 
 MEASURED_BPM = 126.0
 TAP_BPM = 56.0
@@ -609,7 +609,7 @@ def test_tempo_band_holds_measured_bpm_after_tap(qapp):
 
 
 def test_tempo_without_tap_ignores_band(qapp):
-    """Без тапа в сессии tempo-режим прежний: измерение главнее (D7)."""
+    """Без тапа в сессии tempo-режим прежний: измерение главнее."""
     component, _ = _tap_component(qapp, audio_sync="tempo", bpm=90.0)
     try:
         assert component._latch is None

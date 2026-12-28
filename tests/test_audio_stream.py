@@ -1,4 +1,4 @@
-"""Тесты audio_stream: источник, анализатор, компонент (этапы 1–2)."""
+"""Тесты audio_stream: источник, анализатор, компонент."""
 
 import time
 
@@ -86,7 +86,7 @@ def test_analyzer_bpm_median_smoothing():
 
 
 def test_analyzer_latency_under_half_beat():
-    """Приёмка этапа 2: детекция быстрее полтакта при 120 BPM (<250 мс)."""
+    """Детекция быстрее полтакта при 120 BPM (<250 мс)."""
     source = SynthAudioSource(bpm=120.0, chunk_size=512)
     analyzer = BeatAnalyzer(sample_rate=source.sample_rate)
     started = time.monotonic()

@@ -1,4 +1,4 @@
-"""Qt-тест диалогов audio_stream (приёмка этапа 4)."""
+"""Qt-тест диалогов audio_stream."""
 
 import pytest
 

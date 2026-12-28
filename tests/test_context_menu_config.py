@@ -1,4 +1,4 @@
-"""Тесты этапа A8: контекстное меню, окно конфигурации, «Применить»."""
+"""Контекстное меню, окно конфигурации, «Применить»."""
 
 import json
 
@@ -88,7 +88,7 @@ class TestContextMenu:
         menu.deleteLater()
 
     def test_panels_submenu_checked(self, window, qapp):
-        """Подменю панели: чекбокс вкладки отражает состав панели (A10)."""
+        """Подменю панели: чекбокс вкладки отражает состав панели."""
         from PySide6.QtWidgets import QMenu
 
         from app.lib.component.ui.main.context_menu import build_context_menu

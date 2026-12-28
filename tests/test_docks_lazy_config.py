@@ -1,4 +1,4 @@
-"""Тесты фикса A8: конфиг без секции docks — меню панелей и «Применить».
+"""Конфиг без секции docks: меню панелей и «Применить» не падают.
 
 Регрессия (traceback из живого запуска на showtime-config.pics.json):
 контекстное меню предлагало панели, а toggle_dock падал на assert
@@ -154,7 +154,7 @@ class TestDocksWithoutSection:
         assert bare_window.config.docks is None
 
     def test_close_writes_dock_state_for_lazy_section(self, bare_window, qapp):
-        """closeEvent кладёт dock_state в лениво созданную секцию (A5)."""
+        """closeEvent кладёт dock_state в лениво созданную секцию."""
         bare_window.toggle_dock(True, MainUIWidgetType.BPM_INFO)
         qapp.processEvents()
         bare_window.close()

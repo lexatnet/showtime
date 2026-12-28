@@ -117,7 +117,7 @@ is 2.25, the multiplier `1/2` is chosen, the grid runs at 63 BPM.
 
 The order is changed **only by a new tap**; `reset()` and `RESET_BEAT` keep the
 latch. Without a tap in the session the behaviour is unchanged: the
-measurement wins over the manual tempo (D7).
+measurement wins over the manual tempo.
 
 ## `tap_band`
 
@@ -157,8 +157,8 @@ bogus detections). A manual tempo in `phase` (tap tempo) re-bases the loop
 period but does not move the phase.
 
 The tap also sets the level of the tempo: until a tap happens, the next series
-of measured beats restores the measured tempo — "measurement wins over manual"
-(D7). After a tap the order latch works: the measured tempo settles, a
+of measured beats restores the measured tempo — "measurement wins over manual".
+After a tap the order latch works: the measured tempo settles, a
 multiplier from `tap_octave` is chosen, and from then on the grid follows the
 music only inside the `tap_band` around the latched value — see
 [`tap_octave`](#tap_octave) and [`tap_band`](#tap_band).

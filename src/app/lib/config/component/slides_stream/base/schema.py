@@ -22,7 +22,7 @@ class BaseSlidesStreamComponentConfigSchema(BaseComponentConfigSchema):
 
     @validates_schema
     def _validate_queue_conflicts(self, data, **kwargs):
-        """``queue`` несовместима со вторым источником выбора (D23).
+        """``queue`` несовместима со вторым источником выбора.
 
         ``on_after_metadata_loaded`` разрешён: он наблюдательный и
         исполняется после сборки библиотеки и топиков.

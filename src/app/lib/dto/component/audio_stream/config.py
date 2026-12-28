@@ -58,7 +58,7 @@ class AudioStreamComponentConfig(BaseComponentConfig):
     # происхождение значения: device/measured_at/roundtrip/spread/source
     calibration: CalibrationInfo | None = None
     # follow_bpm: совместимость конфигов; читается как
-    # audio_sync="tempo" у таймлайна (D9 плана phase sync)
+    # audio_sync="tempo" у таймлайна
     follow_bpm: bool = False
 
     def __post_init__(self) -> None:

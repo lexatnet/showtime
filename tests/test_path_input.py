@@ -1,4 +1,4 @@
-"""Тесты PathInput и kind="path" в FIELD_SPECS (этап C1)."""
+"""Тесты PathInput и kind="path" в FIELD_SPECS."""
 
 import pytest
 

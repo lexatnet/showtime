@@ -260,7 +260,7 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
         триггером ``beat``/``manual``, но не на PREV (``commit=False``) и не
         на ``init``.
 
-        Оба события — timing: несут срок ``t_due_ns`` (D11). У слайда это
+        Оба события — timing: несут срок ``t_due_ns``. У слайда это
         момент, когда он должен быть на экране (``Beat.t_ns``), у предсказания
         — время следующей точки сетки (``Beat.next_ns``), к которому кеш
         пиксельных карт обязан успеть с подготовкой. Срок есть только у
@@ -388,8 +388,8 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
     def on_signal_metadata_metadata(self, data: GetMetadataResponse):
         self._metadata_cache.set(metas=data.data)
         if self._policy is not None:
-            # D24: топики уже построены по пустому кэшу — перестраиваем их
-            # по ответу метаданных, сохраняя текущий слайд по пути (Q8)
+            # топики уже построены по пустому кэшу — перестраиваем их
+            # по ответу метаданных, сохраняя текущий слайд по пути
             self._policy.rebuild(metadata=self._metadata_cache.mapping())
         if self.api.on_after_metadata_loaded_script:
             self.api.on_after_metadata_loaded()
@@ -464,7 +464,7 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
                 dropped,
             )
         self._policy.rebuild(unique)
-        # D14: индекс текущего слайда — позиция в библиотеке, значит плейлист
+        # индекс текущего слайда — позиция в библиотеке, значит плейлист
         # хранит именно библиотеку политики (порядок и дедупликация её)
         self.playlist.slides = self._policy.library
 
@@ -496,7 +496,7 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
         """Ручной NEXT в режиме ``queue``.
 
         Вперёд по истории показов — повтор без нового выбора; на конце
-        истории — коммит верхнего свежего кандидата (D11).
+        истории — коммит верхнего свежего кандидата.
         """
         assert self._policy is not None
         forward = self._policy.advance_in_history()
@@ -522,7 +522,7 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
     def prediction_slides(self, beat: Beat | None) -> list[Slide]:
         """Кандидаты следующего показа.
 
-        С ``queue`` — кандидаты политики (K из Q1); кеш привязан к ревизии
+        С ``queue`` — кандидаты политики (K=3 по умолчанию); кеш привязан к ревизии
         состояния, биту и показанному слайду, поэтому после PREV или коммита
         устаревший набор не отдаётся. Без ``queue`` — прежний путь через хук
         ``on_prediction``.

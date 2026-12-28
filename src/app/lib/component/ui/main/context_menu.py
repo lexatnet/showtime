@@ -1,4 +1,4 @@
-"""Контекстное меню главного окна (этап A8): панели, режимы, конфигурация.
+"""Контекстное меню главного окна: панели, режимы, конфигурация.
 
 Собирается по правой кнопке мыши на окне/дисплее. Пункты переиспользуют
 действия окна: toggle_dock (панели), fullscreen-режимы, toggle_overlay,
@@ -42,7 +42,7 @@ def build_context_menu(window: "MainWindow", parent_menu: QMenu) -> None:
 
 
 def _fill_panels(window: "MainWindow", menu: QMenu) -> None:
-    """Вложенное меню «Панели»: подменю панелей + ленивое создание (A10)."""
+    """Вложенное меню «Панели»: подменю панелей + ленивое создание."""
     panels = menu.addMenu(_("&Panels"))
     assert panels is not None
     panels.setObjectName("docks_menu")

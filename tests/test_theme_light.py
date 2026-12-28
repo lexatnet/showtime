@@ -1,4 +1,4 @@
-"""Тесты светлой темы (этап 4): выбор темы через editor.theme конфига."""
+"""Тесты светлой темы: выбор темы через editor.theme конфига."""
 
 import json
 from pathlib import Path

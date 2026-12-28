@@ -1,4 +1,4 @@
-"""Интеграция audio_stream: Host → биты → slides_stream (этап 3 плана)."""
+"""Интеграция audio_stream: Host → биты → slides_stream."""
 
 import json
 import time

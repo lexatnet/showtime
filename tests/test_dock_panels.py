@@ -1,4 +1,4 @@
-"""Тесты этапа A9: панели-контейнеры (docks.panels) — схема и валидация."""
+"""Панели-контейнеры (docks.panels) — схема и валидация."""
 
 import pytest
 from marshmallow import ValidationError

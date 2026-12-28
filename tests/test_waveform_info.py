@@ -1,4 +1,4 @@
-"""Тесты WaveformInfo (этап 3): буфер, paint, конфиг-интеграция, канал UI."""
+"""Тесты WaveformInfo: буфер, paint, конфиг-интеграция, канал UI."""
 
 import pytest
 
@@ -747,7 +747,7 @@ def test_position_for_time_interpolates_and_bounds(qapp):
     assert position_for_time(times, -1) is None
 
 
-# ------------------------- скоба пары (этап 2) ---------------------------
+# ------------------------- скоба пары ---------------------------
 
 
 def test_pair_events_needs_grid_and_window(qapp):
@@ -865,7 +865,7 @@ def test_pairs_ignore_events_outside_buffer(qapp):
         widget.deleteLater()
 
 
-# ------------------------- вердикты петли (этап 3) ------------------------
+# ------------------------- вердикты петли ------------------------
 
 
 def _widget_with_detected(delta_ms: float = 10.0):
@@ -1002,7 +1002,7 @@ def test_pair_label_only_for_freshest(qapp):
         widget.deleteLater()
 
 
-# ---------------- цвет OFF_GRID (этап 4 плана «порядок темпа») --------------
+# ---------------- цвет OFF_GRID --------------
 
 
 def _verdict_feedback(t_ns: int, verdict: PhaseVerdict) -> PhaseFeedbackData:

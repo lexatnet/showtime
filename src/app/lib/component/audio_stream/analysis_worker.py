@@ -1,17 +1,17 @@
-"""AnalysisWorker: захват + анализ в worker-потоке (этап 1).
+"""AnalysisWorker: захват + анализ в worker-потоке.
 
 Живёт в QThread (moveToThread); по готовности бита шлёт queued-сигнал
 beat_detected(accent, bpm, beat_index, BeatTiming) в GUI-поток.
 Останавливается request_stop() (флаг проверяется между чанками).
 
-Метки времени (этап 1 phase sync): после каждого чтения снимается
+Метки времени: после каждого чтения снимается
 ``t_read_ns`` (``time.monotonic_ns``) и накопленный счётчик сэмплов —
 они кормят ``ChunkClockModel``. Распознанный бит датируется по модели
 (``t_beat_ns``), а не моментом чтения чанка: пачечная выдача стрима даёт
 джиттер размером с квант. Параллельно со старым ``beat_detected`` уходит
 ``beat_timed(MessageEnvelope)`` с payload ``BeatTiming``.
 
-Этап 1 (осциллограмма): шлёт также waveform_chunk(WaveformChunkData) —
+Для осциллограммы шлёт также waveform_chunk(WaveformChunkData) —
 одну точку-пик abs-max на каждый чанк (чанк ~11.6 мс при 44.1 кГц и
 chunk_size=512, поэтому троттлинг не нужен: ~86 точек/с дают плавный
 скролл истории). Эмит включается set_waveform_enabled(True)

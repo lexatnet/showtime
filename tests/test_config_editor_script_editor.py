@@ -1,4 +1,4 @@
-"""Тесты ScriptEditorWidget (этап 1: каркас + pygments-подсветка)."""
+"""Тесты ScriptEditorWidget."""
 
 from src.app.lib.component.ui.config_editor.script_editor import (
     ScriptEditorWidget,

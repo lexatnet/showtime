@@ -1,4 +1,4 @@
-"""Компонент audio_stream: захват аудио → анализ → биты (этапы 1–3).
+"""Компонент audio_stream: захват аудио → анализ → биты.
 
 Наследует BaseBeatsStreamComponent: эмитит signal_beat в существующий
 BeatsStreamChannel — потребители (слайдстрим, UI) не меняются.
@@ -83,8 +83,8 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
         self._source_name: str = self.config.source
         self._sensitivity: float = self.config.sensitivity
         self._last_bpm: float = 0.0
-        # последний бит с компенсированной задержкой захвата (этап 1 фичи
-        # phase sync: наружу пока не уходит, только диагностика)
+        # последний бит с компенсированной задержкой захвата: наружу пока
+        # не уходит, только диагностика
         self._last_beat_timing: BeatTiming | None = None
         self._waveform_enabled = False
         self._source = None  # живой источник: нужен для разблокировки read()
@@ -261,7 +261,7 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
         # в beats_stream_control BPM НЕ отправляется: канал у audio — TARGET,
         # эмит гасил себя сам, а у timeline TARGET того же протокола — линк
         # невозможен по ролям. Измеренный темп пойдёт отдельным
-        # однонаправленным протоколом audio_clock (этап 2 плана phase sync)
+        # однонаправленным протоколом audio_clock
 
     @Slot(object)
     def _on_worker_beat_timing(self, envelope) -> None:

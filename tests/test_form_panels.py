@@ -1,4 +1,4 @@
-"""Тесты этапа A6: form-панели (dock/оверлей/модально) и форма метаданных."""
+"""Form-панели (dock/оверлей/модально) и форма метаданных."""
 
 from app.lib.component.ui.main.form_panels import SlideMetadataForm
 from app.lib.component.ui.main.main_window import MainWindow

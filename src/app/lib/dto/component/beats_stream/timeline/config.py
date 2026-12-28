@@ -31,24 +31,24 @@ class TimelineBeatsStreamComponentConfig(BaseComponentConfig):
     hooks: dict
     ticks_in_beat: int = 10
     # follow_bpm: подстраивать темп по измеренному BPM audio_stream; читается
-    # как audio_sync="tempo" (D9 плана phase sync — измеренный темп придёт
-    # протоколом audio_clock, а не set_bpm по control-каналу).
+    # как audio_sync="tempo": измеренный темп придёт протоколом
+    # audio_clock, а не set_bpm по control-каналу.
     # Диапазон допустимых BPM ограничивает подстройку (защита от мусора).
     follow_bpm: bool = False
     bpm_min: float = 60.0
     bpm_max: float = 200.0
-    # audio_sync: режим синхронизации с аудио (план phase sync, D9):
+    # audio_sync: режим синхронизации с аудио:
     # "off" — биты по таймеру, темп из конфига;
     # "tempo" — измеренный BPM ограничивается bpm_min..bpm_max (follow_bpm);
     # "phase" — биты эмитятся по сетке BeatClock, темп и фаза измеренные.
     audio_sync: str = "off"
     # sync_offset_ms: остаточная подстройка эмиссии (визуальный трим):
     # t_emit = точка сетки − sync_offset_ms. Задержка захвата вычтена в
-    # audio_stream, это отдельный винт (D13).
+    # audio_stream, это отдельный винт.
     sync_offset_ms: float = 0.0
-    # tap_octave: порядки темпа, которые разрешено выбрать по тапу
-    # (план tap tempo order): ключ — множитель к измеренному BPM натуральной
-    # дробью ("1/2", "3"), значение — вес в скоринге. Сетка встаёт на
+    # tap_octave: порядки темпа, которые разрешено выбрать по тапу:
+    # ключ — множитель к измеренному BPM натуральной дробью ("1/2", "3"),
+    # значение — вес в скоринге. Сетка встаёт на
     # измеренный темп × выбранный множитель; уровень меняет только новый тап.
     tap_octave: dict[str, float] = field(
         default_factory=lambda: dict(TAP_OCTAVE_DEFAULT)
