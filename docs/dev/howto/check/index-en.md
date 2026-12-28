@@ -29,6 +29,9 @@ The script runs under `set -e` and stops at the first red step, so the last
 - `scripts/check-plan-refs.py` — no plan decision numbers and no stage wording
   in code or docs;
 - `scripts/check-ui-literals.py` — no Cyrillic literals in the UI layer;
+- `scripts/check-translations.py` — every `_()` string exists in
+  `locale/<lang>/LC_MESSAGES/showtime.po`; an empty `msgstr` or a `.mo` older
+  than the `.po` is an error (fixed with `scripts/build-translations.py`);
 - `scripts/check-docs.py` — structure of `docs/`, breadcrumbs, links, hotkey
   tables and script context are cross-checked against the code.
 
@@ -111,3 +114,7 @@ pytest tests/test_linker.py::test_cartesian_expansion_protocols_sources_targets 
   uses 88, so the two formatters start to disagree. Tests are linted with
   `ruff check`; the format of `tests/` is not covered by a format gate, because
   part of the existing files is not formatted for `ruff format`.
+- `.mo` is not stored in git (`locale/*/LC_MESSAGES/*.mo` is in `.gitignore`):
+  after editing the `.po` rebuild it with `scripts/build-translations.py`,
+  otherwise the interface stays English and the gate reports that the `.mo` is
+  older than the `.po`.

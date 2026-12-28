@@ -687,3 +687,51 @@ msgstr ""
 
 msgid "Run code from this config?"
 msgstr "Запустить код из этого конфига?"
+
+# --- редактор конфига: выбор устройства захвата (audio_source_editor.py) ---
+msgid "(default)"
+msgstr "(по умолчанию)"
+
+msgid "Refresh"
+msgstr "Обновить"
+
+msgid "Re-read the PulseAudio source list"
+msgstr "Перечитать список источников PulseAudio"
+
+msgid "Reading the PulseAudio source list…"
+msgstr "Чтение списка источников PulseAudio…"
+
+msgid "2-second test capture of the chosen device"
+msgstr "Двухсекундная запись выбранного устройства для проверки"
+
+msgid "Test"
+msgstr "Проверка"
+
+msgid "Capturing for 2 seconds…"
+msgstr "Запись в течение 2 секунд…"
+
+msgid "Signal OK (max amplitude {:.2f})"
+msgstr "Сигнал в норме (максимальная амплитуда {:.2f})"
+
+msgid "Silence: {}"
+msgstr "Тишина: {}"
+
+msgid "Capture error: {}"
+msgstr "Ошибка записи: {}"
+
+msgid "Source list unavailable: {}. The name can be typed manually"
+msgstr "Список источников недоступен: {}. Имя можно ввести вручную"
+
+# --- редактор конфига: панели доков (dock_panel.py) ---
+msgid "Add to tab"
+msgstr "Добавить во вкладку"
+
+msgid "Select a widget under a tab to remove"
+msgstr "Выберите виджет во вкладке, чтобы удалить"
+
+# --- редактор конфига: паттерны и раскладка (patterns_editor.py, layout_panel.py) ---
+msgid "Name"
+msgstr "Имя"
+
+msgid "Type"
+msgstr "Тип"

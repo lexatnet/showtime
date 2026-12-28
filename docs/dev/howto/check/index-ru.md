@@ -29,6 +29,9 @@ scripts/check-quality.sh
 - `scripts/check-plan-refs.py` — в коде и доках нет номеров решений плана и
   формулировок вида «этап N»;
 - `scripts/check-ui-literals.py` — в UI-слое нет кириллических литералов;
+- `scripts/check-translations.py` — каждая строка `_()` есть в каталоге
+  `locale/<lang>/LC_MESSAGES/showtime.po`; пустой `msgstr` или `.mo` старше
+  `.po` — ошибка (чинится `scripts/build-translations.py`);
 - `scripts/check-docs.py` — структура `docs/`, хлебные крошки, ссылки,
   таблицы хоткеев и контекст скриптов сверяются с кодом.
 
@@ -113,3 +116,7 @@ pytest tests/test_linker.py::test_cartesian_expansion_protocols_sources_targets 
   работает с 88 — форматтеры начинают спорить. Линт тестов — `ruff check`;
   формат `tests/` форматным гейтом не покрыт, потому что часть существующих
   файлов под `ruff format` не отформатирована.
+- `.mo` в git не хранится (`locale/*/LC_MESSAGES/*.mo` в `.gitignore`):
+  после правки `.po` его нужно пересобрать `scripts/build-translations.py`,
+  иначе интерфейс останется английским, а гейт сообщит, что `.mo` старше
+  `.po`.
