@@ -233,7 +233,8 @@ def publish_release(tag: str) -> None:
     print("  2. вложены оба артефакта:")
     for pattern in ARTIFACTS.values():
         print(f"       {pattern.format(tag=tag)}")
-    print("  3. тег доступен в репозитории: git ls-remote --tags origin")
+    print("  3. вложен LICENSE (GPL-3.0): лицензия передаётся вместе с бинарником;")
+    print("  4. тег доступен в репозитории: git ls-remote --tags origin")
 
 
 def main() -> None:

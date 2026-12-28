@@ -163,7 +163,8 @@ def pyinstaller_command(target: str) -> list[str]:
             "aubio",
             # дизайн-токены: app/ui/tokens.py в рантайме читает tokens.json
             "--add-data",
-            f"{PROJECT_DIR / 'docs' / 'dev' / 'design' / 'tokens.json'}{os.pathsep}docs/dev/design",
+            f"{PROJECT_DIR / 'docs' / 'dev' / 'design' / 'tokens.json'}"
+            f"{os.pathsep}docs/dev/design",
             # переводы UI (locale/ru/LC_MESSAGES/showtime.mo), если собраны
             *(
                 (
