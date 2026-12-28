@@ -6,28 +6,46 @@
 
 # Проверки проекта
 
-```bash
-source .venv/bin/activate
+## Единый гейт
 
-# статическая проверка типов
-mypy src/main.py
-
-# линтер
-pipenv run ruff check tests/
-pipenv run ruff format --check tests/
-```
-
-## Единая проверка
-
-Скрипт запускает все проверки одним прогоном:
+Все статические проверки собраны в одном скрипте, и этот же скрипт вызывают
+оба конвейера, поэтому набор шагов не дублируется в CI:
 
 ```bash
 scripts/check-quality.sh
 ```
 
-Состав: pylint по `src` (категории E/W; ~50 базовых предупреждений приняты —
-скрипт не падает на них), проверка аннотаций `no-name-in-module`, ruff по
-репозиторию.
+Скрипт идёт под `set -e` и останавливается на первом красном шаге, поэтому в
+логе важен последний напечатанный `==>`. Состав:
+
+- `black --check --line-length=88 src` — формат `src/`, тот же гейт, что в
+  pre-commit (чинится `black --line-length=88 src`);
+- `ruff check .` — линт всего репозитория;
+- `pylint src --disable=all --enable=E,W` — падает только на категории `E`,
+  категория `W` печатается как отчёт;
+- `mypy src` — статические типы;
+- `scripts/check-pylint-annotations.py` — подавление `no-name-in-module`
+  только формой `disable-next` на отдельной строке;
+- `scripts/check-plan-refs.py` — в коде и доках нет номеров решений плана и
+  формулировок вида «этап N»;
+- `scripts/check-ui-literals.py` — в UI-слое нет кириллических литералов;
+- `scripts/check-docs.py` — структура `docs/`, хлебные крошки, ссылки,
+  таблицы хоткеев и контекст скриптов сверяются с кодом.
+
+Окружение скрипт готовит сам: `PYTHONPATH=src` выставляет внутри,
+интерпретатор и инструменты берёт из `VENV_PATH` (по умолчанию `.venv`), а
+`check-docs.py` запускает с `QT_QPA_PLATFORM=offscreen`. Поэтому из корня
+репозитория скрипт вызывается без активации окружения и без
+`pipenv run`.
+
+Тесты в гейт не входят: это отдельный шаг конвейера.
+
+### pylint: E блокирует, W — отчёт
+
+Прежние предупреждения (около полусотни `W`) приняты как известный долг:
+гейт падает только на ошибках. Коды pylint читаются побитово, и это важно при
+разборе лога: `2` — ошибки, `4` — предупреждения, `6` — и ошибки, и
+предупреждения. Скрипт разрешает `0` и `4`, любой другой код валит шаг.
 
 ### Правило аннотаций no-name-in-module (PySide6)
 
@@ -35,8 +53,8 @@ scripts/check-quality.sh
 `disable-next` на отдельной строке перед импортом. Inline-форма на строке
 импорта (`from PySide6.QtCore import Qt  # pylint: disable=no-name-in-module`)
 запрещена: она сливается с кодом и мешает переупорядочиванию импортов
-инструментами. Проверка: `python scripts/check-pylint-annotations.py`
-(inline на импортах — WARNING, disable-next не перед импортом — ERROR).
+инструментами. Проверка — `scripts/check-pylint-annotations.py`
+(inline на импортах — WARNING, `disable-next` не перед импортом — ERROR).
 
 ### Докстринги в ruff (D-правила) — чинятся постепенно
 
@@ -45,43 +63,53 @@ scripts/check-quality.sh
 удаляются из ignore и становятся обязательными. Прочие D-правила (формат
 текста докстринга) действуют уже сейчас.
 
-## CI/CD (GitFlic)
+## CI
 
-Конвейер описан в `gitflic-ci.yaml` (в корне репозитория) и запускается на собственном
-агенте (Runner): у облачного GitFlic нет бесплатных общедоступных раннеров — задачи выполняет
-агент, установленный на своей машине и зарегистрированный в настройках проекта
-(Настройки проекта → Агенты CI/CD).
+Оба конвейера вызывают `scripts/check-quality.sh` и не перечисляют шаги
+сами — поэтому локальный зелёный прогон и зелёный конвейер совпадают по
+набору проверок:
 
-Порядок подключения:
+- GitHub Actions, `.github/workflows/quality.yml` — скрипт, затем тесты под
+  `xvfb`;
+- GitFlic, `gitflic-ci.yaml` — скрипт, затем тесты в контейнере
+  `ci/Dockerfile`; конвейер запускается на собственном агенте типа Docker
+  (у облачного GitFlic нет бесплатных общедоступных раннеров). Подключение
+  агента — [Агент GitFlic Runner](../gitflic-runner/index-ru.md).
 
-1. Установить агент типа Docker (см. [Агент GitFlic Runner](../gitflic-runner/index-ru.md)) —
-   задачи конвейера выполняются в контейнере CI-образа.
-2. Пуш в ветку / merge request запускает конвейер автоматически.
+Совпадение наборов не означает совпадение окружения: у раннера два vCPU и
+другой состав аудиоустройств, поэтому для wall-clock тестов локальное
+зелёное не доказывает зелёный прогон на раннере.
 
 ## Тесты
 
-Проект покрыт юнит- и интеграционными тестами на [pytest](../../../../tests), пакет `pytest` добавлен в `[dev-packages]`.
-
 ```bash
-# установить тестовую зависимость (первый раз)
-pipenv install --dev pytest
+source .venv/bin/activate
 
-# запустить весь набор
-pipenv run pytest -q
+# весь набор
+pytest -q
 
-# отчёт покрытия по модулям (pytest-cov)
-pipenv run pytest -q --cov=app --cov-report=term
+# как в CI: env-зависимые и тайминговые тесты исключены маркерами
+pytest -q -m "not env_dependent and not flaky"
 
-# запустить конкретный файл тестов
-pipenv run pytest tests/test_channel_base.py -q
+# отчёт покрытия по модулям
+pytest -q --cov=app --cov-report=term
 
-# запустить конкретный тест
-pipenv run pytest tests/test_linker.py::test_cartesian_expansion_protocols_sources_targets -q
+# конкретный файл и конкретный тест
+pytest tests/test_channel_base.py -q
+pytest tests/test_linker.py::test_cartesian_expansion_protocols_sources_targets -q
 ```
 
-Замечания:
+## Замечания
 
-- Тесты Qt-сигналов выполняются headless: `tests/conftest.py` при импорте ставит `QT_QPA_PLATFORM=offscreen` (до импорта PySide6) и создаёт единственный `QCoreApplication` на сессию.
-- Пакет ищется в `src/` через `pythonpath = src` (см. `pytest.ini`).
-- Для тестов `D`-правила (docstrings) в ruff отключены для `tests/**` (см. `ruff.toml`).
-- Интеграционные тесты (`tests/test_integration_host.py`) строят приложение целиком (`Config → Host → run()`) на временном конфиге и проверяют сквозные потоки каналов без GUI.
+- Qt-тесты идут headless: `tests/conftest.py` до импорта PySide6 ставит
+  `QT_QPA_PLATFORM=offscreen` и создаёт единственное `QApplication` на
+  сессию.
+- Пакет ищется в `src/` через `pythonpath = src` в `pytest.ini`.
+- `D`-правила ruff отключены для `tests/**` (см. `ruff.toml`).
+- Интеграционные тесты (`tests/test_integration_host.py`) собирают
+  приложение целиком (`Config → Host → run()`) на временном конфиге и гоняют
+  сквозные потоки каналов без GUI.
+- `ruff format` по `src/` не запускать: у него `line-length = 99`, а `black`
+  работает с 88 — форматтеры начинают спорить. Линт тестов — `ruff check`;
+  формат `tests/` форматным гейтом не покрыт, потому что часть существующих
+  файлов под `ruff format` не отформатирована.

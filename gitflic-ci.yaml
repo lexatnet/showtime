@@ -11,11 +11,11 @@ quality:
     - docker
   script:
     # venv из образа лежит на фиксированном пути; .venv в рабочем каталоге
-    # может быть каталогом из репозитория — переопределяем через VENV_PATH
+    # может быть каталогом из репозитория — переопределяем через VENV_PATH.
+    # Единый гейт: документационная синхронизация входит в скрипт, шаги в
+    # конвейере не дублируются.
     - export VENV_PATH=/opt/ci-venv
     - scripts/check-quality.sh
-    # документационная синхронизация кода и доков (hotkeys/contexts/README-зеркало)
-    - $VENV_PATH/bin/python scripts/check-docs.py
     # env/flaky-тесты исключаются маркерами (pytest.ini); остальное — под xvfb
     - xvfb-run -a "$VENV_PATH/bin/pytest" -q -m "not env_dependent and not flaky"
 

@@ -6,38 +6,108 @@
 
 # Project checks
 
+## Single gate
+
+All static checks live in one script, and both pipelines call that same script,
+so the set of steps is not duplicated in CI:
+
 ```bash
-source .venv/bin/activate
-
-# static type checking
-mypy src/main.py
-
-# linter
-pipenv run ruff check tests/
-pipenv run ruff format --check tests/
+scripts/check-quality.sh
 ```
+
+The script runs under `set -e` and stops at the first red step, so the last
+`==>` printed in the log is the one that failed. The set:
+
+- `black --check --line-length=88 src` — formatting of `src/`, the same gate as
+  in pre-commit (fix with `black --line-length=88 src`);
+- `ruff check .` — lint of the whole repository;
+- `pylint src --disable=all --enable=E,W` — fails only on category `E`, while
+  category `W` is printed as a report;
+- `mypy src` — static types;
+- `scripts/check-pylint-annotations.py` — `no-name-in-module` is suppressed only
+  with `disable-next` on a separate line;
+- `scripts/check-plan-refs.py` — no plan decision numbers and no stage wording
+  in code or docs;
+- `scripts/check-ui-literals.py` — no Cyrillic literals in the UI layer;
+- `scripts/check-docs.py` — structure of `docs/`, breadcrumbs, links, hotkey
+  tables and script context are cross-checked against the code.
+
+The script prepares its own environment: it exports `PYTHONPATH=src`, takes the
+interpreter and tools from `VENV_PATH` (`.venv` by default), and runs
+`check-docs.py` with `QT_QPA_PLATFORM=offscreen`. From the repository root it
+needs neither an activated environment nor `pipenv run`.
+
+Tests are not part of the gate: they are a separate pipeline step.
+
+### pylint: E fails, W is a report
+
+Existing warnings (about fifty `W`) are accepted as known debt: the gate fails
+only on errors. pylint exit codes are a bitmask, which matters when reading the
+log: `2` — errors, `4` — warnings, `6` — both. The script accepts `0` and `4`
+and fails the step on any other code.
+
+### no-name-in-module annotations (PySide6)
+
+False positives of pylint on Qt imports are suppressed only with `disable-next`
+on a separate line before the import. The inline form on the import line
+(`from PySide6.QtCore import Qt  # pylint: disable=no-name-in-module`) is
+forbidden: it merges with the code and breaks import reordering by tools. The
+check is `scripts/check-pylint-annotations.py` (inline on imports — WARNING,
+`disable-next` not before an import — ERROR).
+
+### Docstrings in ruff (D rules)
+
+Missing docstrings (D100–D107) are still disabled in `ruff.toml` `ignore` so
+that they do not block the pipeline: categories are removed from `ignore` as
+docstrings are written and then become mandatory. Other D rules (docstring text
+format) already apply.
+
+## CI
+
+Both pipelines call `scripts/check-quality.sh` and do not list steps on their
+own, so a green local run and a green pipeline agree on the set of checks:
+
+- GitHub Actions, `.github/workflows/quality.yml` — the script, then tests
+  under `xvfb`;
+- GitFlic, `gitflic-ci.yaml` — the script, then tests inside the
+  `ci/Dockerfile` container; the pipeline runs on a self-hosted Docker agent
+  (cloud GitFlic has no free public runners). Agent setup —
+  [GitFlic Runner agent](../gitflic-runner/index-en.md).
+
+Agreeing on the set does not mean agreeing on the environment: the runner has
+two vCPUs and a different set of audio devices, so for wall-clock tests a local
+green run does not prove a green run on the runner.
 
 ## Tests
 
-The project is covered by unit and integration tests via [pytest](../../../../tests); the `pytest` package is added to `[dev-packages]`.
-
 ```bash
-# install the test dependency (first time)
-pipenv install --dev pytest
+source .venv/bin/activate
 
-# run the whole suite
-pipenv run pytest -q
+# the whole suite
+pytest -q
 
-# run a specific test file
-pipenv run pytest tests/test_channel_base.py -q
+# as in CI: environment-dependent and timing tests are excluded by markers
+pytest -q -m "not env_dependent and not flaky"
 
-# run a specific test
-pipenv run pytest tests/test_linker.py::test_cartesian_expansion_protocols_sources_targets -q
+# coverage report by module
+pytest -q --cov=app --cov-report=term
+
+# a specific file and a specific test
+pytest tests/test_channel_base.py -q
+pytest tests/test_linker.py::test_cartesian_expansion_protocols_sources_targets -q
 ```
 
-Notes:
+## Notes
 
-- Qt signal tests run headless: `tests/conftest.py` sets `QT_QPA_PLATFORM=offscreen` on import (before importing PySide6) and creates a single `QCoreApplication` per session.
-- The package is resolved from `src/` via `pythonpath = src` (see `pytest.ini`).
+- Qt tests run headless: `tests/conftest.py` sets `QT_QPA_PLATFORM=offscreen`
+  before importing PySide6 and creates a single `QApplication` per session.
+- The package is resolved from `src/` via `pythonpath = src` (see
+  `pytest.ini`).
 - ruff `D` rules (docstrings) are disabled for `tests/**` (see `ruff.toml`).
-- Integration tests (`tests/test_integration_host.py`) build the full app (`Config → Host → run()`) on a temporary config and exercise end-to-end channel flows without a GUI.
+- Integration tests (`tests/test_integration_host.py`) build the full app
+  (`Config → Host → run()`) on a temporary config and exercise end-to-end
+  channel flows without a GUI.
+- Do not run `ruff format` over `src/`: its `line-length = 99` while `black`
+  uses 88, so the two formatters start to disagree. Tests are linted with
+  `ruff check`; the format of `tests/` is not covered by a format gate, because
+  part of the existing files is not formatted for `ruff format`.

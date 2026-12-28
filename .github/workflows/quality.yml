@@ -47,11 +47,10 @@ jobs:
           pipenv sync --dev --python "$(command -v python)"
           echo "VENV_PATH=$(pipenv --venv)" >> "$GITHUB_ENV"
 
+      # единый гейт: тот же скрипт, что запускают локально; набор проверок
+      # не дублируется в конвейере
       - name: гейты качества
         run: scripts/check-quality.sh
-
-      - name: синхронизация кода и доков
-        run: "$VENV_PATH/bin/python scripts/check-docs.py"
 
       - name: тесты
         run: xvfb-run -a "$VENV_PATH/bin/pytest" -q -m "not env_dependent and not flaky"
