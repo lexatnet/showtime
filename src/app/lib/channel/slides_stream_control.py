@@ -11,10 +11,16 @@ from app.lib.dto.connection.protocol import Protocol
 
 
 class SlidesStreamControlAction(StrEnum):
-    """Команды управления слайдстримом: перейти к следующему/предыдущему слайду."""
+    """Команды управления слайдстримом.
+
+    ``NEXT_SLIDE``/``PREV_SLIDE`` — переход по слайдам; ``REFRESH_METADATA`` —
+    перезапросить метаданные после правки тегов/оценки (явный триггер, без
+    фонового слежения за файлом).
+    """
 
     NEXT_SLIDE = auto()
     PREV_SLIDE = auto()
+    REFRESH_METADATA = auto()
 
 
 @dataclass

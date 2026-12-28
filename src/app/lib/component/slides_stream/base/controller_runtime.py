@@ -143,6 +143,22 @@ class ControllerAPI:
         """Копия кэша метаданных «путь слайда → метаданные»."""
         return self._component.metadata_cache.mapping()
 
+    def all_tags(self) -> list[str]:
+        """Все теги библиотеки по алфавиту (копия)."""
+        return self._component.metadata_index.all_tags()
+
+    def slides_by_tag(self, tag: str) -> list[Slide]:
+        """Слайды библиотеки с тегом ``tag`` (порядок библиотеки, копия)."""
+        return self._component.metadata_index.slides_by_tag(tag)
+
+    def slides_by_rate(self, rate: int) -> list[Slide]:
+        """Слайды библиотеки с рейтингом ровно ``rate`` (0 — без оценки)."""
+        return self._component.metadata_index.slides_by_rate(rate)
+
+    def refresh_metadata(self) -> bool:
+        """Перезапросить метаданные библиотеки; ``False`` — канала нет."""
+        return self._component.refresh_metadata()
+
     def log(self, data: Any) -> None:
         """Записать данные в лог компонента."""
         self._runtime.log(pformat(data))

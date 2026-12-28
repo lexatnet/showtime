@@ -15,8 +15,10 @@ class JsonMetadataComponent(BaseMetadataComponent[JsonMetadataComponentConfig]):
     def __init__(self, /, parent=..., *, config=...):
         super().__init__(parent=parent, config=config)
         self.provider = self.load(file_path=self.config.path)
+        self._loaded_mtime = self._file_mtime()
 
     def get_metadata(self, ids: list[str]):
+        self._reload_if_changed()
         return self.provider.get(ids=ids)
 
     @property
@@ -25,7 +27,29 @@ class JsonMetadataComponent(BaseMetadataComponent[JsonMetadataComponentConfig]):
         return bool(self.config.read_only)
 
     def get_all_tags(self) -> list[str]:
+        self._reload_if_changed()
         return self.provider.all_tags()
+
+    def _file_mtime(self) -> float | None:
+        """Время правки файла метаданных (``None`` — файла нет)."""
+        try:
+            return os.path.getmtime(self.config.path)
+        except OSError:
+            return None
+
+    def _reload_if_changed(self) -> None:
+        """Перечитать файл, если он изменился с прошлой загрузки.
+
+        Явный refresh слайдстрима должен видеть правку ``metadata.json``
+        руками, но фонового слежения за файлом нет: сравнение mtime
+        происходит только на запрос метаданных (старт и refresh), не по
+        таймеру. Нечитаемый/битый файл остаётся прежним снимком.
+        """
+        mtime = self._file_mtime()
+        if mtime is None or mtime == self._loaded_mtime:
+            return
+        self.provider = self.load(file_path=self.config.path)
+        self._loaded_mtime = mtime
 
     def set_metadata(self, metas: list[Metadata]):
         if self.config.read_only:
@@ -37,6 +61,7 @@ class JsonMetadataComponent(BaseMetadataComponent[JsonMetadataComponentConfig]):
             return
         self.provider.set(metas=metas)
         self.save(file_path=self.config.path)
+        self._loaded_mtime = self._file_mtime()
 
     def load(self, file_path) -> MetadataProvider:
         self.logger.info("loading metadata")

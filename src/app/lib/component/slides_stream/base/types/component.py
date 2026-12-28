@@ -19,6 +19,22 @@ class SlideMetadataCache(Protocol):
         ...
 
 
+class SlideMetadataIndex(Protocol):
+    """Индекс метаданных, доступный hook-скриптам API."""
+
+    def all_tags(self) -> list[str]:
+        """Все теги библиотеки по алфавиту."""
+        ...
+
+    def slides_by_tag(self, tag: str) -> list[Slide]:
+        """Слайды библиотеки с тегом ``tag``."""
+        ...
+
+    def slides_by_rate(self, rate: int) -> list[Slide]:
+        """Слайды библиотеки с рейтингом ровно ``rate``."""
+        ...
+
+
 class BaseSlidesStreamComponentProto(Protocol):
     """Минимальный интерфейс компонента slides_stream для его API."""
 
@@ -40,6 +56,15 @@ class BaseSlidesStreamComponentProto(Protocol):
     @property
     def metadata_cache(self) -> SlideMetadataCache:
         """Кэш метаданных слайдов."""
+        ...
+
+    @property
+    def metadata_index(self) -> SlideMetadataIndex:
+        """Индекс «тег/рейтинг → слайды» по библиотеке."""
+        ...
+
+    def refresh_metadata(self) -> bool:
+        """Перезапросить метаданные библиотеки (явный триггер обновления)."""
         ...
 
     @property

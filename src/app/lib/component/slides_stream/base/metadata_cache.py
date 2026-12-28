@@ -19,6 +19,14 @@ class SlideMetadataCache:
         for meta in metas:
             self._map[meta.id] = meta
 
+    def replace(self, metas: list[Metadata]) -> None:
+        """Заменить кэш ответом провайдера (refresh не оставляет устаревших).
+
+        Ответ на запрос по всей библиотеке — полный срез: слайд, у которого
+        метаданные удалили, не должен оставаться в кэше со старыми тегами.
+        """
+        self._map = {meta.id: meta for meta in metas}
+
     def get(self, ids: list[str]) -> list[Metadata]:
         """Метаданные по идентификаторам; отсутствующие пропускаются."""
         return [self._map[_id] for _id in ids if _id in self._map]

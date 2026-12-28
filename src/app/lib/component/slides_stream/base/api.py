@@ -103,6 +103,22 @@ class BaseSlidesStreamAPI[
             """Индекс текущего слайда в библиотеке."""
             return self.component.playlist.current_index
 
+        def slides_by_tag(tag: str) -> list[Slide]:
+            """Слайды библиотеки с тегом ``tag`` (порядок библиотеки, копия)."""
+            return self.component.metadata_index.slides_by_tag(tag)
+
+        def slides_by_rate(rate: int) -> list[Slide]:
+            """Слайды библиотеки с рейтингом ровно ``rate`` (0 — без оценки)."""
+            return self.component.metadata_index.slides_by_rate(rate)
+
+        def all_tags() -> list[str]:
+            """Все теги библиотеки по алфавиту (копия)."""
+            return self.component.metadata_index.all_tags()
+
+        def refresh_metadata() -> bool:
+            """Перезапросить метаданные библиотеки (после правки тегов/оценки)."""
+            return self.component.refresh_metadata()
+
         def set_current_slide(index: int) -> None:
             """Сделать текущим слайд с индексом в библиотеке (тихо игнорирует плохой)."""
             if isinstance(index, bool) or not isinstance(index, int):
@@ -118,6 +134,10 @@ class BaseSlidesStreamAPI[
             "fact": fact,
             "recent_shows": recent_shows,
             "current_index": current_index,
+            "slides_by_tag": slides_by_tag,
+            "slides_by_rate": slides_by_rate,
+            "all_tags": all_tags,
+            "refresh_metadata": refresh_metadata,
             "set_current_slide": set_current_slide,
             "shuffling": lambda sequence: random.sample(sequence, k=len(sequence)),
             "set_next_slide": self.component.set_next_slide,

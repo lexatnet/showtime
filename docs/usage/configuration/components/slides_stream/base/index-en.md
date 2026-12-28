@@ -190,13 +190,32 @@ and the weight is clamped to 0..1000 after every step.
   are built.
 - Metadata is not required: topics are built from an empty cache and rebuilt on
   the metadata response. Rebuilding a topic keeps the current slide by path when
-  it is still in the new list.
+  it is still in the new list, otherwise the cursor starts at the beginning.
 - Manual NEXT shows the top prediction candidate and commits the selection; PREV
   rewinds the show history without committing. The prediction of the next show
   is computed by the same policy (up to 3 candidates).
 - The `slides_stream_info` panel shows the **position in the library** (and the
   library size), not "queue progress": with topic-based shows the position may
   jump. The actual progress is the "Shown: N" line (committed selections).
+
+### Metadata refresh and the index
+
+- Metadata is requested at startup and on an explicit refresh; there is no
+  background file watching. A refresh is triggered by saving a rating/tags in
+  the UI (the `REFRESH_METADATA` control action), by the controller
+  (`api.refresh_metadata()`) and by a hook (`refresh_metadata()`).
+- A refresh re-reads `metadata.json` when the file changed since the last load,
+  replaces the cache with the provider response (a removed record does not stay
+  behind with stale tags), rebuilds the index and the `queue` topics and runs
+  `on_after_metadata_loaded` again. Without a refresh the show keeps using the
+  previous snapshot.
+- The "tag → slides", "rate → slides" and `all_tags` index is built from the
+  library when it changes and on the metadata response, so a tag lookup does not
+  scan the library on every show. Helpers: `slides_by_tag(tag)`,
+  `slides_by_rate(rate)` (0 — slides without a rating), `all_tags()`,
+  `refresh_metadata()`.
+- Bundle metadata is read-only: the UI does not save edits, but a manual file
+  edit is picked up by a refresh — the file is re-read by its modification time.
 
 ## `controller`
 
@@ -217,9 +236,10 @@ created once with the `api` facade.
 Facade: `library()`, `current()`, `current_index()`, `next()`, `previous()`,
 `set_current(path)`, `show(trigger=None)`, `predict(slides)`, `fact(name)`
 (`shown_total`, `history_length`, `library_index`, `library_count`),
-`recent_shows(limit)`, `metadata()`, `log(data)`. The facade keeps no state
-store: the controller owns its fields. `show()` from a beat handler records the
-`beat` trigger, from anywhere else — `init`.
+`recent_shows(limit)`, `metadata()`, `all_tags()`, `slides_by_tag(tag)`,
+`slides_by_rate(rate)`, `refresh_metadata()`, `log(data)`. The facade keeps no
+state store: the controller owns its fields. `show()` from a beat handler
+records the `beat` trigger, from anywhere else — `init`.
 
 Events are `on_<event>(self, api, ...)` methods; a missing method does nothing:
 
@@ -296,6 +316,10 @@ Available script context functions:
 - `fact(name)` - value of a read-only component fact: `shown_total` (all slide emissions, including a re-show after PREV), `history_length` (committed selections, without PREV), `library_index` (current slide index in the library) and `library_count` (library size);
 - `recent_shows(limit)` - the last `limit` shows (ring of 64 records) in chronological order: dictionaries with `path`, `index`, `t_ns`, `trigger` (`beat`/`manual`/`init`), `pattern_name`, `pattern_accent`; copies are returned;
 - `current_index()` - current slide index in the library;
+- `slides_by_tag(tag)` - library slides with the `tag` (library order, a copy);
+- `slides_by_rate(rate)` - library slides rated exactly `rate` (`0` — unrated);
+- `all_tags()` - all library tags in alphabetical order;
+- `refresh_metadata()` - re-request library metadata (after editing tags/rating); `False` — the metadata channel is not connected;
 - `set_current_slide(index)` - make the slide with the given index current;
 - `shuffling(sequence)` - shuffle a sequence;
 - `set_next_slide()` - advance to the next slide;

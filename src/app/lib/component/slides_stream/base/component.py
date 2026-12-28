@@ -51,6 +51,7 @@ from .history import (
     ShowRecord,
 )
 from .metadata_cache import SlideMetadataCache
+from .metadata_index import MetadataIndex
 from .playlist import Playlist
 from .queue_policy import PREDICTION_TOP_K, QueuePolicy, Selection
 
@@ -71,6 +72,10 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
         #: когда react_to не задан и биты приходят из нескольких мест)
         self._beats_sources = 0
         self._metadata_cache = SlideMetadataCache()
+        #: индекс «тег/рейтинг → слайды» по библиотеке и кэшу метаданных
+        self._metadata_index = MetadataIndex()
+        #: путь слайда → индекс в плейлисте; None — карта не построена
+        self._path_index: dict[str, int] | None = None
         self._history = ShowHistory()
         #: декларативная политика показа (секция ``queue``); None — плоский
         #: плейлист, поведение старых конфигов
@@ -400,9 +405,33 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
             GetMetadataRequest(ids=ids),
         )
 
+    def refresh_metadata(self) -> bool:
+        """Перезапросить метаданные библиотеки (явный триггер обновления).
+
+        Нужен после правки тегов/оценки: кэш, индекс и топики ``queue``
+        перестраиваются по ответу. Фонового слежения за файлом нет — только
+        явный вызов (действие управления ``REFRESH_METADATA`` или фасад
+        контроллера).
+
+        Returns:
+            ``False``, если ``metadata_control`` не подключён: обновлять
+            нечего, и молча ждать ответ, который не придёт, нельзя.
+        """
+        if not self.metadata_control_channel_connected:
+            self.logger.warning(
+                "metadata refresh requested, but metadata_control is not connected"
+            )
+            return False
+        self.load_metadata()
+        return True
+
     def on_signal_slides_stream_control_action(
         self, action: SlidesStreamControlActionData
     ):
+        if action.action == SlidesStreamControlAction.REFRESH_METADATA:
+            # обновление метаданных не зависит от наличия слайдов
+            self.refresh_metadata()
+            return
         if len(self.playlist) > 0:
             if action.action == SlidesStreamControlAction.NEXT_SLIDE:
                 if self._policy is not None:
@@ -424,7 +453,8 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
         self.send_state()
 
     def on_signal_metadata_metadata(self, data: GetMetadataResponse):
-        self._metadata_cache.set(metas=data.data)
+        self._metadata_cache.replace(metas=data.data)
+        self._rebuild_metadata_index()
         if self._policy is not None:
             # топики уже построены по пустому кэшу — перестраиваем их
             # по ответу метаданных, сохраняя текущий слайд по пути
@@ -434,6 +464,12 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
         if self.api.on_after_metadata_loaded_script:
             self.api.on_after_metadata_loaded()
 
+    def _rebuild_metadata_index(self) -> None:
+        """Пересобрать индекс тегов/рейтингов по библиотеке и кэшу метаданных."""
+        self._metadata_index.rebuild(
+            self.playlist.slides, self._metadata_cache.mapping()
+        )
+
     @property
     def current_slide(self) -> Slide | None:
         return self.playlist.current
@@ -442,6 +478,11 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
     def metadata_cache(self) -> SlideMetadataCache:
         """Кэш метаданных слайдов (id -> Metadata)."""
         return self._metadata_cache
+
+    @property
+    def metadata_index(self) -> MetadataIndex:
+        """Индекс «тег/рейтинг → слайды» по библиотеке (см. ``refresh_metadata``)."""
+        return self._metadata_index
 
     @property
     def history(self) -> ShowHistory:
@@ -500,30 +541,46 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
         Без ``queue`` — прямое присваивание плейлисту (поведение до фичи).
         С ``queue`` — дубли по пути схлопываются с предупреждением, политика
         пересобирает библиотеку и топики, текущий слайд сохраняется по пути.
+        В обоих режимах пересобираются карта путей и индекс метаданных.
         """
         if self._policy is None:
             self.playlist.slides = slides
-            return
-        unique: list[Slide] = []
-        seen: set[str] = set()
-        for slide in slides:
-            if slide.path in seen:
-                continue
-            seen.add(slide.path)
-            unique.append(slide)
-        dropped = len(slides) - len(unique)
-        if dropped:
-            self.logger.warning(
-                "queue: %d duplicate slide(s) by path dropped from the library",
-                dropped,
-            )
-        self._policy.rebuild(unique)
-        # индекс текущего слайда — позиция в библиотеке, значит плейлист
-        # хранит именно библиотеку политики (порядок и дедупликация её)
-        self.playlist.slides = self._policy.library
+        else:
+            unique: list[Slide] = []
+            seen: set[str] = set()
+            for slide in slides:
+                if slide.path in seen:
+                    continue
+                seen.add(slide.path)
+                unique.append(slide)
+            dropped = len(slides) - len(unique)
+            if dropped:
+                self.logger.warning(
+                    "queue: %d duplicate slide(s) by path dropped from the library",
+                    dropped,
+                )
+            self._policy.rebuild(unique)
+            # индекс текущего слайда — позиция в библиотеке, значит плейлист
+            # хранит именно библиотеку политики (порядок и дедупликация её)
+            self.playlist.slides = self._policy.library
+        self._path_index = {
+            slide.path: index for index, slide in enumerate(self.playlist.slides)
+        }
+        self._rebuild_metadata_index()
 
     def _index_of(self, path: str) -> int | None:
-        """Индекс слайда с путём ``path`` в плейлисте (``None`` — нет такого)."""
+        """Индекс слайда с путём ``path`` в плейлисте (``None`` — нет такого).
+
+        Карта путей строится в :meth:`set_slides`: поиск не сканирует
+        библиотеку на каждом показе (важно при тысячах слайдов). Если карта
+        не построена (плейлист заменён в обход ``set_slides``), — линейный
+        поиск, чтобы поведение осталось верным.
+        """
+        if self._path_index is not None:
+            index = self._path_index.get(path)
+            if index is not None:
+                return index
+            return None
         for index, slide in enumerate(self.playlist.slides):
             if slide.path == path:
                 return index

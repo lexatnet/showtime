@@ -595,12 +595,34 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
         self.tap_receptor.clear_taps()
 
     def set_slide_metadata(self, data: Metadata) -> None:
-        """Отправить метаданные на сохранение."""
+        """Отправить метаданные на сохранение и попросить слайдстрим обновиться.
+
+        После сохранения тегов/оценки декларативная очередь должна увидеть
+        новые данные: слайдстрим получает явное действие
+        ``REFRESH_METADATA`` (фонового слежения за файлом нет).
+        """
         if self.metadata_control_channel_connected:
             self.send(
                 self.metadata_control_channel,
                 self.metadata_control_channel.signal_set_metadata,
                 SetMetadataRequest(data=[data]),
+            )
+        self.refresh_slide_metadata()
+
+    def refresh_slide_metadata(self) -> None:
+        """Попросить слайдстрим перезапросить метаданные библиотеки."""
+        try:
+            self.send(
+                self.slides_stream_control_channel,
+                self.slides_stream_control_channel.signal_action,
+                SlidesStreamControlActionData(
+                    action=SlidesStreamControlAction.REFRESH_METADATA
+                ),
+            )
+        except ExceptionChannelNotReady:
+            # конфиг без slides_stream — обновлять нечего
+            self.logger.debug(
+                "slides stream control channel not ready — refresh skipped"
             )
 
     def send_timeline_action(
