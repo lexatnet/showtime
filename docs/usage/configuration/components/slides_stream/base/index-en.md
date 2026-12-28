@@ -198,6 +198,58 @@ and the weight is clamped to 0..1000 after every step.
   library size), not "queue progress": with topic-based shows the position may
   jump. The actual progress is the "Shown: N" line (committed selections).
 
+## `controller`
+
+The `controller` field is a path to a Python module that picks the slide
+itself: instead of the flat "next in the playlist" behavior, trusted code
+drives the show. The module must declare a `Controller` class; the instance is
+created once with the `api` facade.
+
+```json
+{
+  "type": "slides_stream",
+  "name": "main-slide-stream",
+  "hooks": {},
+  "controller": "controller.py"
+}
+```
+
+Facade: `library()`, `current()`, `current_index()`, `next()`, `previous()`,
+`set_current(path)`, `show(trigger=None)`, `predict(slides)`, `fact(name)`
+(`shown_total`, `history_length`, `library_index`, `library_count`),
+`recent_shows(limit)`, `metadata()`, `log(data)`. The facade keeps no state
+store: the controller owns its fields. `show()` from a beat handler records the
+`beat` trigger, from anywhere else — `init`.
+
+Events are `on_<event>(self, api, ...)` methods; a missing method does nothing:
+
+- `start` — when the controller is created;
+- `beat` — on an accepted beat, before selection; the controller shows the
+  slide itself via `api.next()` / `api.show()`;
+- `slide_shown` — after the slide emission, with the show record;
+- `manual` — manual NEXT/PREV (the component has already emitted);
+- `prediction` — candidates for the next show;
+- `metadata_loaded` — after the metadata response;
+- `stop` — on application shutdown.
+
+Beat order: `start` → `beat` → `slide_shown` → `manual` → `prediction`. A
+handler exception is logged with a traceback, playback continues, the failure
+counter grows.
+
+- `controller` is incompatible with `queue` and with the `on_recept_beat`/
+  `on_prediction` hooks: two selection sources are two truths.
+  `on_after_metadata_loaded` is allowed.
+- Code runs only after consent (see "Bundle for exchange"): without it the
+  module is not imported and the previous "next slide on beat" path works.
+  `--no-scripts` disables the controller too, `--allow-code` grants consent
+  without a prompt.
+- Without `on_beat`, beats do not move slides: the controller is the only
+  selection source.
+- The controller starts no threads or timers — that is outside this runtime.
+
+Example — the `examples/bundle-controller` bundle: shows the next slide on
+every beat and passes a prediction candidate.
+
 ## Default behavior
 
 Without the `on_recept_beat` hook, every received beat advances to the next slide and passes it to `ui_main`.

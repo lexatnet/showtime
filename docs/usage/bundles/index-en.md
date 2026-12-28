@@ -66,7 +66,9 @@ into a bundle either.
 Code means files the application executes as programs:
 
 - `hooks` values ending in `.py` (`components[*].hooks`);
-- shortcut scripts `main_window.shortcuts[*].script` ending in `.py`.
+- shortcut scripts `main_window.shortcuts[*].script` ending in `.py`;
+- the controller module `components[*].controller` — it always needs consent,
+  like any other code.
 
 Inline hooks (script text inside the config) run in the expression sandbox
 and are not listed as files — they are part of `config.json`.

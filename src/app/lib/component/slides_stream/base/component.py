@@ -42,6 +42,7 @@ from app.lib.dto.connection.envelope import now_ns
 from app.lib.dto.connection.protocol import Protocol
 
 from .api import BaseSlidesStreamAPI
+from .controller_runtime import ControllerRuntime, load_controller
 from .history import (
     TRIGGER_BEAT,
     TRIGGER_INIT,
@@ -88,6 +89,20 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
         self.api: BaseSlidesStreamAPI = BaseSlidesStreamAPI(
             component=self, logger=self.logger, params=config.hooks
         )
+        #: доверенный контроллер (единственный источник выбора рядом с ним);
+        #: None — конфиг без контроллера либо код не разрешён политикой
+        self._controller: ControllerRuntime | None = (
+            load_controller(
+                config.controller,
+                policy=config.code,
+                component=self,
+                logger=self.logger,
+            )
+            if config.controller
+            else None
+        )
+        if self._controller is not None:
+            self._controller.dispatch("start")
 
     def connect_channel(self, role: ConnectionRole, channel) -> bool:
         if isinstance(channel, BeatsStreamChannel):
@@ -231,6 +246,16 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
                 commit=True,
             )
             return
+        if self._controller is not None:
+            # контроллер — источник выбора: событие до выбора, показ он
+            # делает сам через фасад (api.next()/api.show());
+            # отсутствующий on_beat = бит не двигает слайды
+            self._emit_trigger = TRIGGER_BEAT
+            try:
+                self._controller.dispatch("beat", beat)
+            finally:
+                self._emit_trigger = None
+            return
         if self.api.on_recept_beat_script:
             self._emit_trigger = TRIGGER_BEAT
             try:
@@ -291,23 +316,35 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
                 self.current_slide,
                 t_due_ns=due_ns,
             )
-            self._record_show(trigger=resolved_trigger, commit=commit)
+            record = self._record_show(trigger=resolved_trigger, commit=commit)
+            if self._controller is not None:
+                # порядок: показ → ручной показ → предсказание
+                self._controller.dispatch("slide_shown", record)
+                if resolved_trigger == TRIGGER_MANUAL:
+                    self._controller.dispatch("manual", record)
+            prediction = self.prediction_slides(beat)
             self.send(
                 self.slides_stream_channel,
                 self.slides_stream_channel.signal_prediction,
                 SlidesStreamPredictionData(
-                    slides=self.prediction_slides(beat),
+                    slides=prediction,
                     t_due_ns=next_ns,
                 ),
                 t_due_ns=next_ns,
             )
             self.send_state()
+            if self._controller is not None:
+                self._controller.dispatch("prediction", prediction)
 
-    def _record_show(self, *, trigger: str, commit: bool) -> None:
-        """Записать эмиссию слайда в историю (кольцо и коммит выбора)."""
+    def _record_show(self, *, trigger: str, commit: bool) -> ShowRecord | None:
+        """Записать эмиссию слайда в историю (кольцо и коммит выбора).
+
+        Returns:
+            Запись кольца либо ``None``, если показывать было нечего.
+        """
         slide = self.current_slide
         if slide is None:
-            return
+            return None
         beat = self._last_beat
         record = ShowRecord(
             path=slide.path,
@@ -320,6 +357,7 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
         self._history.record(record)
         if commit:
             self._history.commit(slide.path)
+        return record
 
     def on_signal_slides_source_state(self, data: SlidesSourceStateData):
         """Реакция на состояние источника: запросить список ОДИН раз.
@@ -391,6 +429,8 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
             # топики уже построены по пустому кэшу — перестраиваем их
             # по ответу метаданных, сохраняя текущий слайд по пути
             self._policy.rebuild(metadata=self._metadata_cache.mapping())
+        if self._controller is not None:
+            self._controller.dispatch("metadata_loaded")
         if self.api.on_after_metadata_loaded_script:
             self.api.on_after_metadata_loaded()
 
@@ -439,6 +479,20 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
     def queue_mode(self) -> bool:
         """Работает ли компонент по декларативной политике."""
         return self._policy is not None
+
+    @property
+    def controller(self) -> ControllerRuntime | None:
+        """Загруженный контроллер (``None`` — нет или код не разрешён).
+
+        Контроллер не запускает своих потоков и таймеров: фоновые задачи —
+        отдельный сервис приложения, а не рантайм этого компонента.
+        """
+        return self._controller
+
+    def stop(self) -> None:
+        """Остановка компонента: контроллер получает событие ``stop``."""
+        if self._controller is not None:
+            self._controller.dispatch_stop()
 
     def set_slides(self, slides: list[Slide]) -> None:
         """Заменить библиотеку слайдов.
@@ -524,9 +578,19 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
 
         С ``queue`` — кандидаты политики (K=3 по умолчанию); кеш привязан к ревизии
         состояния, биту и показанному слайду, поэтому после PREV или коммита
-        устаревший набор не отдаётся. Без ``queue`` — прежний путь через хук
-        ``on_prediction``.
+        устаревший набор не отдаётся. С контроллером — кандидаты, которые он
+        передал через ``api.predict`` (иначе сосед текущего слайда). Без них —
+        прежний путь через хук ``on_prediction``.
         """
+        if self._controller is not None:
+            candidates = self._controller.take_predictions()
+            if candidates:
+                return candidates
+            playlist = self.playlist
+            if len(playlist) < 2:
+                return []
+            next_index = (playlist.current_index + 1) % len(playlist)
+            return [playlist.slides[next_index]]
         if self._policy is None:
             return self.api.on_prediction(beat=beat)
         exclude = self.current_slide.path if self.current_slide is not None else None

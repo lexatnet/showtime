@@ -18,6 +18,10 @@ class BaseSlidesStreamComponentConfig(BaseComponentConfig):
     #: по ``pattern``/весам с правилами. ``None`` — старое поведение:
     #: плоский плейлист. Несовместима с selection-хуками и контроллером.
     queue: QueueConfig | None = None
+    #: путь к Python-модулю контроллера (доверенный код): единственный
+    #: источник выбора в этом режиме, несовместим с ``queue`` и
+    #: selection-хуками. Загружается только после согласия на код.
+    controller: str | None = None
     #: политика исполнения кода хуков; заполняется
     #: ``Config.apply_code_policy`` до создания компонента, в JSON не пишется
     code: CodePolicy | None = None

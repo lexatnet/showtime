@@ -1,4 +1,10 @@
-from marshmallow import ValidationError, fields, post_load, validates_schema
+from marshmallow import (
+    ValidationError,
+    fields,
+    post_load,
+    pre_load,
+    validates_schema,
+)
 
 from app.lib.config.component.base.schema import (
     SLIDES_STREAM_HOOK_NAMES,
@@ -19,6 +25,32 @@ class BaseSlidesStreamComponentConfigSchema(BaseComponentConfigSchema):
     # None (поле не задано) — все источники, [] — ни один, список — имена
     react_to = fields.List(fields.Str(), load_default=None, allow_none=True)
     queue = fields.Nested(QueueSchema, load_default=None, allow_none=True)
+    # путь к модулю контроллера: строка либо объект ``{"path": ...}``
+    # (вторую форму понимает загрузчик пакета до строгой схемы)
+    controller = fields.Str(load_default=None, allow_none=True)
+
+    @pre_load
+    def _normalize_controller(self, data, **kwargs):
+        """Свести объект ``{"path": ...}`` к строке пути."""
+        if not isinstance(data, dict):
+            return data
+        raw = data.get("controller")
+        if not isinstance(raw, dict):
+            return data
+        extra = sorted(set(raw) - {"path"})
+        path = raw.get("path")
+        if extra or not isinstance(path, str) or not path:
+            raise ValidationError(
+                {
+                    "controller": [
+                        "controller must be a path string or an object "
+                        "with only 'path'"
+                    ]
+                }
+            )
+        normalized = dict(data)
+        normalized["controller"] = path
+        return normalized
 
     @validates_schema
     def _validate_queue_conflicts(self, data, **kwargs):
@@ -36,6 +68,37 @@ class BaseSlidesStreamComponentConfigSchema(BaseComponentConfigSchema):
                 {
                     "hooks": [
                         "queue is incompatible with selection hooks: "
+                        f"{', '.join(conflicts)}"
+                    ]
+                }
+            )
+
+    @validates_schema
+    def _validate_controller_conflicts(self, data, **kwargs):
+        """Контроллер — единственный источник выбора рядом с ним.
+
+        ``queue`` и selection-хуки выбирают сами, контроллер тоже:
+        два источника дают две правды. ``on_after_metadata_loaded``
+        разрешён — он наблюдательный.
+        """
+        if not data.get("controller"):
+            return
+        if data.get("queue") is not None:
+            raise ValidationError(
+                {
+                    "queue": [
+                        "controller is incompatible with queue: "
+                        "two selection sources"
+                    ]
+                }
+            )
+        hooks = data.get("hooks") or {}
+        conflicts = sorted(name for name in QUEUE_SELECTION_HOOKS if name in hooks)
+        if conflicts:
+            raise ValidationError(
+                {
+                    "hooks": [
+                        "controller is incompatible with selection hooks: "
                         f"{', '.join(conflicts)}"
                     ]
                 }
