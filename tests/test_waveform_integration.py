@@ -3,7 +3,8 @@
 Проверяются оба порядка линковки (connect_components source-first и
 target-first manual connect_channel) и END STATE — канал-приёмник получил
 непустые чанки; выключение через set_waveform_enabled(False) прекращает
-поток. Синтетика (synth-источник), без реального аудио.
+поток. Синтетика (synth-источник), без реального аудио; синтез —
+paced-режим (реальный темп), иначе метки времени нефизичны.
 """
 
 import time
@@ -87,7 +88,7 @@ def _link_pair(order: str, audio: AudioStreamComponent, ui_channel):
 
 
 @pytest.mark.parametrize("order", ["source-first", "target-first"])
-def test_waveform_reaches_ui_channel(qapp, order):
+def test_waveform_reaches_ui_channel(qapp, paced_synth, order):
     audio = _make_component()
     ui_channel = AudioControlChannel(parent=None, objectName="ui/audio-control")
     try:
@@ -110,7 +111,7 @@ def test_waveform_reaches_ui_channel(qapp, order):
         ui_channel.deleteLater()
 
 
-def test_waveform_disabled_no_chunks(qapp):
+def test_waveform_disabled_no_chunks(qapp, paced_synth):
     audio = _make_component()
     ui_channel = AudioControlChannel(parent=None, objectName="ui/audio-control")
     try:
@@ -129,7 +130,7 @@ def test_waveform_disabled_no_chunks(qapp):
         ui_channel.deleteLater()
 
 
-def test_waveform_stop_stops_chunks(qapp):
+def test_waveform_stop_stops_chunks(qapp, paced_synth):
     audio = _make_component()
     ui_channel = AudioControlChannel(parent=None, objectName="ui/audio-control")
     try:
@@ -151,7 +152,7 @@ def test_waveform_stop_stops_chunks(qapp):
         ui_channel.deleteLater()
 
 
-def test_audio_component_marks_beat_origin_audio(qapp):
+def test_audio_component_marks_beat_origin_audio(qapp, paced_synth):
     """Распознанный бит уходит в beats_stream как origin=AUDIO.
 
     Различение источников нужен UI: маркер аудио-бита ставится по чанку

@@ -502,7 +502,7 @@ def test_ui_component_accepts_audio_control_channel(qapp):
         component.deleteLater()
 
 
-def test_waveform_reaches_widget_through_host(tmp_path, qapp):
+def test_waveform_reaches_widget_through_host(tmp_path, qapp, paced_synth):
     """Сквозной путь: Host с audio_stream + ui_main c waveform_info →
     END STATE: виджет получил точки волны и маркеры распознанных битов."""
     import time
@@ -582,7 +582,7 @@ def test_waveform_reaches_widget_through_host(tmp_path, qapp):
         audio.stop()
 
 
-def test_toggle_pause_starts_audio_capture(tmp_path, qapp):
+def test_toggle_pause_starts_audio_capture(tmp_path, qapp, paced_synth):
     """Пауза (Space) управляет захватом: toggle_pause → START аудио-компоненту.
 
     END STATE: после ui_comp.on_toggle_pause() воркер запущен и огибающая
