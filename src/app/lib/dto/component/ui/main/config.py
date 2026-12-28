@@ -10,6 +10,7 @@ from PySide6.QtCore import Qt
 # pylint: disable-next=no-name-in-module
 from PySide6.QtWidgets import QBoxLayout, QSizePolicy
 
+from app.lib.code_policy import CodePolicy
 from app.lib.dto.component.ui.base.config import BaseUIComponentConfig
 
 
@@ -382,6 +383,9 @@ class MainUIMainWindowConfig:
     #: раскладке пользователя. Дополняет встроенную ЙЦУКЕН. Формат:
     #: {"b": "и", "q": "й", ...} — по одной букве на пару.
     layout_map: dict[str, str] = field(default_factory=dict[str, str])
+    #: политика исполнения кода шорткатов;
+    #: заполняется ``Config.apply_code_policy`` до создания компонента
+    code: CodePolicy | None = None
 
 
 @dataclass(kw_only=True)

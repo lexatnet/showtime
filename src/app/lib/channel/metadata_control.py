@@ -43,6 +43,18 @@ class SetMetadataRequest:
     data: list[Metadata]
 
 
+@dataclass
+class GetMetadataStateRequest:
+    """Запрос состояния хранилища метаданных."""
+
+
+@dataclass
+class MetadataStateData:
+    """Состояние хранилища: пакет обмена отдаёт метаданные только для чтения."""
+
+    read_only: bool = False
+
+
 class MetadataControlChannel(BaseChannel["MetadataControlChannel"]):
     """Канал управления метаданными (Protocol.METADATA_CONTROL).
 
@@ -52,9 +64,9 @@ class MetadataControlChannel(BaseChannel["MetadataControlChannel"]):
 
     Направления сигналов:
     - SOURCE_TO_TARGET — запросы потребителей: ``signal_get_metadata``,
-      ``signal_set_metadata``, ``signal_get_all_tags``;
-    - TARGET_TO_SOURCE — ответ провайдера: ``signal_metadata``,
-      ``signal_all_tags``.
+      ``signal_set_metadata``, ``signal_get_all_tags``, ``signal_get_state``;
+    - TARGET_TO_SOURCE — ответы провайдера: ``signal_metadata``,
+      ``signal_all_tags``, ``signal_state``.
     """
 
     signal_get_all_tags = Signal(object)  # GetAllTagsRequest
@@ -62,6 +74,8 @@ class MetadataControlChannel(BaseChannel["MetadataControlChannel"]):
     signal_get_metadata = Signal(object)  # GetMetadataRequest
     signal_metadata = Signal(object)  # GetMetadataResponse
     signal_set_metadata = Signal(object)  # SetMetadataRequest
+    signal_get_state = Signal(object)  # GetMetadataStateRequest
+    signal_state = Signal(object)  # MetadataStateData
 
     signal_decl = [
         SignalDecl(
@@ -91,6 +105,18 @@ class MetadataControlChannel(BaseChannel["MetadataControlChannel"]):
             True,
             SetMetadataRequest,
         ),
+        SignalDecl(
+            "signal_get_state",
+            SignalDirection.SOURCE_TO_TARGET,
+            True,
+            GetMetadataStateRequest,
+        ),
+        SignalDecl(
+            "signal_state",
+            SignalDirection.TARGET_TO_SOURCE,
+            True,
+            MetadataStateData,
+        ),
     ]
 
     def __init__(
@@ -111,6 +137,8 @@ __all__ = [
     "GetAllTagsRequest",
     "GetMetadataRequest",
     "GetMetadataResponse",
+    "GetMetadataStateRequest",
     "MetadataControlChannel",
+    "MetadataStateData",
     "SetMetadataRequest",
 ]

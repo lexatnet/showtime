@@ -45,7 +45,7 @@ from app.lib.dto.component.ui.main.config import (
     MainUIMainWindowConfig,
     MainUIMainWindowShortcutConfig,
 )
-from app.lib.expressions import Script
+from app.lib.expressions import script_from_config
 
 logger = logging.getLogger(__name__)
 
@@ -263,7 +263,7 @@ class ShortcutEngine(QObject):
         Клавиши сопоставляются через eventFilter окна (раскладко-независимо,
         см. модульный докстринг), поэтому QShortcut не используется.
         Пользовательский layout_map расширяет таблицу раскладок.
-        Повторный вызов (применение конфига, этап A8) пересобирает дерево:
+        Повторный вызов пересобирает дерево:
         старые callback-и в узлах заменяются, дубликаты шагов не плодятся.
         """
         self._roots = {}
@@ -567,7 +567,12 @@ class ShortcutEngine(QObject):
             elif hasattr(self._window, shortcut.action):
                 return getattr(self._window, shortcut.action)
         if shortcut.script:
-            script = Script(shortcut.script)
+            # код шортката подчиняется гейту согласия: без
+            # согласия файловый скрипт не загружается, --no-scripts — никакой
+            policy = getattr(self._config, "code", None)
+            script = script_from_config(shortcut.script, policy)
+            if script is None:
+                return None
             return lambda: script.exec(context=self.script_context())
         return None
 

@@ -37,6 +37,19 @@ show program version and exit
 > open the configuration schema editor instead of running the application  
 > (see [Schema editor](../config-editor/index-en.md))
 
+`--bundle BUNDLE_PATH`:  
+> open a bundle folder instead of a config file: `config.json`,
+> `metadata.json` and slides with relative paths; the same happens when a
+> directory is passed to `-c` (see [Shareable bundle](../bundles/index-en.md))
+
+`--allow-code`:  
+> run code files of the config/bundle without asking for consent
+> (non-interactive runs); `--no-scripts` wins
+
+`--no-scripts`:  
+> run without any user scripts: inline hooks, hook files and shortcut
+> scripts are not executed
+
 `--calibrate`:  
 > measure the audio capture latency by click loopback and save the profile
 > next to the config, without opening a window; before the run and after the
@@ -54,7 +67,7 @@ The application shuts down on `Ctrl+C` in the terminal (SIGINT) at any moment: d
 ```mermaid
 flowchart LR
     CLI["Command line"]
-    ARGS["parse_args()<br/>--version, --config, --metadata, --log, --no-gui, --edit, --calibrate"]
+    ARGS["parse_args()<br/>--version, --config, --metadata, --log, --no-gui, --edit,<br/>--bundle, --allow-code, --no-scripts,<br/>--calibrate"]
     EDIT["Schema editor<br/>(--edit)"]
     CFG["config.json<br/>(--config)"]
     APP["QCoreApplication /<br/>QApplication (--gui/--no-gui)"]

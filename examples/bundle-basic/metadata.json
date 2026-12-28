@@ -1,0 +1,30 @@
+[
+  {
+    "id": "slides/s00.png",
+    "tags": [
+      "base"
+    ],
+    "rate": 0
+  },
+  {
+    "id": "slides/s01.png",
+    "tags": [
+      "promo"
+    ],
+    "rate": 3
+  },
+  {
+    "id": "slides/s02.png",
+    "tags": [
+      "base"
+    ],
+    "rate": 0
+  },
+  {
+    "id": "slides/s03.png",
+    "tags": [
+      "promo"
+    ],
+    "rate": 3
+  }
+]

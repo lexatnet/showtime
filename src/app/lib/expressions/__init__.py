@@ -7,15 +7,20 @@
 и любые имена вне контекста запрещены.
 """
 
+import logging
 import os
 from pathlib import Path
 from typing import Any, Union
+
+from app.lib.code_policy import CodePolicy
 
 from .ast_guard import (
     ScriptForbiddenNameException,
     ScriptForbiddenNodeException,
     validate_script_ast,
 )
+
+logger = logging.getLogger(__name__)
 
 __all__ = [
     "Context",
@@ -28,6 +33,7 @@ __all__ = [
     "ScriptForbiddenNameException",
     "ScriptForbiddenNodeException",
     "is_script_file",
+    "script_from_config",
     "validate_script_ast",
 ]
 
@@ -274,3 +280,29 @@ class Script:
 
         # pylint: disable-next=exec-used
         return exec(self._code, {"__builtins__": {}}, context)
+
+
+def script_from_config(definition: str, policy: CodePolicy | None = None):
+    """Собрать ``Script`` из значения конфига с учётом политики кода.
+
+    Пустое значение и запрещённый политикой скрипт дают ``None``:
+    компонент продолжает работать (декларативная часть), а исполняемый
+    код не загружается. Запрет логируется с указанием причины.
+
+    Args:
+        definition: текст inline-скрипта либо путь к ``.py``-файлу.
+        policy: политика исполнения кода; ``None`` — ограничений нет.
+
+    Returns:
+        Готовый ``Script`` либо ``None``, если исполнять нечего/нельзя.
+    """
+    if not definition:
+        return None
+    if policy is not None and not policy.allows_script(definition):
+        logger.warning(
+            "Script skipped by code policy (%s): %s",
+            policy.reason or "restricted",
+            definition,
+        )
+        return None
+    return Script(definition)

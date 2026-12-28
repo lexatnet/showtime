@@ -44,6 +44,9 @@ class ArgNamespace(Protocol):
     gui: bool
     edit: bool
     calibrate: bool
+    bundle: str | None
+    allow_code: bool
+    no_scripts: bool
 
 
 parser = argparse.ArgumentParser(
@@ -133,6 +136,39 @@ parser.add_argument(
     help=(
         "measure the audio capture latency by click loopback and save the "
         "profile next to the config file (needs a real capture source)"
+    ),
+    action="store_true",
+)
+
+parser.add_argument(
+    "--bundle",
+    type=str,
+    dest="bundle",
+    default=None,
+    help=(
+        "R|path to a shareable bundle folder (config.json + metadata.json +\n"
+        "slides); same as passing the folder to -c"
+    ),
+)
+
+parser.add_argument(
+    "--allow-code",
+    dest="allow_code",
+    default=False,
+    help=(
+        "run code files from the config/bundle without asking "
+        "(non-interactive runs); --no-scripts still wins"
+    ),
+    action="store_true",
+)
+
+parser.add_argument(
+    "--no-scripts",
+    dest="no_scripts",
+    default=False,
+    help=(
+        "run without any user scripts: hook expressions, hook files and "
+        "shortcut scripts are not executed"
     ),
     action="store_true",
 )

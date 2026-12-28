@@ -12,8 +12,15 @@ from PySide6.QtWidgets import QApplication
 from wakepy import keep
 
 from app.lib.args import ArgNamespace, parse_args
+from app.lib.config.bundle import CONFIG_NAME, is_bundle
+from app.lib.config.code_consent import (
+    CONSENT_ACCEPTED,
+    CodeConsentError,
+    resolve_code_policy,
+)
 from app.lib.config.config import Config
 from app.lib.host import Host
+from app.lib.i18n import _
 from app.lib.log import setup_logger
 from app.lib.save_pid import save_pid
 from app.ui.theme import load_theme
@@ -39,11 +46,16 @@ def _apply_ui_language(config_file_path: str) -> None:
     Ошибки чтения/валидации не прерывают запуск — дефолтный язык.
     """
     import json
+    from pathlib import Path
 
     from app.lib.i18n import set_language
 
+    path = config_file_path
+    if is_bundle(path):
+        # пакет: язык берётся из его config.json
+        path = str(Path(path) / CONFIG_NAME)
     try:
-        with open(config_file_path, encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             data = json.load(f)
         language = (data.get("ui") or {}).get("language")
         set_language(language if language is None else str(language))
@@ -143,6 +155,89 @@ def get_sigint_handler(app: QCoreApplication | QApplication, logger):
     return sigint_handler
 
 
+def _consent_asker(app: QCoreApplication | QApplication, logger):
+    """Построить интерактивный запрос согласия: диалог GUI либо терминал.
+
+    Returns:
+        Функция ``ask(text) -> bool`` либо ``None``, если спросить нечем
+        (нет GUI и stdin не терминал) — тогда гейт даст явную ошибку.
+    """
+    if isinstance(app, QApplication):
+        # pylint: disable-next=no-name-in-module
+        from PySide6.QtWidgets import QMessageBox
+
+        def ask_gui(text: str) -> bool:
+            answer = QMessageBox.question(
+                None,
+                _("Run code from this config?"),
+                text,
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            return answer == QMessageBox.StandardButton.Yes
+
+        return ask_gui
+
+    if sys.stdin is not None and sys.stdin.isatty():
+
+        def ask_terminal(text: str) -> bool:
+            print(text)
+            try:
+                answer = input("Allow? [y/N]: ")
+            except EOFError:
+                return False
+            return answer.strip().lower() in CONSENT_ACCEPTED
+
+        return ask_terminal
+
+    logger.warning("no GUI and no TTY: cannot ask for code consent")
+    return None
+
+
+def _trusted_config_dir() -> str:
+    """Каталог доверенного расположения конфига (рядом с приложением)."""
+    import os
+
+    from app.lib.args.args import default_config_path
+
+    return os.path.dirname(os.path.abspath(default_config_path))
+
+
+def apply_code_consent(
+    config: Config, args: ArgNamespace, app: QCoreApplication | QApplication, logger
+) -> None:
+    """Решить, что разрешено исполнять, и раздать решение компонентам.
+
+    Пакет всегда требует согласия; обычный конфиг — только если он
+    ссылается на кодовые файлы и лежит вне каталога установки.
+
+    Raises:
+        SystemExit: спросить нечем и флагов нет (явная ошибка, не
+            молчаливый запуск).
+    """
+    trusted = False
+    if config.bundle is None:
+        import os
+
+        trusted = os.path.dirname(
+            os.path.abspath(config.config_file_path)
+        ) == os.path.abspath(_trusted_config_dir())
+    try:
+        policy = resolve_code_policy(
+            code_files=config.code_files,
+            fingerprint=config.code_fingerprint,
+            no_scripts=getattr(args, "no_scripts", False),
+            allow_code=getattr(args, "allow_code", False),
+            trusted=trusted,
+            manifest=config.code_manifest,
+            ask=_consent_asker(app=app, logger=logger),
+        )
+    except CodeConsentError as error:
+        logger.error("%s", error.report)
+        sys.exit(2)
+    config.apply_code_policy(policy)
+
+
 def main(args: ArgNamespace) -> None:
     """Настроить логирование и запустить хост со сконфигурированными компонентами.
 
@@ -162,12 +257,18 @@ def main(args: ArgNamespace) -> None:
     _apply_ui_language(args.config_file_path)
 
     if getattr(args, "edit", False):
+        if getattr(args, "bundle", None) or is_bundle(args.config_file_path):
+            logger.error(
+                "Opening a bundle in the config editor is not supported yet: "
+                "edit config.json inside the bundle directly"
+            )
+            sys.exit(2)
         run_config_editor(args, logger)
         return
 
-    config = Config(args)
-
     app = create_app(args.gui)
+    config = Config(args)
+    apply_code_consent(config=config, args=args, app=app, logger=logger)
     # Register the SIGINT handler
     signal.signal(signal.SIGINT, get_sigint_handler(app=app, logger=logger))
     # Ctrl+C в терминале: Python-обработчик получает управление только

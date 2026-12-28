@@ -11,7 +11,9 @@ from app.lib.channel.metadata_control import (
     GetAllTagsRequest,
     GetMetadataRequest,
     GetMetadataResponse,
+    GetMetadataStateRequest,
     MetadataControlChannel,
+    MetadataStateData,
     SetMetadataRequest,
 )
 from app.lib.component.base import BaseComponent
@@ -61,7 +63,26 @@ class BaseMetadataComponent[T: BaseMetadataComponentConfig](BaseComponent[T]):
         channel.signal_get_all_tags.connect(
             lambda data: self.on_signal_metadata_get_all_tags(channel=channel, req=data)
         )
+        channel.signal_get_state.connect(
+            lambda data: self.on_signal_metadata_get_state(channel=channel, req=data)
+        )
         return channel
+
+    @property
+    def metadata_read_only(self) -> bool:
+        """Хранилище только для чтения."""
+        return False
+
+    def on_signal_metadata_get_state(
+        self, channel: MetadataControlChannel, req: GetMetadataStateRequest
+    ) -> None:
+        """Ответить на запрос состояния хранилища (read-only пакета)."""
+        del req
+        self.send(
+            channel,
+            channel.signal_state,
+            MetadataStateData(read_only=self.metadata_read_only),
+        )
 
     def on_signal_metadata_get_all_tags(
         self, channel: MetadataControlChannel, req: GetAllTagsRequest

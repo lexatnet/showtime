@@ -1,0 +1,106 @@
+{
+  "format_version": 1,
+  "components": [
+    {
+      "type": "slides_source_folder",
+      "name": "main-slides-source",
+      "path": "slides",
+      "slides_extensions": ["png"],
+      "hooks": {"on_load": ""}
+    },
+    {
+      "type": "metadata_json",
+      "name": "main-metadata",
+      "path": "metadata.json"
+    },
+    {
+      "type": "slides_stream",
+      "name": "main-slide-stream",
+      "hooks": {},
+      "queue": {
+        "seed": 1,
+        "library": {"order": "path", "shuffle": false},
+        "topics": {
+          "base": {"tags_none": ["promo"]},
+          "promo": {"tags_any": ["promo"], "rate_min": 3, "repeat": "rate"}
+        },
+        "weights": {"base": 1.0, "promo": 0.25},
+        "pattern": ["base", "base", "base", "promo"]
+      }
+    },
+    {
+      "type": "beats_stream_timeline",
+      "name": "main-beats-stream",
+      "bpm": 20,
+      "ticks_in_beat": 10,
+      "patterns": {"pattern-1": [1, 0, 0, 0]},
+      "flow": ["pattern-1"],
+      "hooks": {"on_next_beat": "", "on_next_pattern": "", "on_end": ""}
+    },
+    {
+      "type": "ui_main",
+      "name": "main-ui",
+      "main_window": {
+        "display": {
+          "scale_mode": "fit",
+          "background_color": "#000000"
+        },
+        "shortcuts": [
+          {"trigger": "Right", "action": "display_next_slide"},
+          {"trigger": "Left", "action": "display_previous_slide"},
+          {"trigger": "Space", "action": "toggle_pause"}
+        ],
+        "overlay": {
+          "widgets": [
+            {"type": "slides_stream_info", "area": "bottom-right"}
+          ],
+          "layout": {
+            "type": "grid",
+            "rows": [{"row": 0, "stretch_factor": 1}],
+            "columns": [{"column": 0, "stretch_factor": 1}],
+            "areas": [
+              {
+                "name": "bottom-right",
+                "row": 0,
+                "column": 0,
+                "layout": {"type": "vbox"}
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "connections": [
+    {
+      "protocols": ["slides_source"],
+      "sources": ["main-slides-source"],
+      "targets": ["main-slide-stream"]
+    },
+    {
+      "protocols": ["beats_stream"],
+      "sources": ["main-beats-stream"],
+      "targets": ["main-ui", "main-slide-stream"]
+    },
+    {
+      "protocols": ["beats_stream_control", "beats_stream_timeline_control"],
+      "sources": ["main-ui"],
+      "targets": ["main-beats-stream"]
+    },
+    {
+      "protocols": ["slides_stream"],
+      "sources": ["main-slide-stream"],
+      "targets": ["main-ui"]
+    },
+    {
+      "protocols": ["slides_stream_control"],
+      "sources": ["main-ui"],
+      "targets": ["main-slide-stream"]
+    },
+    {
+      "protocols": ["metadata_control"],
+      "sources": ["main-ui", "main-slide-stream"],
+      "targets": ["main-metadata"]
+    }
+  ]
+}

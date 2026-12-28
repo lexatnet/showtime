@@ -31,7 +31,9 @@ from app.lib.channel.metadata_control import (
     GetAllTagsRequest,
     GetMetadataRequest,
     GetMetadataResponse,
+    GetMetadataStateRequest,
     MetadataControlChannel,
+    MetadataStateData,
     SetMetadataRequest,
 )
 from app.lib.channel.slides_stream import (
@@ -74,8 +76,8 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
             config: DTO-конфигурация компонента.
         """
         super().__init__(parent, config=config)
-        # путь конфиг-файла и Config-объект — для записи dock-раскладки
-        # (этап A5); проставляются хостом/Components после создания
+        # путь конфиг-файла и Config-объект — для записи dock-раскладки;
+        # проставляются хостом/Components после создания
         self.config_path: str | None = None
         self._layout_save_config = None
         self._slides_stream_channel: SlidesStreamChannel | None = None
@@ -273,6 +275,7 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
             channel = MetadataControlChannel(parent=self, objectName=channel_name)
             channel.signal_metadata.connect(self.on_signal_metadata_metadata)
             channel.signal_all_tags.connect(self.on_signal_metadata_all_tags)
+            channel.signal_state.connect(self.on_signal_metadata_state)
             self._metadata_control_channel = channel
         return self._metadata_control_channel
 
@@ -456,6 +459,10 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
         """Принять все теги хранилища метаданных и передать в окно."""
         self.ui_main_window.on_all_tags(data.tags)
 
+    def on_signal_metadata_state(self, data: MetadataStateData):
+        """Принять состояние хранилища: read-only пакет запрещает запись."""
+        self.ui_main_window.metadata_read_only = data.read_only
+
     def display_next_slide(self) -> None:
         """Отправить команду показа следующего слайда."""
         self.send(
@@ -512,10 +519,16 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
             self.slides_stream_control_channel.signal_get_state,
         )
         self.load_all_tags()
+        if self.metadata_control_channel_connected:
+            self.send(
+                self.metadata_control_channel,
+                self.metadata_control_channel.signal_get_state,
+                GetMetadataStateRequest(),
+            )
         self._request_audio_waveform_if_needed()
 
     def save_layout_to_config(self) -> None:
-        """Сохранить dock-раскладку окна в конфиг-файл (закрытие окна, A5).
+        """Сохранить dock-раскладку окна в конфиг-файл.
 
         Работает только когда известен путь конфига (self.config_path) и
         у окна есть docks-секция. Ошибки не роняют завершение приложения.

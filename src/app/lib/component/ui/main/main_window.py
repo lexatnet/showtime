@@ -21,6 +21,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QDockWidget,
     QMainWindow,
+    QMessageBox,
     QStackedLayout,
     QWidget,
 )
@@ -124,15 +125,18 @@ class MainWindow(QMainWindow):
         self._dock_factory = DockFactory(self, self._overlay_factory)
         self._fullscreen_controller = FullscreenController(self)
         self._overlay_editor = OverlayEditorController(self, self._overlay_factory)
-        self._config_editor_window = None  # ConfigEditorWindow, ленивый (A8)
+        self._config_editor_window = None  # ConfigEditorWindow, ленивый
         self._shortcut_engine = ShortcutEngine(self, self, config)
         self._tags_controller = TagsController(self, logger)
         self.slide: Slide | None = None
+        #: метаданные только для чтения (пакет обмена): оценка/теги не
+        #: сохраняются, UI сообщает об этом пользователю
+        self.metadata_read_only: bool = False
         self._status = Status.IDLE
         # активный пресет раскладки (G5, UC-W11): метка в меню «Окна»
         self._active_layout_preset: str | None = None
-        # путь конфиг-файла (пробрасывается компонентом при создании окна,
-        # этап A5/A8): окно конфигурации читает файл и пишет через Save
+        # путь конфиг-файла (пробрасывается компонентом при создании окна):
+        # окно конфигурации читает файл и пишет через Save
         self.config_path: str | None = None
         # калибровка захвата: цель и живое применение даёт UI-компонент
         # (окно не знает ни про host, ни про audio_stream), геометрия диалога
@@ -142,7 +146,7 @@ class MainWindow(QMainWindow):
         )
         self.calibration_applier: Callable[[float | None], None] | None = None
         self._calibration_memo = GeometryMemo()
-        # контекстное меню (этап A8): правая кнопка на дисплее/окне
+        # контекстное меню: правая кнопка на дисплее/окне
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self.show_context_menu)
 
@@ -261,7 +265,7 @@ class MainWindow(QMainWindow):
         return base64.b64encode(payload).decode("ascii")
 
     def rebuild_overlay(self, overlay_config) -> Overlay:
-        """Пересобрать оверлей из DTO-конфига (редактор оверлея, этап A4.5).
+        """Пересобрать оверлей из DTO-конфига.
 
         Старый оверлей снимается со стека (без удаления — виджеты живут
         в реестре фабрики), новый строится фабрикой; cast-поля проброса
@@ -361,7 +365,7 @@ class MainWindow(QMainWindow):
         """True, если форма метаданных размещена (панель или оверлей).
 
         Форма, не помещённая ни в dock-панель, ни в оверлей, показывается
-        модально (этап A6); при размещении модальный вызов не срабатывает.
+        модально; при размещении модальный вызов не срабатывает.
         """
         form = self.slide_metadata_form_widget
         if form is None:
@@ -476,7 +480,7 @@ class MainWindow(QMainWindow):
         self.logger.info("overlay edit mode entered")
 
     def show_context_menu(self, pos) -> None:
-        """Контекстное меню окна (правая кнопка, этап A8).
+        """Контекстное меню окна.
 
         Args:
             pos: локальная позиция запроса меню.
@@ -503,7 +507,7 @@ class MainWindow(QMainWindow):
             self._overlay_editor.cancel()
 
     def open_config_editor(self) -> None:
-        """Открыть окно конфигурации (немодально; этап A8).
+        """Открыть окно конфигурации.
 
         Модель строится мягко: битый конфиг — пустая схема + предупреждение
         (как в run_config_editor). Изменения применяются кнопкой
@@ -544,14 +548,14 @@ class MainWindow(QMainWindow):
         editor = ConfigEditorWindow(model)
         editor.setWindowTitle(_("Schema editor (application running)"))
         editor.default_save_path = config_path
-        # типизируем динамические атрибуты редактора (см. A8-питфолл mypy)
+        # типизируем динамические атрибуты редактора
         editor.apply_to_window = self.apply_config  # type: ignore[assignment]
         editor.ensure_apply_action()
         self._config_editor_window = editor  # type: ignore[assignment]
         editor.show()
 
     def apply_config(self, data: dict) -> None:
-        """Применить конфиг из редактора к живому окну (этап A8).
+        """Применить конфиг из редактора к живому окну.
 
         Применяются только секции ui_main.main_window: overlay, docks,
         display, shortcuts. Связи и другие компоненты не трогаются
@@ -579,7 +583,7 @@ class MainWindow(QMainWindow):
             elif self.docks and self.config is not None:
                 # секции docks в новом конфиге нет: живой набор панелей и
                 # его запись не трогаем (иначе панели остались бы без
-                # конфиг-записи и A5 не сохранил бы раскладку)
+                # конфиг-записи, и раскладка не сохранилась бы)
                 main_window.docks = self.config.docks
             self.config = main_window
         # шорткаты пересобираются из обновлённого конфига окна
@@ -609,7 +613,7 @@ class MainWindow(QMainWindow):
     # --------------------------- меню панелей ---------------------------
 
     def build_docks_menu(self) -> None:
-        """Меню «Панели» (этап A10): подменю панелей, ленивое создание.
+        """Меню «Панели»: подменю панелей, ленивое создание.
 
         Меню строится и для конфига без секции docks (pics-конфиг):
         первое включение панели создаёт секцию лениво (см. ensure_docks_config),
@@ -642,7 +646,7 @@ class MainWindow(QMainWindow):
         Конфиг без секции docks (pics-конфиг: только display/shortcuts/
         overlay) — норма: меню панелей должно работать, а секция появляется
         при первом включении панели и дальше живёт как обычно (dock_state
-        пишется в неё при закрытии окна, A5).
+        пишется в неё при закрытии окна).
 
         Returns:
             Секция docks окна; None — у окна вообще нет main_window-конфига
@@ -720,7 +724,7 @@ class MainWindow(QMainWindow):
             self._sync_registry_fields()
 
     def add_tab_to_panel(self, panel_id: str, widget_type: MainUIWidgetType) -> None:
-        """Добавить вкладку-виджет в СУЩЕСТВУЮЩУЮ панель (меню панелей, A10).
+        """Добавить вкладку-виджет в СУЩЕСТВУЮЩУЮ панель.
 
         Вкладка в конфиге (docks.panels[i].tabs) и в панели синхронно;
         тип, уже размещённый в другой панели, повторно не добавляется.
@@ -745,7 +749,7 @@ class MainWindow(QMainWindow):
         self._sync_registry_fields()
 
     def remove_dock_panel(self, panel_id: str) -> None:
-        """Убрать панель целиком со всеми вкладками (меню панелей, A10).
+        """Убрать панель целиком со всеми вкладками.
 
         Панель снимается с окна и удаляется из конфига (docks.panels);
         вкладки-виджеты остаются в реестре фабрики для повторного
@@ -991,7 +995,7 @@ class MainWindow(QMainWindow):
         """Сохранить раскладку доков в конфиг-объект и эмитить сигнал выхода.
 
         dock_state/overlay_visible пишутся в self.config (DTO окна);
-        запись конфиг-файла выполняет компонент по signal_exit (этап A5).
+        запись конфиг-файла выполняет компонент по signal_exit.
 
         Args:
             event: Qt-событие закрытия.
@@ -1130,9 +1134,23 @@ class MainWindow(QMainWindow):
     def push_slide_metadata(self, data: Metadata) -> None:
         """Эмитить сигнал сохранения метаданных слайда.
 
+        В пакете обмена метаданные только для чтения: запись не уходит,
+        пользователь видит явное сообщение, а не «молча не сохранилось».
+
         Args:
             data: Метаданные для сохранения.
         """
+        if self.metadata_read_only:
+            self.logger.warning("metadata is read-only: change not saved")
+            QMessageBox.information(
+                self,
+                _("Read-only package"),
+                _(
+                    "Metadata of a shared package is read-only: "
+                    "rating and tags were not saved."
+                ),
+            )
+            return
         self.signal_set_slide_metadata.emit(data)
 
     def on_beat(self, beat: Beat) -> None:

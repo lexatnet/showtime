@@ -8,7 +8,7 @@ from app.lib.component.base import BaseComponentAPI, BaseComponentLoggerAdapter
 from app.lib.dto.component.beats_stream.beat import Beat
 from app.lib.dto.component.metadata.metadata import Metadata
 from app.lib.dto.component.slides_source.slide import Slide
-from app.lib.expressions import Context, ContextValue, Script
+from app.lib.expressions import Context, ContextValue, Script, script_from_config
 
 from .history import SHOW_HISTORY_LIMIT
 from .types.component import BaseSlidesStreamComponentProto
@@ -31,18 +31,18 @@ class BaseSlidesStreamAPI[
         """Разобрать параметры хуков из ``params``."""
         super().__init__(component=component, logger=logger, params=params)
 
-        self.on_after_metadata_loaded_script: Script | None = None
-        self.on_recept_beat_script: Script | None = None
-        self.on_prediction_script: Script | None = None
-
-        if params.get("on_recept_beat"):
-            self.on_recept_beat_script = Script(params["on_recept_beat"])
-        if params.get("on_after_metadata_loaded"):
-            self.on_after_metadata_loaded_script = Script(
-                params["on_after_metadata_loaded"]
-            )
-        if params.get("on_prediction"):
-            self.on_prediction_script = Script(params["on_prediction"])
+        # политика исполнения кода: без согласия
+        # файловые хуки не загружаются, --no-scripts отключает все
+        policy = getattr(getattr(component, "config", None), "code", None)
+        self.on_after_metadata_loaded_script: Script | None = script_from_config(
+            params.get("on_after_metadata_loaded"), policy
+        )
+        self.on_recept_beat_script: Script | None = script_from_config(
+            params.get("on_recept_beat"), policy
+        )
+        self.on_prediction_script: Script | None = script_from_config(
+            params.get("on_prediction"), policy
+        )
 
         # Статическая часть контекста: замыкания зависят только от
         # self/component и не меняются между битами. Горячий путь —

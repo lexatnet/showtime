@@ -675,3 +675,15 @@ msgstr "Позиция в библиотеке"
 
 msgid "Shown: {count}"
 msgstr "Показано: {count}"
+
+# --- пакет обмена: метаданные только для чтения (main_window.py) ---
+msgid "Read-only package"
+msgstr "Пакет только для чтения"
+
+msgid ""
+"Metadata of a shared package is read-only: rating and tags were not saved."
+msgstr ""
+"Метаданные общего пакета только для чтения: оценка и теги не сохранены."
+
+msgid "Run code from this config?"
+msgstr "Запустить код из этого конфига?"

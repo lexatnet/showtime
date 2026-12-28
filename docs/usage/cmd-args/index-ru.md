@@ -37,6 +37,19 @@
 > открыть редактор схемы конфигурации вместо запуска приложения  
 > (см. [Редактор схемы](../config-editor/index-ru.md))
 
+`--bundle BUNDLE_PATH`:  
+> открыть папку-пакет вместо файла конфига: `config.json`, `metadata.json`
+> и слайды с относительными путями; то же самое, если передать каталог
+> в `-c` (см. [Пакет для обмена](../bundles/index-ru.md))
+
+`--allow-code`:  
+> исполнить кодовые файлы конфига/пакета, не спрашивая согласия
+> (для неинтерактивного запуска); `--no-scripts` сильнее
+
+`--no-scripts`:  
+> запустить без любых пользовательских скриптов: inline-хуки, файлы хуков
+> и скрипты шорткатов не исполняются
+
 `--calibrate`:  
 > измерить задержку захвата аудио клик-лупбэком и сохранить профиль рядом
 > с конфигом, не открывая окно; до прогона и после записи печатает
@@ -54,7 +67,7 @@
 ```mermaid
 flowchart LR
     CLI["Командная строка"]
-    ARGS["parse_args()<br/>--version, --config, --metadata, --log, --no-gui, --edit, --calibrate"]
+    ARGS["parse_args()<br/>--version, --config, --metadata, --log, --no-gui, --edit,<br/>--bundle, --allow-code, --no-scripts,<br/>--calibrate"]
     EDIT["Редактор схемы<br/>(--edit)"]
     CFG["config.json<br/>(--config)"]
     APP["QCoreApplication /<br/>QApplication (--gui/--no-gui)"]

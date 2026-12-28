@@ -7,3 +7,4 @@
 * [Schema editor](config-editor/index-en.md)
 * [Hotkeys](hotkeys/index-en.md)
 * [Command line args](cmd-args/index-en.md)
+* [Shareable bundle](bundles/index-en.md)

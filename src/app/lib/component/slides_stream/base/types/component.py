@@ -6,6 +6,9 @@ from app.lib.component.slides_stream.base.history import ShowHistory
 from app.lib.component.slides_stream.base.playlist import Playlist
 from app.lib.dto.component.metadata.metadata import Metadata
 from app.lib.dto.component.slides_source.slide import Slide
+from app.lib.dto.component.slides_stream.base.config import (
+    BaseSlidesStreamComponentConfig,
+)
 
 
 class SlideMetadataCache(Protocol):
@@ -18,6 +21,11 @@ class SlideMetadataCache(Protocol):
 
 class BaseSlidesStreamComponentProto(Protocol):
     """Минимальный интерфейс компонента slides_stream для его API."""
+
+    @property
+    def config(self) -> BaseSlidesStreamComponentConfig:
+        """Конфигурация компонента (в т.ч. политика исполнения кода)."""
+        ...
 
     @property
     def slides(self) -> list[Slide]:

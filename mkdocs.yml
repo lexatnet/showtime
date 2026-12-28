@@ -68,6 +68,10 @@ nav:
           - usage/configuration/index.md
           - Русский: usage/configuration/index-ru.md
           - English: usage/configuration/index-en.md
+      - Пакет для обмена:
+          - usage/bundles/index.md
+          - Русский: usage/bundles/index-ru.md
+          - English: usage/bundles/index-en.md
       - Хоткеи:
           - usage/hotkeys/index.md
           - Русский: usage/hotkeys/index-ru.md

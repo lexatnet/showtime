@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 
+from app.lib.code_policy import CodePolicy
 from app.lib.dto.component.base import BaseComponentConfig
 from app.lib.dto.component.slides_stream.base.queue import QueueConfig
 
@@ -17,3 +18,6 @@ class BaseSlidesStreamComponentConfig(BaseComponentConfig):
     #: по ``pattern``/весам с правилами. ``None`` — старое поведение:
     #: плоский плейлист. Несовместима с selection-хуками и контроллером.
     queue: QueueConfig | None = None
+    #: политика исполнения кода хуков; заполняется
+    #: ``Config.apply_code_policy`` до создания компонента, в JSON не пишется
+    code: CodePolicy | None = None
