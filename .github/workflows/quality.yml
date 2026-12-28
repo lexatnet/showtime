@@ -15,7 +15,10 @@ env:
 
 jobs:
   quality:
-    runs-on: ubuntu-latest
+    # ubuntu-24.04, а не ubuntu-latest: в манифесте actions/python-versions
+    # для закреплённого Python 3.14.5 есть только сборки под Ubuntu 22.04 и
+    # 24.04, а setup-python не подставляет их на раннере 26.04 (ubuntu-latest).
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
