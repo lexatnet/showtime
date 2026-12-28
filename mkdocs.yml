@@ -1,8 +1,8 @@
 site_name: showtime
 site_description: PySide6 media/slideshow application
-site_url: https://fract4lex.github.io/showtime/
-repo_url: https://github.com/fract4lex/showtime
-repo_name: fract4lex/showtime
+site_url: https://lexatnet.github.io/showtime/
+repo_url: https://github.com/lexatnet/showtime
+repo_name: lexatnet/showtime
 
 # структура docs/ задаётся вручную (ниже); _tpl и служебные файлы — исключить
 exclude_docs: |

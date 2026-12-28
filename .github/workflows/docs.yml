@@ -1,0 +1,54 @@
+name: docs
+
+# Сборка сайта документации (mkdocs-material, strict) и публикация на
+# GitHub Pages через официальные actions. Pages должен быть включён на
+# источник "GitHub Actions" (Settings -> Pages).
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14.5"
+
+      # версии зафиксированы по Pipfile.lock: strict-сборка чувствительна
+      # к версии mkdocs-material
+      - name: mkdocs
+        run: pip install "mkdocs==1.6.1" "mkdocs-material==9.7.7"
+
+      - name: сборка (strict)
+        run: mkdocs build --strict
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
