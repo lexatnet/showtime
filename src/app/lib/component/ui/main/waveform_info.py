@@ -452,21 +452,21 @@ class WaveformInfo(BaseLayoutWidget):
 
         Ось времени — решётка ``_lattice``: все слои (волна, сетка, колонки,
         скобы) идут через эту функцию и стоят на одной колонке. Остаток
-        ширины (< шага) набегает одним расширенным промежутком сразу после
-        первой колонки — так волна касается обоих краёв, а все остальные
-        промежутки равны шагу.
+        ширины делится пополам между краями, поэтому промежутки между
+        колонками равны шагу, а поля по краям — меньше шага.
         """
         if count < 2:
             return rect.left()
         pitch, columns = WaveformInfo._lattice(rect, count)
-        extra = rect.width() - 1 - (columns - 1) * pitch
-        ratio = position / (count - 1)
-        column = ratio * (columns - 1)
-        if column <= 0.0:
-            return rect.left()
-        if column < 1.0:
-            return rect.left() + round(column * (extra + pitch))
-        return rect.left() + round(extra + column * pitch)
+        margin = WaveformInfo._margin(rect, pitch, columns)
+        # позиция в точках -> координата колонки того же бина, что у волны
+        column = position * columns / count
+        return rect.left() + margin + round(column * pitch)
+
+    @staticmethod
+    def _margin(rect, pitch: int, columns: int) -> int:
+        """Поле по краям решётки: половина остатка ширины (< шага)."""
+        return (rect.width() - 1 - (columns - 1) * pitch) // 2
 
     def _draw_wave(self, painter: QPainter, rect, mid_y: float, points) -> None:
         """Огибающая на всю высоту; границы виджета — максимум амплитуды.
@@ -494,18 +494,14 @@ class WaveformInfo(BaseLayoutWidget):
 
         n = len(values)
         pitch, columns = self._lattice(rect, n)
-        left = rect.left()
-        extra = rect.width() - 1 - (columns - 1) * pitch
+        left = rect.left() + self._margin(rect, pitch, columns)
         amplitude = mid_y - 1.0
         # колонка -> (пик амплитуды, перегруз): точки делятся бинами n/columns
         collapsed: list[tuple[int, float, bool]] = []
         for column in range(columns):
-            lo = (column * n) // columns
-            hi = max(lo + 1, ((column + 1) * n) // columns)
-            if n < 2 or column == 0:
-                x = left
-            else:
-                x = left + extra + column * pitch
+            lo = -(-column * n // columns)  # ceil: бин начинается с первого сэмпла
+            hi = max(lo + 1, -(-(column + 1) * n // columns))
+            x = rect.left() if n < 2 else left + column * pitch
             collapsed.append((x, max(values[lo:hi]), any(mask[lo:hi])))
 
         previous_top: QPointF | None = None

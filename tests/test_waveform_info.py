@@ -201,11 +201,12 @@ def test_overload_paints_only_exceeded_segment(widget):
     assert danger
     n = len(widget._points)
     rect = widget.rect()
-    # участок + одна колонка по краям (соединительные линии красятся по соседу)
+    pitch, _columns = widget._lattice(rect, n)
+    # участок + колонка/линия по краям (границы бинов и соединительные линии)
     first = widget._x_for_position(rect, 60.0, n)
     last = widget._x_for_position(rect, 71.0, n)
-    assert min(danger) >= first - 2
-    assert max(danger) <= last + 3
+    assert min(danger) >= first - pitch - 2
+    assert max(danger) <= last + pitch + 3
 
 
 def test_wave_strokes_same_width_integer_columns(qapp):
@@ -236,12 +237,9 @@ def test_wave_gaps_are_uniform(qapp):
             row = widget.height() // 2
             lit = _lit_columns(image, widget, row)
             pitch, columns = widget._lattice(widget.rect(), 516)
-            extra = widget.width() - 1 - (columns - 1) * pitch
             steps = [right - left for left, right in zip(lit, lit[1:])]
             assert len(lit) == columns, f"W={width}: колонок {len(lit)} != {columns}"
-            # первый промежуток шире на остаток деления, остальные — ровно шаг
-            assert steps[0] in {pitch, pitch + extra}, f"W={width}: {steps[:3]}"
-            assert set(steps[1:]) == {pitch}, f"W={width}: промежутки {set(steps[1:])}"
+            assert set(steps) == {pitch}, f"W={width}: промежутки {set(steps)}"
         finally:
             widget.deleteLater()
 
