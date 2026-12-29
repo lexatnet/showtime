@@ -293,6 +293,7 @@ Implementation consequences:
 
 - `MainWindow` owns the window state (display, status, slide metadata — the single source of truth); `MainUIComponent` reads/writes metadata directly through the window, without a duplicated store.
 - Tag/rate dialogs, tag suggestions and dialog geometry live in `TagsController` (`tags_controller.py`); pure suggestion logic is the Qt-free `TagsSuggestionsStore` (`tags/suggestions.py`).
+- Dock panels (the "Panels"/"Windows" menus, `dock_state` layout, presets, macro operations) are served by `DockLayoutController` (`dock_layout_controller.py`); the window holds it and delegates public actions, while the config DTO and the panel dict stay on the window.
 - Overlay construction from config — `OverlayFactory`; hotkeys — `ShortcutEngine` with the `ALLOWED_ACTIONS` white-list: a config `action` is resolved via `getattr` only among the allowed window methods; anything outside the list is logged as a warning and skipped.
 ## Design system and themes
 

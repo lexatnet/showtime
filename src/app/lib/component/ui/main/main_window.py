@@ -1,7 +1,5 @@
 """Главное окно приложения Showtime: отображение слайдов и статусных виджетов."""
 
-import base64
-import binascii
 import tempfile
 from contextlib import contextmanager
 from logging import Logger, LoggerAdapter, getLogger
@@ -9,7 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Iterator, List, cast
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtCore import QByteArray, Qt, Signal, Slot
+from PySide6.QtCore import Qt, Signal, Slot
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtGui import (
@@ -39,10 +37,7 @@ from app.lib.dto.component.beats_stream.phase_feedback import PhaseFeedbackData
 from app.lib.dto.component.metadata.metadata import Metadata
 from app.lib.dto.component.slides_source.slide import Slide
 from app.lib.dto.component.ui.main.config import (
-    MainUIDockArea,
-    MainUIDockPanelConfig,
     MainUIDocksConfig,
-    MainUIDockTabConfig,
     MainUIMainWindowConfig,
     MainUIWidgetType,
 )
@@ -52,8 +47,8 @@ from ..common.geometry_memo import GeometryMemo, run_dialog_with_geometry
 from .beat_info import BeatInfo
 from .bpm_info import BpmInfo
 from .display import Display
-from .dock_factory import DOCK_AREA_TO_QT, DockFactory
-from .docks_menu import fill_panels_menu, fill_windows_menu
+from .dock_factory import DockFactory
+from .dock_layout_controller import DockLayoutController
 from .form_panels import SlideMetadataForm
 from .fullscreen_controller import FullscreenController
 from .overlay import Overlay
@@ -123,6 +118,7 @@ class MainWindow(QMainWindow):
         self.overlay_visible: bool = True
         self._overlay_factory = OverlayFactory(self)
         self._dock_factory = DockFactory(self, self._overlay_factory)
+        self._dock_layout = DockLayoutController(self)
         self._fullscreen_controller = FullscreenController(self)
         self._overlay_editor = OverlayEditorController(self, self._overlay_factory)
         self._config_editor_window = None  # ConfigEditorWindow, ленивый
@@ -133,8 +129,7 @@ class MainWindow(QMainWindow):
         #: сохраняются, UI сообщает об этом пользователю
         self.metadata_read_only: bool = False
         self._status = Status.IDLE
-        # активный пресет раскладки (G5, UC-W11): метка в меню «Окна»
-        self._active_layout_preset: str | None = None
+        # активный пресет раскладки живёт в DockLayoutController
         # путь конфиг-файла (пробрасывается компонентом при создании окна):
         # окно конфигурации читает файл и пишет через Save
         self.config_path: str | None = None
@@ -159,8 +154,8 @@ class MainWindow(QMainWindow):
         """Настроить заголовок, основное представление, шорткаты и размер."""
         self.setWindowTitle(self.main_window_title)
         self.init_main_view()
-        self.build_docks_menu()
-        self.build_windows_menu()
+        self._dock_layout.build_docks_menu()
+        self._dock_layout.build_windows_menu()
 
         self._shortcut_engine.create_shortcuts()
         self.showMaximized()
@@ -197,10 +192,10 @@ class MainWindow(QMainWindow):
             self.overlay_visible = self.config.docks.overlay_visible
             # однооконный режим (G4, UC-W9): False — панели стартуют плавающими
             if not self.config.docks.single_window:
-                self.float_all_panels()
+                self._dock_layout.float_all_panels()
             # сохранённая раскладка (base64 saveState) восстанавливается
             # СТРОГО после создания всех доков — иначе панели теряются
-            self._restore_dock_state()
+            self._dock_layout.restore_dock_state()
 
         # единый реестр виджетов (оверлей + доки) -> cast-поля для проброса
         registry = self._overlay_factory.widget_registry
@@ -222,47 +217,6 @@ class MainWindow(QMainWindow):
         # стартовое состояние видимости оверлея (после заполнения реестра)
         if self._overlay is not None and not self.overlay_visible:
             self._overlay.setVisible(False)
-
-    def _restore_dock_state(
-        self, docks_config: MainUIDocksConfig | None = None
-    ) -> None:
-        """Восстановить раскладку доков из конфига (base64 saveState).
-
-        Секция передаётся аргументом: при «Применить» окно ещё держит
-        СТАРЫЙ DTO конфига, и раскладка должна браться из нового, иначе
-        применяется устаревшее расположение панелей.
-
-        Мусорный dock_state (restoreState вернул False) молча оставляет
-        дефолтную раскладку из widget-списка — конфиг не ломается.
-
-        Args:
-            docks_config: секция docks с сохраняемой раскладкой
-                (None — взять из текущего конфига окна).
-        """
-        if docks_config is None:
-            if self.config is None:
-                return
-            docks_config = self.config.docks
-            if docks_config is None:
-                return
-        dock_state = docks_config.dock_state
-        if not dock_state:
-            return
-        try:
-            raw = base64.b64decode(dock_state, validate=True)
-        except (ValueError, binascii.Error):
-            self.logger.warning("dock_state is not valid base64 — default layout kept")
-            return
-        if not self.restoreState(raw):
-            self.logger.warning("dock_state restore failed — default layout kept")
-
-    def collect_dock_state(self) -> str | None:
-        """Текущая раскладка доков: base64 saveState (None — без docks)."""
-        if not self.docks:
-            return None
-        raw = self.saveState()  # QByteArray
-        payload = bytes(QByteArray(raw).data())
-        return base64.b64encode(payload).decode("ascii")
 
     def rebuild_overlay(self, overlay_config) -> Overlay:
         """Пересобрать оверлей из DTO-конфига.
@@ -300,7 +254,7 @@ class MainWindow(QMainWindow):
         self._overlay = new_overlay
         if not self.overlay_visible:
             new_overlay.setVisible(False)
-        self._sync_registry_fields()
+        self.sync_registry_fields()
         return new_overlay
 
     def apply_overlay_config(self, overlay_config) -> None:
@@ -337,6 +291,11 @@ class MainWindow(QMainWindow):
         return self._dock_factory
 
     @property
+    def widget_registry(self) -> dict[str, Any]:
+        """Реестр инфо-виджетов оверлея и панелей (живёт дольше доков)."""
+        return self._overlay_factory.widget_registry
+
+    @property
     def fullscreen_controller(self) -> FullscreenController:
         """Контроллер полных экранов (меню «Режим показа»)."""
         return self._fullscreen_controller
@@ -357,31 +316,9 @@ class MainWindow(QMainWindow):
         if self.slide_metadata is None:
             self.logger.warning("cant tag  missing metadata")
             return
-        if self._form_shows_tags():
+        if self._dock_layout.metadata_form_placed():
             return  # панель/оверлей уже показывает форму — модальный не нужен
         self._tags_controller.show_tags_dialog(self.slide_metadata)
-
-    def _form_shows_tags(self) -> bool:
-        """True, если форма метаданных размещена (панель или оверлей).
-
-        Форма, не помещённая ни в dock-панель, ни в оверлей, показывается
-        модально; при размещении модальный вызов не срабатывает.
-        """
-        form = self.slide_metadata_form_widget
-        if form is None:
-            return False
-        dock = self.docks.get("slide_metadata_form")
-        if dock is not None:
-            # панель есть, но закрыта пользователем — модальный диалог нужен
-            return dock.isVisible()
-        # форма в оверлее: parent — AreasLayout-секция (или сам оверлей);
-        # поднимаемся до совпадения с оверлеем
-        parent = form.parentWidget()
-        while parent is not None:
-            if parent is self._overlay:
-                return True
-            parent = parent.parentWidget()
-        return False
 
     @property
     def tags_suggestions(self) -> List[str]:
@@ -579,7 +516,7 @@ class MainWindow(QMainWindow):
             if main_window.overlay is not None:
                 self.apply_overlay_config(main_window.overlay)
             if main_window.docks is not None:
-                self._apply_docks_config(main_window.docks)
+                self._dock_layout.apply_docks_config(main_window.docks)
             elif self.docks and self.config is not None:
                 # секции docks в новом конфиге нет: живой набор панелей и
                 # его запись не трогаем (иначе панели остались бы без
@@ -595,306 +532,106 @@ class MainWindow(QMainWindow):
         """Применить секцию display: обновить конфиг дисплея и переложить слайд."""
         self.display.set_display_config(display_config)
 
-    def _apply_docks_config(self, docks_config) -> None:
-        """Применить секцию docks: снос текущих панелей, построение новых.
-
-        Виджеты остаются в реестре фабрики (remove_panel их перепарентит),
-        поэтому смена набора не пересоздаёт инфо-виджеты.
-        """
-        for panel_id in list(self._dock_factory.panels):
-            self._dock_factory.remove_panel(panel_id)
-        self.docks = self._dock_factory.create_docks(docks_config)
-        self._restore_dock_state(docks_config)
-        self.overlay_visible = docks_config.overlay_visible
-        if self._overlay is not None and not self.overlay_visible:
-            self._overlay.setVisible(False)
-        self._sync_registry_fields()
-
-    # --------------------------- меню панелей ---------------------------
-
-    def build_docks_menu(self) -> None:
-        """Меню «Панели»: подменю панелей, ленивое создание.
-
-        Меню строится и для конфига без секции docks (pics-конфиг):
-        первое включение панели создаёт секцию лениво (см. ensure_docks_config),
-        иначе панели нельзя было бы включить вообще ниоткуда. Содержимое
-        пересобирается на aboutToShow — чекбоксы всегда отражают текущий
-        набор панелей и вкладок (build_docks_menu вызывается один раз).
-        """
-        if self.config is None:
-            return
-        menu = self.menuBar().addMenu(_("&Panels"))
-        menu.setObjectName("docks_menu")
-        menu.aboutToShow.connect(lambda: fill_panels_menu(self, menu))
-
-    def build_windows_menu(self) -> None:
-        """Меню «Окна» (G2): макро-операции док-панелей, только main-окно.
-
-        Действия применяются к docks_state окна (UC-W5: вернуть все,
-        UC-W6: отсоединить все, UC-W7: сбросить раскладку); раскладка
-        переживает перезапуск через dock_state (пишется при закрытии).
-        """
-        if self.config is None:
-            return
-        menu = self.menuBar().addMenu(_("&Windows"))
-        menu.setObjectName("windows_menu")
-        menu.aboutToShow.connect(lambda: fill_windows_menu(self, menu))
+    # --------------- dock-панели: действия меню (делегаты контроллера) ---------------
 
     def ensure_docks_config(self) -> MainUIDocksConfig | None:
-        """Секция docks текущего конфига, создавая её при отсутствии.
-
-        Конфиг без секции docks (pics-конфиг: только display/shortcuts/
-        overlay) — норма: меню панелей должно работать, а секция появляется
-        при первом включении панели и дальше живёт как обычно (dock_state
-        пишется в неё при закрытии окна).
+        """Секция docks текущего конфига, создавая её при отсутствии (делегат).
 
         Returns:
-            Секция docks окна; None — у окна вообще нет main_window-конфига
-            (сохранять панели некуда, вызов становится no-op).
+            Секция docks окна; None — у окна нет main_window-конфига.
         """
-        if self.config is None:
-            self.logger.debug("toggle_dock: no main_window config")
-            return None
-        if self.config.docks is None:
-            self.config.docks = MainUIDocksConfig(overlay_visible=self.overlay_visible)
-            # панели фабрика складывает в СВОЙ словарь; окно должно смотреть
-            # в тот же объект, иначе docks окна останется пустым
-            self.docks = self._dock_factory.docks
-            self.setDockNestingEnabled(True)
-        return self.config.docks
+        return self._dock_layout.ensure_docks_config()
 
     def toggle_dock(self, add: bool, widget_type: MainUIWidgetType) -> None:
-        """Добавить или убрать вкладку-виджет в/из dock-панели по меню.
-
-        Панель создаётся лениво: выбор не-размещённого типа создаёт панель
-        «<заголовок типа>» с одной вкладкой (id = type.value). Если тип уже
-        числится за существующей панелью конфига (панель ещё не построена),
-        вкладка возвращается в неё. Снятие последней вкладки удаляет панель.
-        Секция docks при необходимости создаётся лениво (ensure_docks_config).
+        """Добавить или убрать вкладку-виджет в/из dock-панели по меню (делегат).
 
         Args:
             add: True — добавить вкладку/панель, False — убрать.
             widget_type: тип инфо-виджета.
         """
-        key = widget_type.value
-        if add:
-            if key in self.docks:
-                return
-            docks_config = self.ensure_docks_config()
-            if docks_config is None:
-                return
-            panel_config = next(
-                (
-                    p
-                    for p in docks_config.panels
-                    if any(widget_type in g.widgets for g in p.tabs)
-                ),
-                None,
-            )
-            if panel_config is not None and self._dock_factory.add_tab(
-                panel_config.id, widget_type
-            ):
-                dock = self._dock_factory.panels[panel_config.id]
-                dock.setVisible(True)
-                self._sync_registry_fields()
-                return
-            if panel_config is None:
-                panel_config = MainUIDockPanelConfig(
-                    id=key,
-                    tabs=[MainUIDockTabConfig(widgets=[widget_type])],
-                    area=MainUIDockArea.RIGHT,
-                )
-                docks_config.panels.append(panel_config)
-            new_dock = self._dock_factory.add_panel(panel_config)
-            if new_dock is not None:
-                new_dock.setVisible(True)
-                self._sync_registry_fields()
-        else:
-            panel_id = self._dock_factory.panel_id_for_type(widget_type)
-            if panel_id is not None:
-                self._dock_factory.remove_tab(panel_id, widget_type)
-            # секция не создаётся ради снятия: если её и не было, записи нет
-            docks_config = self.config.docks if self.config is not None else None
-            if docks_config is not None:
-                for panel in docks_config.panels:
-                    for group in panel.tabs:
-                        group.widgets = [w for w in group.widgets if w != widget_type]
-                    panel.tabs = [g for g in panel.tabs if g.widgets]
-                docks_config.panels = [p for p in docks_config.panels if p.tabs]
-            self._sync_registry_fields()
+        self._dock_layout.toggle_dock(add, widget_type)
 
     def add_tab_to_panel(self, panel_id: str, widget_type: MainUIWidgetType) -> None:
-        """Добавить вкладку-виджет в СУЩЕСТВУЮЩУЮ панель.
-
-        Вкладка в конфиге (docks.panels[i].tabs) и в панели синхронно;
-        тип, уже размещённый в другой панели, повторно не добавляется.
+        """Добавить вкладку-виджет в существующую панель (делегат).
 
         Args:
             panel_id: id панели-контейнера.
             widget_type: тип инфо-виджета.
         """
-        if widget_type.value in self.docks:
-            return
-        docks_config = self.ensure_docks_config()
-        if docks_config is None:
-            return
-        if not self._dock_factory.add_tab(panel_id, widget_type):
-            return
-        panel = next((p for p in docks_config.panels if p.id == panel_id), None)
-        if panel is not None and not any(widget_type in g.widgets for g in panel.tabs):
-            panel.tabs.append(MainUIDockTabConfig(widgets=[widget_type]))
-        dock = self._dock_factory.panels.get(panel_id)
-        if dock is not None:
-            dock.setVisible(True)
-        self._sync_registry_fields()
+        self._dock_layout.add_tab_to_panel(panel_id, widget_type)
 
     def remove_dock_panel(self, panel_id: str) -> None:
-        """Убрать панель целиком со всеми вкладками.
-
-        Панель снимается с окна и удаляется из конфига (docks.panels);
-        вкладки-виджеты остаются в реестре фабрики для повторного
-        добавления. Вызов с неизвестным id — no-op.
+        """Убрать панель целиком со всеми вкладками (делегат).
 
         Args:
             panel_id: id панели-контейнера.
         """
-        self._dock_factory.remove_panel(panel_id)
-        docks_config = self.config.docks if self.config is not None else None
-        if docks_config is not None:
-            docks_config.panels = [p for p in docks_config.panels if p.id != panel_id]
-        self._sync_registry_fields()
-
-    # --------------------- макро-операции окон (G2, UC-W5..W7) ---------------------
-
-    def _default_panel_area(self, panel_id: str) -> Qt.DockWidgetArea:
-        """Дефолтная зона панели из конфига (None — правая, как в toggle_dock)."""
-        docks_config = self.config.docks if self.config is not None else None
-        if docks_config is not None:
-            for panel in docks_config.panels:
-                if panel.id == panel_id:
-                    return DOCK_AREA_TO_QT[panel.area]
-        return Qt.DockWidgetArea.RightDockWidgetArea
+        self._dock_layout.remove_dock_panel(panel_id)
 
     def dock_all_panels(self) -> None:
-        """«Вернуть все панели»: все плавающие панели притапливаются (UC-W5).
-
-        Панели возвращаются в дефолтные зоны конфига; dock-вкладки между
-        панелями при этом распадаются (каждая панель — сама по себе).
-        """
-        for panel_id, dock in self._dock_factory.panels.items():
-            dock.setFloating(False)
-            self.addDockWidget(self._default_panel_area(panel_id), dock)
-        self._active_layout_preset = None
+        """«Вернуть все панели»: плавающие панели притапливаются (делегат)."""
+        self._dock_layout.dock_all_panels()
 
     def float_all_panels(self) -> None:
-        """«Отсоединить все панели»: все доки становятся плавающими (UC-W6).
-
-        Позиции плавающих окон сохраняются через dock_state (saveState
-        хранит floating-геометрию; см. также G3).
-        """
-        for dock in self._dock_factory.panels.values():
-            dock.setFloating(True)
-        self._active_layout_preset = None
+        """«Отсоединить все панели»: доки становятся плавающими (делегат)."""
+        self._dock_layout.float_all_panels()
 
     def reset_dock_layout(self) -> None:
-        """«Сбросить раскладку»: dock_state очищается, панели — в дефолт (UC-W7).
-
-        Конфиг перестаёт содержать dock_state (при закрытии окна новый
-        перезапишется от дефолтной раскладки); панели перестраиваются
-        в дефолтные зоны из docks.panels, плавание снимается.
-        """
-        docks_config = self.ensure_docks_config()
-        if docks_config is None:
-            return
-        docks_config.dock_state = None
-        self.dock_all_panels()
-        self._active_layout_preset = None
+        """«Сбросить раскладку»: dock_state очищается, панели — в дефолт (делегат)."""
+        self._dock_layout.reset_dock_layout()
 
     def set_single_window_mode(self, single: bool) -> None:
-        """Чекбокс «Однооконный режим»: переключить и записать в конфиг (UC-W9).
-
-        False — все панели отсоединяются (многооконный режим, дисплей
-        свободен); True — притапливаются. Режим переживает перезапуск:
-        пишется в docks.single_window.
+        """Чекбокс «Однооконный режим» (делегат).
 
         Args:
             single: True — однооконный режим, False — многооконный.
         """
-        docks_config = self.ensure_docks_config()
-        if docks_config is None:
-            return
-        docks_config.single_window = single
-        if single:
-            self.dock_all_panels()
-        else:
-            self.float_all_panels()
-
-    # --------------------- пресеты раскладок (G5, UC-W11) ---------------------
+        self._dock_layout.set_single_window_mode(single)
 
     def save_layout_preset(self, name: str) -> None:
-        """Сохранить текущую раскладку под именем (docks.layouts).
+        """Сохранить текущую раскладку под именем (делегат).
 
         Args:
             name: имя пресета (перезапись существующего — норма).
         """
-        docks_config = self.ensure_docks_config()
-        if docks_config is None:
-            return
-        state = self.collect_dock_state()
-        if state is None:
-            return
-        docks_config.layouts[name] = state
-        self._active_layout_preset = name
+        self._dock_layout.save_layout_preset(name)
 
     def apply_layout_preset(self, name: str) -> None:
-        """Переключиться на пресет ``name`` (раскладка из docks.layouts).
-
-        Неизвестное имя / битый base64 — no-op с warning; активный
-        пресет помечается в меню (сброс макро-операциями снимает метку).
+        """Переключиться на пресет раскладки (делегат).
 
         Args:
             name: имя сохранённого пресета.
         """
-        docks_config = self.config.docks if self.config is not None else None
-        if docks_config is None:
-            return
-        state = docks_config.layouts.get(name)
-        if not state:
-            self.logger.warning("layout preset %r not found", name)
-            return
-        try:
-            raw = base64.b64decode(state, validate=True)
-        except (ValueError, binascii.Error):
-            self.logger.warning("layout preset %r: not valid base64", name)
-            return
-        if self.restoreState(raw):
-            self._active_layout_preset = name
-        else:
-            self.logger.warning("layout preset %r: restore failed", name)
-            self._active_layout_preset = None
+        self._dock_layout.apply_layout_preset(name)
 
     @property
     def active_layout_preset(self) -> str | None:
         """Имя применённого пресета (None — раскладка изменена вне пресета)."""
-        return self._active_layout_preset
+        return self._dock_layout.active_layout_preset
 
-    def _sync_registry_fields(self) -> None:
-        """Обновить cast-поля проброса после изменения набора доков.
+    def collect_dock_state(self) -> str | None:
+        """Текущая раскладка доков: base64 saveState (None — без docks, делегат)."""
+        return self._dock_layout.collect_dock_state()
 
-        Виджет числится пробрасываемым, если он размещён в dock-панели
-        ИЛИ в оверлее (общий реестр фабрики переживает удаление панели).
+    def sync_registry_fields(self) -> None:
+        """Обновить cast-поля проброса: виджеты, размещённые в панелях/оверлее.
+
+        Какие именно виджеты размещены, решает DockLayoutController (реестр
+        фабрики живёт дольше панелей); окно только присваивает свои поля.
         """
-        registry = self._overlay_factory.widget_registry
-        self.beat_info_widget = self._registry_or_none(registry, "beat_info")
-        self.bpm_info_widget = self._registry_or_none(registry, "bpm_info")
-        self.slides_stream_info_widget = self._registry_or_none(
-            registry, "slides_stream_info"
+        placed = self._dock_layout.placed_widgets()
+        self.beat_info_widget = cast(BeatInfo | None, placed.get("beat_info"))
+        self.bpm_info_widget = cast(BpmInfo | None, placed.get("bpm_info"))
+        self.slides_stream_info_widget = cast(
+            SlidesStreamInfo | None, placed.get("slides_stream_info")
         )
-        self.waveform_info_widget = self._registry_or_none(registry, "waveform_info")
-        form = self._registry_or_none(registry, "slide_metadata_form")
-        self.slide_metadata_form_widget = cast(SlideMetadataForm | None, form)
-        if form is not None and self.slide_metadata_form_widget is not None:
-            self._bind_metadata_form(self.slide_metadata_form_widget)
+        self.waveform_info_widget = cast(
+            WaveformInfo | None, placed.get("waveform_info")
+        )
+        form = cast(SlideMetadataForm | None, placed.get("slide_metadata_form"))
+        self.slide_metadata_form_widget = form
+        if form is not None:
+            self._bind_metadata_form(form)
 
     def _bind_metadata_form(self, form: SlideMetadataForm) -> None:
         """Подключить форму метаданных к окну: сохранение и подсказки тегов.
@@ -907,27 +644,6 @@ class MainWindow(QMainWindow):
         """
         form.set_save_callback(self.push_slide_metadata)
         form.set_suggestions_provider(lambda: self.tags_suggestions)
-
-    def _registry_or_none(self, registry: dict, key: str):
-        """Виджет реестра, если он реально размещён (панель или оверлей)."""
-        widget = registry.get(key)
-        if widget is None:
-            return None
-        # в dock-панели (панель существует) или в оверлее (виден в стеке)
-        if key in self.docks:
-            return widget
-        # форма/виджет в секции оверлея: поднимаемся до совпадения с оверлеем;
-        # виджет из снятого оверлея мог быть удалён C++ — защита RuntimeError
-        overlay = self._overlay
-        try:
-            parent = widget.parentWidget()
-        except RuntimeError:
-            return None
-        while parent is not None:
-            if parent is overlay:
-                return widget
-            parent = parent.parentWidget()
-        return None
 
     def resizeEvent(self, event: QResizeEvent) -> None:  # pylint: disable=invalid-name
         """Пробросить изменение размера окна в отображение слайдов.
@@ -945,42 +661,10 @@ class MainWindow(QMainWindow):
         размещена и видна (dock-панель или оверлей), снимается она, а полный
         экран остаётся. Когда формы нет, окно возвращается в развёрнутый режим.
         """
-        if self._close_slide_metadata_form():
+        if self._dock_layout.close_metadata_form():
             return
         if self._fullscreen_controller.is_fullscreen:
             self.exit_fullscreen()
-
-    def _close_slide_metadata_form(self) -> bool:
-        """Закрыть видимую форму метаданных; True — форма была закрыта.
-
-        Форма в dock-панели убирается тем же путём, что и снятие галочки в
-        меню «Панели» (:meth:`toggle_dock`): вкладка снимается, конфиг
-        обновляется, тип снова доступен в меню для возврата. Форма в оверлее
-        скрывается — конфиг не трогается, вернуть её можно редактором
-        оверлея или меню «Панели» (перенос в панель).
-
-        Returns:
-            True, если форма была видна и закрыта.
-        """
-        form = self.slide_metadata_form_widget
-        if form is None:
-            return False
-        dock = self.docks.get("slide_metadata_form")
-        if dock is not None:
-            if not dock.isVisible():
-                return False
-            self.logger.info("Esc: closing slide metadata form panel")
-            self.toggle_dock(False, MainUIWidgetType.SLIDE_METADATA_FORM)
-            return True
-        try:
-            visible = form.isVisible()
-        except RuntimeError:  # форма удалена C++ — закрывать нечего
-            return False
-        if not visible:
-            return False
-        self.logger.info("Esc: hiding slide metadata form in overlay")
-        form.setVisible(False)
-        return True
 
     def display_slide(self, slide: Slide) -> None:
         """Запомнить слайд и показать его в отображении.
@@ -994,15 +678,14 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event: QCloseEvent) -> None:  # pylint: disable=invalid-name
         """Сохранить раскладку доков в конфиг-объект и эмитить сигнал выхода.
 
-        dock_state/overlay_visible пишутся в self.config (DTO окна);
-        запись конфиг-файла выполняет компонент по signal_exit.
+        dock_state/overlay_visible пишутся в self.config (DTO окна)
+        контроллером доков; запись конфиг-файла выполняет компонент по
+        signal_exit.
 
         Args:
             event: Qt-событие закрытия.
         """
-        if self.config is not None and self.config.docks is not None:
-            self.config.docks.dock_state = self.collect_dock_state()
-            self.config.docks.overlay_visible = self.overlay_visible
+        self._dock_layout.store_dock_state()
         self.signal_exit.emit()
         return super().closeEvent(event)
 
