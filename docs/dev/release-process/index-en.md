@@ -78,8 +78,12 @@ Artifact: `dist/showtime-<tag>.windows.x64.exe`.
 The release is created through the public GitFlic REST API (`api.gitflic.ru`):
 the web UI is needed once, to create a token.
 
-1. Profile → Settings → API tokens → Create; scopes `PROJECT_READ` and
-   `PROJECT_WRITE`.
+1. Profile → Settings → API tokens → Create; scopes `PROJECT_READ`,
+   `PROJECT_WRITE` and `PROJECT_EDIT`. Creating a release is a write
+   (`PROJECT_WRITE`: with `PROJECT_EDIT` alone the request returns HTTP 403,
+   verified on a live release), while editing the description and attachments
+   is an edit (`PROJECT_EDIT`). A full release needs both, so the three-scope
+   set is the minimal working one.
 2. Put the token into `~/.config/showtime/gitflic-token` (chmod 600) or into
    the `GITFLIC_TOKEN` environment variable; it never enters the repository.
 3. The default project is `fract4lex/showtime`; another one is set with
@@ -107,8 +111,16 @@ write the description.
 
 There is no separate "publish" action: publishing is writing the description
 that lists the attachments with their sizes and `sha256`. The script builds the
-description (`git log <previous tag>..<tag>` plus the file table), sends it to
-the API and compares what the server returns with the local text.
+description (`git log <previous tag>..<tag>` grouped by Conventional Commits
+type plus the file table), sends it to the API and compares what the server
+returns with the local text.
+
+The description is built as **HTML**, not markdown: the description field is a
+GitFlic rich-text editor that stores the markup itself and collapses line
+breaks in plain text. This was verified on previous releases: one markdown
+description is wrapped in ```` ```plaintext ```` (hence shown as code), another
+has its hashes escaped. The resulting HTML is written next to the artifacts
+(`dist/release-<tag>.html`), so it can be reviewed before sending.
 
 ## Automation: scripts/release.py
 
@@ -139,8 +151,28 @@ pipenv run python scripts/release.py --tag v0.0.2-alpha --create-release --uploa
   API response are compared — this verifies the result, not the status code.
   A file rejected by the type allowlist gets HTTP 415: for `LICENSE` this is a
   warning (upload it through the web UI), for artifacts it is an error;
+- `--archive-rejected` — pack executables (windows `.exe`) into a zip before
+  the upload: the REST API rejects them as is and accepts the archive;
+- `--remove-attachment <name>` — delete a release attachment by name (a file
+  uploaded by mistake, replacing a manually uploaded one);
+- `--publish-github` — publish the release mirror on GitHub (see below);
 - `--publish-release` — write the description with the attachment table (step 7);
 - `--dry-run` — print the request plan without calling the API.
+
+Service limitation: a Windows executable cannot be attached through the REST
+API. The server detects the attachment type by content (`application/x-dosexec`
+or `application/x-msdownload`) and answers HTTP 415 — renaming the file and
+overriding `Content-Type` do not help, this was verified. The web UI form
+accepts the same files, so `--upload-artifacts` uploads the linux artifact and
+`LICENSE`, prints the `.exe` as a separate list and exits with code 1: it is
+attached manually on the release page. The `--publish-release` description
+table is built from the local files, so it is correct after the manual step.
+
+When the manual step is unacceptable (a pipeline release, for instance), there
+is `--archive-rejected`: the windows artifact is packed into
+`showtime-<version>.windows.x64.zip` before the upload, and the API accepts
+such a container. The price is an extra unpacking step for the user and a
+non-uniform release series, so the mode is off by default.
 
 Network steps go through `scripts/gitflic_api.py`, a thin REST API client on
 urllib with no external dependencies. Only the transport touches the network,
@@ -148,3 +180,38 @@ so the client is tested without calling the service (`tests/test_release.py`).
 The service limit is 500 requests per hour; a full release fits in about ten.
 
 Every step is idempotent and safe to re-run.
+
+## GitHub mirror
+
+GitFlic is the primary release channel; GitHub receives the same files and the
+same description.
+
+1. The tag is pushed to the `github` remote separately (the owner changes
+   history and remotes): `git push github v0.0.2-alpha`.
+2. The token is a fine-grained personal access token with the Contents: read
+   and write permission. In the GitHub UI:
+   1. profile picture → **Settings** → **Developer settings** (bottom of the
+      left sidebar) → **Personal access tokens** → **Fine-grained tokens** →
+      **Generate new token**;
+   2. **Resource owner** — the repository owner, **Repository access** →
+      **Only select repositories** → `showtime`;
+   3. **Permissions** → **Repository permissions** → **Contents**:
+      **Read and write** (`Metadata: Read-only` is added automatically);
+   4. **Generate token** and copy the value — it is shown only once.
+
+   The fields can be pre-filled with a link (the repository still has to be
+   selected):
+
+   ```text
+   https://github.com/settings/personal-access-tokens/new?name=showtime-release&target_name=lexatnet&expires_in=90&contents=write
+   ```
+
+   Put the token into `~/.config/showtime/github-token` (chmod 600) or into the
+   `GITHUB_TOKEN` variable.
+3. The mirror is published with the `--publish-github` step.
+
+Differences from GitFlic: there is no attachment type restriction, so the
+`.exe` uploads automatically and no manual step is needed. The step is
+idempotent: a release for the tag is reused (its description is updated), and
+assets with a matching size and `digest` are not re-uploaded. The default
+repository is `lexatnet/showtime`, overridden by the `GITHUB_REPO` variable.

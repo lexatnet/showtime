@@ -10,50 +10,33 @@ r"""Клиент публичного REST-API GitFlic: релизы и их в�
 Документация: https://docs.gitflic.ru/latest/api/release/
 """
 
-import hashlib
 import json
-import mimetypes
-import urllib.error
-import urllib.request
 import uuid as uuid_module
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
+
+if __package__:
+    from scripts.api_common import ApiError, Transport, default_transport, file_sha256, send
+else:  # запуск как scripts/... — каталог скриптов попадает в sys.path
+    from api_common import ApiError, Transport, default_transport, file_sha256, send
 
 API_URL = "https://api.gitflic.ru"
-TIMEOUT = 300.0
 
-# (method, url, headers, data) -> (status, body)
-Transport = Callable[[str, str, dict[str, str], bytes | None], tuple[int, bytes]]
-
-
-class GitFlicError(RuntimeError):
-    """Ответ API с кодом ошибки (4xx/5xx)."""
-
-    def __init__(self, status: int, url: str, body: str) -> None:
-        self.status = status
-        self.url = url
-        self.body = body
-        super().__init__(f"HTTP {status} {url}: {body.strip()[:500]}")
-
-
-def default_transport(
-    method: str, url: str, headers: dict[str, str], data: bytes | None
-) -> tuple[int, bytes]:
-    """Выполнить HTTP-запрос через urllib; коды ошибок возвращаются, не бросаются."""
-    request = urllib.request.Request(url, data=data, headers=headers, method=method)
-    try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
-            return response.status, response.read()
-    except urllib.error.HTTPError as error:
-        return error.code, error.read()
-    except urllib.error.URLError as error:
-        raise GitFlicError(0, url, f"сеть недоступна: {error.reason}") from error
+# Ошибка сервиса GitFlic — общий тип ApiError: транспорт и повторы общие
+# с клиентом GitHub (scripts/api_common.py).
+GitFlicError = ApiError
 
 
 def multipart_body(field: str, path: Path) -> tuple[bytes, str]:
-    """Собрать тело multipart/form-data с одним файлом (поле ``files``)."""
+    """Собрать тело multipart/form-data с одним файлом (поле ``files``).
+
+    Тип части всегда ``application/octet-stream``: локальный ``mime.types``
+    отдаёт для .exe ``application/x-dosexec``, и сервер отвергает такой файл
+    с HTTP 415 «неподдерживаемый медиа тип». Браузерная форма заливает те же
+    файлы как octet-stream — этот тип allowlist принимает.
+    """
     boundary = f"----showtime{uuid_module.uuid4().hex}"
-    content_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+    content_type = "application/octet-stream"
     head = (
         f"--{boundary}\r\n"
         f'Content-Disposition: form-data; name="{field}"; filename="{path.name}"\r\n'
@@ -62,15 +45,6 @@ def multipart_body(field: str, path: Path) -> tuple[bytes, str]:
     tail = f"\r\n--{boundary}--\r\n".encode()
     body = head + path.read_bytes() + tail
     return body, f"multipart/form-data; boundary={boundary}"
-
-
-def file_sha256(path: Path) -> str:
-    """SHA-256 файла (API отдаёт тот же хеш у вложения — им и сверяем)."""
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def _extract_items(payload: Any) -> list[dict[str, Any]]:
@@ -134,7 +108,7 @@ class ReleaseApi:
             content_type = "application/json"
         if content_type:
             headers["Content-Type"] = content_type
-        status, body = self.transport(method, url, headers, data)
+        status, body = send(self.transport, method, url, headers, data)
         if status >= 400:
             raise GitFlicError(status, url, body.decode(errors="replace"))
         if not body:
@@ -195,12 +169,23 @@ class ReleaseApi:
     def update_release(
         self,
         release_uuid: str,
+        tag: str,
         title: str,
         description: str,
         pre_release: bool = False,
     ) -> dict[str, Any]:
-        """Обновить название/описание/признак пререлиза."""
-        body = {"title": title, "description": description, "preRelease": pre_release}
+        """Обновить название/описание/признак пререлиза.
+
+        ``tagName`` обязателен: без него обработчик падает и шлюз отдаёт
+        502 Bad Gateway (проверено живыми запросами). Пустое имя тега
+        привязало бы релиз к несуществующей ссылке, поэтому не подставляем.
+        """
+        body = {
+            "title": title,
+            "description": description,
+            "tagName": tag,
+            "preRelease": pre_release,
+        }
         return _extract_release(self._call("PUT", f"/release/{release_uuid}", json_body=body))
 
     def upload_file(self, release_uuid: str, path: Path, field: str = "files") -> Any:

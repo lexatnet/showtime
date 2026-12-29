@@ -6,11 +6,12 @@
 """
 
 import hashlib
+import zipfile
 from pathlib import Path
 
 import pytest
 
-from scripts import gitflic_api, release
+from scripts import api_common, gitflic_api, release
 from scripts.gitflic_api import GitFlicError, ReleaseApi, multipart_body
 
 
@@ -41,6 +42,15 @@ def artifact(tmp_path, name="showtime-0.0.5.linux.x64.bin", content=b"binary-pay
 # ---------------------------------------------------------------------------
 # Клиент API
 # ---------------------------------------------------------------------------
+
+
+def test_multipart_body_uses_octet_stream_for_exe(tmp_path):
+    # локальный mime.types даёт для .exe application/x-dosexec, сервер его
+    # отвергает 415 — тип части должен быть octet-stream
+    path = artifact(tmp_path, name="showtime-0.0.5.windows.x64.exe")
+    body, _ = multipart_body("files", path)
+    assert b"Content-Type: application/octet-stream" in body
+    assert b"x-dosexec" not in body
 
 
 def test_multipart_body_has_field_filename_and_boundary(tmp_path):
@@ -114,6 +124,38 @@ def test_upload_file_uses_multipart_and_files_field(tmp_path):
     assert path.name in call["data"].decode(errors="replace")
 
 
+def test_idempotent_put_is_retried_on_gateway_error(monkeypatch):
+    monkeypatch.setattr(api_common.time, "sleep", lambda seconds: None)
+    recorder = Recorder(
+        [(502, b"<html>502</html>"), (503, b""), (200, b'{"id": "R1", "tagName": "v0.0.5"}')]
+    )
+    api = make_api(recorder)
+    updated = api.update_release("R1", tag="v0.0.5", title="v0.0.5", description="notes")
+    assert updated["id"] == "R1"
+    assert len(recorder.calls) == 3
+
+
+def test_update_release_sends_tag_name():
+    recorder = Recorder([(200, b'{"id": "R1", "tagName": "v0.0.5"}')])
+    make_api(recorder).update_release(
+        "R1", tag="v0.0.5", title="Showtime 0.0.5", description="notes"
+    )
+    body = recorder.calls[0]["data"].decode()
+    assert recorder.calls[0]["method"] == "PUT"
+    assert '"tagName": "v0.0.5"' in body
+    assert '"description": "notes"' in body
+
+
+def test_post_is_not_retried_on_gateway_error(monkeypatch):
+    monkeypatch.setattr(api_common.time, "sleep", lambda seconds: None)
+    recorder = Recorder([(502, b"<html>502</html>")])
+    api = make_api(recorder)
+    with pytest.raises(GitFlicError) as error:
+        api.create_release(tag="v0.0.5", title="v0.0.5", description="notes")
+    assert error.value.status == 502
+    assert len(recorder.calls) == 1
+
+
 def test_delete_files_sends_json_array():
     recorder = Recorder([(200, b"{}")])
     make_api(recorder).delete_files("R1", ["F1", "F2"])
@@ -136,19 +178,45 @@ def test_http_error_carries_status_and_body(tmp_path):
 # ---------------------------------------------------------------------------
 
 
-def test_release_description_has_changelog(monkeypatch):
-    monkeypatch.setattr(release, "changelog_for", lambda tag: "- abc123 feat: something")
+def test_release_description_is_html_with_groups(monkeypatch):
+    monkeypatch.setattr(
+        release,
+        "changelog_for",
+        lambda tag: "abc1234 feat: форма метаданных\ndef5678 fix: Esc в диалогах",
+    )
     text = release.release_description("v0.0.5")
-    assert text.startswith("# Release v0.0.5")
-    assert "- abc123 feat: something" in text
-    assert "## Files" not in text
+    assert text.startswith("<h2>Release v0.0.5</h2>")
+    assert "<h3>feat</h3>" in text
+    assert "<li><code>abc1234</code> форма метаданных</li>" in text
+    assert "<h3>fix</h3>" in text
+    assert "## Files" not in text and "| ---" not in text
+
+
+def test_release_description_groups_in_order(monkeypatch):
+    monkeypatch.setattr(
+        release,
+        "changelog_for",
+        lambda tag: "aaa1111 docs: доки\nbbb2222 feat: фича\nccc3333 chore: уборка",
+    )
+    text = release.release_description("v0.0.5")
+    assert text.index("<h3>feat</h3>") < text.index("<h3>docs</h3>") < text.index("<h3>chore</h3>")
+
+
+def test_release_description_escapes_markup(monkeypatch):
+    monkeypatch.setattr(
+        release, "changelog_for", lambda tag: "abc1234 fix: тег <script> и амперсанд &"
+    )
+    text = release.release_description("v0.0.5")
+    assert "<script>" not in text
+    assert "&lt;script&gt;" in text
+    assert "&amp;" in text
 
 
 def test_release_description_lists_files_with_sha256(tmp_path, monkeypatch):
-    monkeypatch.setattr(release, "changelog_for", lambda tag: "- abc123 feat: something")
+    monkeypatch.setattr(release, "changelog_for", lambda tag: "abc1234 feat: something")
     path = artifact(tmp_path)
     text = release.release_description("v0.0.5", [path])
-    assert "| file | size | sha256 |" in text
+    assert "<table>" in text and "<th>sha256</th>" in text
     assert hashlib.sha256(b"binary-payload").hexdigest() in text
     assert path.name in text
 
@@ -213,7 +281,7 @@ def test_upload_artifacts_replaces_stale_file_and_verifies_hash(tmp_path, monkey
             (200, remote_after.encode()),
         ]
     )
-    monkeypatch.setattr(release, "collect_artifacts", lambda tag: [path])
+    monkeypatch.setattr(release, "collect_artifacts", lambda tag, archive_rejected=False: [path])
     monkeypatch.setattr(release, "api_client", lambda: make_api(recorder))
 
     release.upload_artifacts("v0.0.5")
@@ -221,6 +289,23 @@ def test_upload_artifacts_replaces_stale_file_and_verifies_hash(tmp_path, monkey
     assert [call["method"] for call in recorder.calls] == ["GET", "DELETE", "POST", "GET"]
     assert recorder.calls[1]["data"].decode() == '["OLD"]'
     assert recorder.calls[2]["url"].endswith("/release/R1/file")
+
+
+def test_same_content_is_not_reuploaded(tmp_path, monkeypatch):
+    path = artifact(tmp_path)
+    digest = hashlib.sha256(b"binary-payload").hexdigest()
+    remote = (
+        '{"_embedded": {"restReleaseModelList": [{"id": "R1", "tagName": "v0.0.5", '
+        '"attachmentFiles": [{"name": "%s", "uuid": "OLD", "size": 14, '
+        '"hashSha256": "%s"}]}]}}' % (path.name, digest)
+    )
+    recorder = Recorder([(200, remote.encode()), (200, remote.encode())])
+    monkeypatch.setattr(release, "collect_artifacts", lambda tag, archive_rejected=False: [path])
+    monkeypatch.setattr(release, "api_client", lambda: make_api(recorder))
+
+    release.upload_artifacts("v0.0.5")
+
+    assert [call["method"] for call in recorder.calls] == ["GET", "GET"]
 
 
 def test_upload_artifacts_fails_when_server_hash_differs(tmp_path, monkeypatch):
@@ -236,11 +321,29 @@ def test_upload_artifacts_fails_when_server_hash_differs(tmp_path, monkeypatch):
     recorder = Recorder(
         [(200, remote_before.encode()), (200, b"{}"), (200, remote_after.encode())]
     )
-    monkeypatch.setattr(release, "collect_artifacts", lambda tag: [path])
+    monkeypatch.setattr(release, "collect_artifacts", lambda tag, archive_rejected=False: [path])
     monkeypatch.setattr(release, "api_client", lambda: make_api(recorder))
 
     with pytest.raises(SystemExit, match="sha256"):
         release.upload_artifacts("v0.0.5")
+
+
+def test_artifact_rejected_by_allowlist_requires_manual_upload(tmp_path, monkeypatch):
+    path = artifact(tmp_path, name="showtime-0.0.5.windows.x64.exe")
+    remote_before = (
+        '{"_embedded": {"restReleaseModelList": [{"id": "R1", "tagName": "v0.0.5", '
+        '"attachmentFiles": []}]}}'
+    )
+    remote_after = remote_before  # отвергнутый файл во вложениях не появляется
+    recorder = Recorder(
+        [(200, remote_before.encode()), (415, b"{}"), (200, remote_after.encode())]
+    )
+    monkeypatch.setattr(release, "collect_artifacts", lambda tag, archive_rejected=False: [path])
+    monkeypatch.setattr(release, "api_client", lambda: make_api(recorder))
+
+    with pytest.raises(SystemExit) as exit_info:
+        release.upload_artifacts("v0.0.5")
+    assert exit_info.value.code == 1
 
 
 def test_license_rejected_by_allowlist_is_warning(tmp_path, monkeypatch):
@@ -253,7 +356,9 @@ def test_license_rejected_by_allowlist_is_warning(tmp_path, monkeypatch):
     recorder = Recorder(
         [(200, remote_before.encode()), (415, b"{}"), (200, remote_after.encode())]
     )
-    monkeypatch.setattr(release, "collect_artifacts", lambda tag: [license_path])
+    monkeypatch.setattr(
+        release, "collect_artifacts", lambda tag, archive_rejected=False: [license_path]
+    )
     monkeypatch.setattr(release, "api_client", lambda: make_api(recorder))
 
     release.upload_artifacts("v0.0.5")  # не должно бросить SystemExit
@@ -287,6 +392,45 @@ def test_dry_run_touches_no_network(monkeypatch, capsys):
     assert "DRY-RUN" in capsys.readouterr().out
 
 
+def test_archive_executable_wraps_pe_with_same_inner_name(tmp_path):
+    exe = artifact(tmp_path, name="showtime-0.0.5.windows.x64.exe")
+    packed = release.archive_executable(exe)
+    assert packed.name == "showtime-0.0.5.windows.x64.zip"
+    with zipfile.ZipFile(packed) as archive:
+        assert archive.namelist() == [exe.name]
+        assert archive.read(exe.name) == exe.read_bytes()
+
+
+def test_archiving_replaces_only_pe_artifacts(tmp_path):
+    lin = artifact(tmp_path, name="showtime-0.0.5.linux.x64.bin", content=b"\x7fELF-payload")
+    exe = artifact(tmp_path, name="showtime-0.0.5.windows.x64.exe", content=b"MZ\x90\x00payload")
+    license_file = tmp_path / "LICENSE"
+    license_file.write_text("GPL-3.0 text", encoding="utf-8")
+
+    paths = release.apply_archiving([lin, exe, license_file])
+
+    assert lin in paths and license_file in paths
+    assert exe not in paths
+    assert [path.name for path in paths if path.name.endswith(".zip")] == [
+        "showtime-0.0.5.windows.x64.zip"
+    ]
+
+
+def test_remove_attachment_deletes_by_name(tmp_path, monkeypatch):
+    remote = (
+        '{"_embedded": {"restReleaseModelList": [{"id": "R1", "tagName": "v0.0.5", '
+        '"attachmentFiles": [{"name": "probe.zip", "uuid": "F1"}]}]}}'
+    )
+    after = '{"id": "R1", "tagName": "v0.0.5", "attachmentFiles": []}'
+    recorder = Recorder([(200, remote.encode()), (200, b"{}"), (200, after.encode())])
+    monkeypatch.setattr(release, "api_client", lambda: make_api(recorder))
+
+    release.remove_attachment("v0.0.5", "probe.zip")
+
+    assert [call["method"] for call in recorder.calls] == ["GET", "DELETE", "GET"]
+    assert recorder.calls[1]["data"].decode() == '["F1"]'
+
+
 def test_human_size():
     assert release.human_size(512) == "512 B"
     assert release.human_size(1536) == "1.5 KiB"
@@ -299,11 +443,11 @@ def test_client_module_exposes_documented_base_url():
 
 def test_transport_wraps_network_error(monkeypatch):
     def fail(*args, **kwargs):
-        raise gitflic_api.urllib.error.URLError("boom")
+        raise api_common.urllib.error.URLError("boom")
 
-    monkeypatch.setattr(gitflic_api.urllib.request, "urlopen", fail)
+    monkeypatch.setattr(api_common.urllib.request, "urlopen", fail)
     with pytest.raises(GitFlicError, match="сеть недоступна"):
-        gitflic_api.default_transport("GET", "https://x", {}, None)
+        api_common.default_transport("GET", "https://x", {}, None)
 
 
 def test_main_explains_token_problem(monkeypatch):
