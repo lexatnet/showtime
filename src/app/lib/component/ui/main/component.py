@@ -68,18 +68,18 @@ if TYPE_CHECKING:
 class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
     """UI-компонент: держит главное окно и каналы, связывает их между собой."""
 
-    def __init__(self, /, parent, *, component_config) -> None:
+    def __init__(self, /, parent, *, component_config, app_config=None) -> None:
         """Инициализировать каналы окна и показать главное окно.
 
         Args:
             parent: QObject-родитель (хост).
             component_config: DTO-конфигурация компонента.
+            app_config: конфиг приложения — путь к файлу и запись
+                dock-раскладки; ``None`` — компонент создан вне хоста.
         """
-        super().__init__(parent, component_config=component_config)
-        # путь конфиг-файла и Config-объект — для записи dock-раскладки;
-        # проставляются хостом/Components после создания
-        self.config_path: str | None = None
-        self._layout_save_config = None
+        super().__init__(
+            parent, component_config=component_config, app_config=app_config
+        )
         self._slides_stream_channel: SlidesStreamChannel | None = None
         self._slides_stream_control_channel: SlidesStreamControlChannel | None = None
         self._beats_stream_channel: BeatsStreamChannel | None = None
@@ -313,8 +313,17 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
             # к чужим компонентам), принятое значение применяется тут же
             mw.calibration_provider = self.calibration_target
             mw.calibration_applier = self.apply_capture_latency
+            # путь конфиг-файла: окно конфигурации читает файл и пишет Save
+            mw.config_path = self.config_path
             self._ui_main_window = mw
         return self._ui_main_window
+
+    @property
+    def config_path(self) -> str | None:
+        """Путь конфиг-файла приложения (производное от ``app_config``)."""
+        if self.app_config is None:
+            return None
+        return self.app_config.config_file_path
 
     def on_exit_request(self) -> None:
         """Запросить завершение у хоста (``signal_exit`` без payload)."""
@@ -532,25 +541,26 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
     def save_layout_to_config(self) -> None:
         """Сохранить dock-раскладку окна в конфиг-файл.
 
-        Работает только когда известен путь конфига (self.config_path) и
-        у окна есть docks-секция. Ошибки не роняют завершение приложения.
+        Работает только когда компоненту передан конфиг приложения и у
+        окна есть docks-секция. Ошибки не роняют завершение приложения.
         """
-        config_path = self.config_path
-        if not config_path:
+        config = self.app_config
+        if config is None:
+            self.logger.warning("config file access not wired — layout not saved")
             return
         window = self.ui_main_window
         if window.config is None or window.config.docks is None:
             return
         docks = window.config.docks
-        config = getattr(self, "_layout_save_config", None)
-        if config is None:
-            self.logger.warning("config file access not wired — layout not saved")
-            return
         config.save_docks_layout(
             component_name=self.name,
             dock_state=docks.dock_state,
             overlay_visible=docks.overlay_visible,
         )
+
+    def on_application_exit(self) -> None:
+        """Сохранить dock-раскладку окна: хост о раскладке не знает."""
+        self.save_layout_to_config()
 
     def _request_audio_waveform_if_needed(self) -> None:
         """Есть виджет осциллограммы — включить передачу огибающей у источника."""

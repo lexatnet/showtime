@@ -157,15 +157,16 @@ class TestComponentLayoutSave:
             component_config=_load_ui_config(
                 {"docks": {"widgets": [{"type": "bpm_info", "area": "left"}]}}
             ),
+            app_config=config,  # type: ignore[arg-type]
         )
-        ui.config_path = config.config_file_path
-        ui._layout_save_config = config  # type: ignore[assignment]
+        assert ui.config_path == config.config_file_path
 
         window = ui.ui_main_window
+        assert window.config_path == config.config_file_path
         window.docks["bpm_info"].setFloating(True)
         window.close()  # closeEvent: dock_state -> DTO
 
-        ui.save_layout_to_config()  # вызов Host.on_exit (duck-typing)
+        ui.on_application_exit()  # вызов Host.on_exit
         docks = _read_docks(path)
         assert docks["dock_state"] is not None
         assert len(docks["dock_state"]) > 10

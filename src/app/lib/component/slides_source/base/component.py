@@ -17,8 +17,10 @@ T = TypeVar("T")
 
 
 class BaseSlidesSourceComponent[T: BaseSlidesSourceComponentConfig](BaseComponent[T]):
-    def __init__(self, /, parent=..., *, component_config=...) -> None:
-        super().__init__(parent, component_config=component_config)
+    def __init__(self, /, parent=..., *, component_config=..., app_config=...) -> None:
+        super().__init__(
+            parent, component_config=component_config, app_config=app_config
+        )
         self._slides_source_channel: SlidesSourceChannel | None = None
 
     def connect_channel(self, role: ConnectionRole, channel) -> bool:

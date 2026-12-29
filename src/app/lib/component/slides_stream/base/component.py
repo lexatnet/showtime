@@ -1,5 +1,5 @@
 import logging
-from typing import TypeVar
+from typing import TYPE_CHECKING, TypeVar
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import QObject
@@ -55,12 +55,24 @@ from .metadata_index import MetadataIndex
 from .playlist import Playlist
 from .queue_policy import PREDICTION_TOP_K, QueuePolicy, Selection
 
+if TYPE_CHECKING:
+    from app.lib.config import Config
+
 T = TypeVar("T")
 
 
 class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponent[T]):
-    def __init__(self, /, parent: QObject | None, *, component_config: T) -> None:
-        super().__init__(parent, component_config=component_config)
+    def __init__(
+        self,
+        /,
+        parent: QObject | None,
+        *,
+        component_config: T,
+        app_config: "Config | None" = None,
+    ) -> None:
+        super().__init__(
+            parent, component_config=component_config, app_config=app_config
+        )
         self._beats_stream_channel: BeatsStreamChannel | None = None
         self._slides_source_channel: SlidesSourceChannel | None = None
         self._slides_stream_channel: SlidesStreamChannel | None = None
@@ -534,6 +546,10 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
         """Остановка компонента: контроллер получает событие ``stop``."""
         if self._controller is not None:
             self._controller.dispatch_stop()
+
+    def on_application_exit(self) -> None:
+        """Отправить контроллеру событие stop: приложение завершается."""
+        self.stop()
 
     def set_slides(self, slides: list[Slide]) -> None:
         """Заменить библиотеку слайдов.

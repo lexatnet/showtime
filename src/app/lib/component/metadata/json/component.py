@@ -12,8 +12,10 @@ from .metadata_provider import MetadataProvider
 
 
 class JsonMetadataComponent(BaseMetadataComponent[JsonMetadataComponentConfig]):
-    def __init__(self, /, parent=..., *, component_config=...):
-        super().__init__(parent=parent, component_config=component_config)
+    def __init__(self, /, parent=..., *, component_config=..., app_config=...):
+        super().__init__(
+            parent=parent, component_config=component_config, app_config=app_config
+        )
         self.provider = self.load(file_path=self.component_config.path)
         self._loaded_mtime = self._file_mtime()
 

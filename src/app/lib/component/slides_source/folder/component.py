@@ -28,8 +28,10 @@ class FolderSlidesSourceComponent(
     прогона отбрасывается.
     """
 
-    def __init__(self, /, parent=..., *, component_config=...) -> None:
-        super().__init__(parent=parent, component_config=component_config)
+    def __init__(self, /, parent=..., *, component_config=..., app_config=...) -> None:
+        super().__init__(
+            parent=parent, component_config=component_config, app_config=app_config
+        )
         self._load_generation = 0
 
     def on_signal_slides_source_get_state(self) -> None:

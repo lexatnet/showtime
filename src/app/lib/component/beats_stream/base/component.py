@@ -20,8 +20,10 @@ T = TypeVar("T")
 
 
 class BaseBeatsStreamComponent[T: BaseComponentConfig](BaseComponent[T]):
-    def __init__(self, /, parent=..., *, component_config=...) -> None:
-        super().__init__(parent, component_config=component_config)
+    def __init__(self, /, parent=..., *, component_config=..., app_config=...) -> None:
+        super().__init__(
+            parent, component_config=component_config, app_config=app_config
+        )
         self._beats_stream_channel: BeatsStreamChannel | None = None
         self._beats_stream_control_channel: BeatsStreamControlChannel | None = None
 

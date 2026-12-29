@@ -6,7 +6,7 @@
 """
 
 import logging
-from typing import Any, Generic, MutableMapping, TypeVar
+from typing import TYPE_CHECKING, Any, Generic, MutableMapping, TypeVar
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import QObject
@@ -22,6 +22,11 @@ from app.lib.channel.metrics import record_sent
 from app.lib.dto.component.base import BaseComponentConfig
 from app.lib.dto.connection.envelope import wrap
 from app.lib.dto.connection.protocol import Protocol
+
+if TYPE_CHECKING:
+    # только для аннотации: импорт app.lib.config в базе компонентов
+    # развернул бы зависимости снизу вверх и дал цикл
+    from app.lib.config import Config
 
 logger = logging.getLogger(__name__)
 
@@ -122,9 +127,25 @@ class BaseComponent(QObject, Generic[T]):
     превращая «молча потерянный сигнал» в диагностируемую ошибку.
     """
 
-    def __init__(self, /, parent: QObject | None, *, component_config: T) -> None:
+    def __init__(
+        self,
+        /,
+        parent: QObject | None,
+        *,
+        component_config: T,
+        app_config: "Config | None" = None,
+    ) -> None:
+        """Создать компонент.
+
+        Args:
+            parent: QObject-родитель (хост).
+            component_config: DTO-конфигурация компонента.
+            app_config: конфиг приложения (файл, секции); ``None`` —
+                компонент создан вне хоста (тесты).
+        """
         super().__init__(parent, objectName=component_config.name)
         self.component_config = component_config
+        self.app_config = app_config
         self.name = component_config.name
         self.logger = BaseComponentLoggerAdapter(
             logger=logger,
@@ -217,6 +238,15 @@ class BaseComponent(QObject, Generic[T]):
 
     def on_signal_host_connected(self) -> None:
         """Хук после подключения к хосту; по умолчанию ничего не делает."""
+
+    def on_application_exit(self) -> None:
+        """Приложение завершается: довести свои дела и освободить ресурсы.
+
+        Хост вызывает хук при любом завершении (``signal_exit``,
+        ``aboutToQuit``). По умолчанию ничего не делает: остановка
+        активности (``stop()``) — доменная операция компонента и
+        переопределяется каждым, у кого она есть.
+        """
 
 
 __all__ = ["BaseComponent"]

@@ -26,19 +26,11 @@ class Components:
             component_config.type
         ].component_class()
         logger.info("component config %s.", component_config)
-        component = klass(parent=self.host, component_config=component_config)
-        # ui_main: проброс пути и Config-объекта для записи dock-раскладки;
-        # проверка duck-typing'ом (hasattr), не по типу
-        if hasattr(component, "config_path"):
-            # осознанная инъекция duck-typing'ом: config_path/_layout_save_config
-            # живут не на всех компонентах, публичного API для этого нет
-            component.config_path = self.host.config.config_file_path  # type: ignore[attr-defined]  # pylint: disable=protected-access
-            component._layout_save_config = self.host.config  # type: ignore[attr-defined]  # pylint: disable=protected-access
-            # окно уже создано в __init__ (ui_main_window.show()) — проброс
-            # пути и в окно: контекстное меню/окно конфигурации читают файл
-            window = getattr(component, "_ui_main_window", None)
-            if window is not None:
-                window.config_path = component.config_path
+        component = klass(
+            parent=self.host,
+            component_config=component_config,
+            app_config=self.host.config,
+        )
         logger.info("component %s created.", component_config.name)
         return component
 

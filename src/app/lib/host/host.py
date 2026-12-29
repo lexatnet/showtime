@@ -81,18 +81,11 @@ class Host(QObject):
         # завершить процесс после app.quit(): не-daemon QThread держит
         # интерпретатор — останавливаем их явно. Слот вызывается и из
         # aboutToQuit (см. __init__), так что app.quit() здесь идемпотентен
+        # один хук на компонент: компонент сам решает, что значит
+        # «подготовиться к выключению» (остановить потоки, сохранить
+        # раскладку) — хост не перечисляет его возможности
         for component in self.components:
-            stop = getattr(component, "stop", None)
-            if callable(stop):
-                try:
-                    stop()
-                except Exception:  # pylint: disable=broad-exception-caught
-                    logger.exception("stop failed on %s", component.objectName())
-            # ui_main: раскладка dock-панелей в конфиг-файл —
-            # ДО остановки, окно ещё живо; ошибки не роняют выход
-            save_layout = getattr(component, "save_layout_to_config", None)
-            if callable(save_layout):
-                try:
-                    save_layout()
-                except Exception:  # pylint: disable=broad-exception-caught
-                    logger.exception("layout save failed on %s", component.objectName())
+            try:
+                component.on_application_exit()
+            except Exception:  # pylint: disable=broad-exception-caught
+                logger.exception("exit hook failed on %s", component.objectName())

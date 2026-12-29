@@ -73,8 +73,10 @@ DEFAULT_CAPTURE_LATENCY_MS: dict[str, float] = {
 class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig]):
     """Источник битов из аудио: захват → aubio-анализ → signal_beat."""
 
-    def __init__(self, /, parent=..., *, component_config=...) -> None:
-        super().__init__(parent, component_config=component_config)
+    def __init__(self, /, parent=..., *, component_config=..., app_config=...) -> None:
+        super().__init__(
+            parent, component_config=component_config, app_config=app_config
+        )
         self._thread: QThread | None = None
         self._worker: AnalysisWorker | None = None
         self._audio_control_channel: AudioControlChannel | None = None
@@ -199,6 +201,10 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
             self._thread = None
             self._worker = None
         self.status = Status.PAUSED
+
+    def on_application_exit(self) -> None:
+        """Остановить захват и worker-поток: приложение завершается."""
+        self.stop()
 
     def _create_source(self):
         """Источник по текущему выбору: synth | pulse | wasapi."""

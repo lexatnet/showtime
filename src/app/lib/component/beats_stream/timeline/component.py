@@ -73,8 +73,10 @@ def create_pattern(name: str, pattern_config: PatternConfig, source: str = ""):
 class TimelineBeatsStreamComponent(
     BaseBeatsStreamComponent[TimelineBeatsStreamComponentConfig]
 ):
-    def __init__(self, /, parent=..., *, component_config=...) -> None:
-        super().__init__(parent, component_config=component_config)
+    def __init__(self, /, parent=..., *, component_config=..., app_config=...) -> None:
+        super().__init__(
+            parent, component_config=component_config, app_config=app_config
+        )
         self._beats_stream_timeline_control_channel: (
             BeatsStreamTimelineControlChannel | None
         ) = None
@@ -625,6 +627,10 @@ class TimelineBeatsStreamComponent(
         self.logger.info("stop")
         self.timer.stop()
         self.status = Status.PAUSED
+
+    def on_application_exit(self) -> None:
+        """Остановить таймер сетки: приложение завершается."""
+        self.stop()
 
     @property
     def status(self) -> Status:
