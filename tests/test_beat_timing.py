@@ -196,7 +196,7 @@ def _audio_config(**overrides) -> AudioStreamComponentConfig:
 def test_component_subtracts_configured_capture_latency(qapp):
     """capture_latency_ms вычитается из метки бита, payload не мутируется."""
     component = AudioStreamComponent(
-        parent=qapp, config=_audio_config(capture_latency_ms=12.5)
+        parent=qapp, component_config=_audio_config(capture_latency_ms=12.5)
     )
     timing = BeatTiming(t_beat_ns=5_000_000_000, bpm=120.0, accent=0.5)
     component._on_worker_beat_timing(  # pylint: disable=protected-access
@@ -218,7 +218,7 @@ def test_component_compensates_chunk_beat_time(qapp):
     from app.lib.dto.component.audio_stream.waveform_chunk import WaveformChunkData
 
     component = AudioStreamComponent(
-        parent=qapp, config=_audio_config(capture_latency_ms=12.5)
+        parent=qapp, component_config=_audio_config(capture_latency_ms=12.5)
     )
     chunk = WaveformChunkData(
         envelope=[0.3],
@@ -245,7 +245,7 @@ def test_component_capture_latency_default_by_source(qapp):
     expected = {"synth": 0.0, "pulse": 30.0, "wasapi": 20.0}
     for source, latency in expected.items():
         component = AudioStreamComponent(
-            parent=qapp, config=_audio_config(source=source)
+            parent=qapp, component_config=_audio_config(source=source)
         )
         assert component.capture_latency_ms == latency
         component.deleteLater()

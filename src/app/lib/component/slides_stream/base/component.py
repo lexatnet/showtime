@@ -59,8 +59,8 @@ T = TypeVar("T")
 
 
 class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponent[T]):
-    def __init__(self, /, parent: QObject | None, *, config: T) -> None:
-        super().__init__(parent, config=config)
+    def __init__(self, /, parent: QObject | None, *, component_config: T) -> None:
+        super().__init__(parent, component_config=component_config)
         self._beats_stream_channel: BeatsStreamChannel | None = None
         self._slides_source_channel: SlidesSourceChannel | None = None
         self._slides_stream_channel: SlidesStreamChannel | None = None
@@ -80,8 +80,8 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
         #: декларативная политика показа (секция ``queue``); None — плоский
         #: плейлист, поведение старых конфигов
         self._policy: QueuePolicy | None = (
-            QueuePolicy(config.queue, logger=self.logger)
-            if config.queue is not None
+            QueuePolicy(component_config.queue, logger=self.logger)
+            if component_config.queue is not None
             else None
         )
         #: кеш кандидатов предсказания: ключ (ревизия, бит, показанный слайд)
@@ -92,18 +92,18 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
         #: список слайдов запрашивается один раз (см. on_signal_slides_source_state)
         self._slides_requested = False
         self.api: BaseSlidesStreamAPI = BaseSlidesStreamAPI(
-            component=self, logger=self.logger, params=config.hooks
+            component=self, logger=self.logger, params=component_config.hooks
         )
         #: доверенный контроллер (единственный источник выбора рядом с ним);
         #: None — конфиг без контроллера либо код не разрешён политикой
         self._controller: ControllerRuntime | None = (
             load_controller(
-                config.controller,
-                policy=config.code,
+                component_config.controller,
+                policy=component_config.code,
                 component=self,
                 logger=self.logger,
             )
-            if config.controller
+            if component_config.controller
             else None
         )
         if self._controller is not None:
@@ -135,7 +135,7 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
         if role == ConnectionRole.TARGET:
             channel.connect_target_channel(self.beats_stream_channel)
             self._beats_sources += 1
-            if self._beats_sources > 1 and self.config.react_to is None:
+            if self._beats_sources > 1 and self.component_config.react_to is None:
                 self.logger.warning(
                     "beats_stream: %d sources are linked and react_to is not set "
                     "— slides react to every source; set react_to to a list of "
@@ -273,7 +273,7 @@ class BaseSlidesStreamComponent[T: BaseSlidesStreamComponentConfig](BaseComponen
 
     def _accepts_beat(self, beat: Beat) -> bool:
         """Пускает ли `react_to` бит этого источника."""
-        react_to = self.config.react_to
+        react_to = self.component_config.react_to
         if react_to is None:
             return True
         return beat.source in react_to

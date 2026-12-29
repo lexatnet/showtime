@@ -18,8 +18,8 @@ T = TypeVar("T")
 
 
 class BaseMonitorComponent[T: BaseMonitorComponentConfig](BaseComponent[T]):
-    def __init__(self, /, parent=..., *, config=...) -> None:
-        super().__init__(parent, config=config)
+    def __init__(self, /, parent=..., *, component_config=...) -> None:
+        super().__init__(parent, component_config=component_config)
         self._beats_stream_channel: BeatsStreamChannel | None = None
         self._slides_source_channel: SlidesSourceChannel | None = None
         self._slides_stream_channel: SlidesStreamChannel | None = None

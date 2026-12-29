@@ -73,15 +73,15 @@ DEFAULT_CAPTURE_LATENCY_MS: dict[str, float] = {
 class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig]):
     """Источник битов из аудио: захват → aubio-анализ → signal_beat."""
 
-    def __init__(self, /, parent=..., *, config=...) -> None:
-        super().__init__(parent, config=config)
+    def __init__(self, /, parent=..., *, component_config=...) -> None:
+        super().__init__(parent, component_config=component_config)
         self._thread: QThread | None = None
         self._worker: AnalysisWorker | None = None
         self._audio_control_channel: AudioControlChannel | None = None
         self._audio_clock_channel: AudioClockChannel | None = None
         self._status: Status = Status.PAUSED
-        self._source_name: str = self.config.source
-        self._sensitivity: float = self.config.sensitivity
+        self._source_name: str = self.component_config.source
+        self._sensitivity: float = self.component_config.sensitivity
         self._last_bpm: float = 0.0
         # последний бит с компенсированной задержкой захвата: наружу пока
         # не уходит, только диагностика
@@ -166,7 +166,7 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
         self._worker = AnalysisWorker(
             source=source,
             analyzer=analyzer,
-            beats_per_pattern=self.config.beats_per_pattern,
+            beats_per_pattern=self.component_config.beats_per_pattern,
         )
         self._thread = QThread(self)
         self._worker.moveToThread(self._thread)
@@ -204,15 +204,15 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
         """Источник по текущему выбору: synth | pulse | wasapi."""
         if self._source_name == "pulse":
             return PulseAudioMonitorSource(
-                sample_rate=self.config.sample_rate,
-                latency_msec=self.config.latency_msec,
+                sample_rate=self.component_config.sample_rate,
+                latency_msec=self.component_config.latency_msec,
             )
         if self._source_name == "wasapi":
             return WasapiLoopbackSource(
-                sample_rate=self.config.sample_rate,
-                device=self.config.device,
+                sample_rate=self.component_config.sample_rate,
+                device=self.component_config.device,
             )
-        return SynthAudioSource(bpm=self.config.synth_bpm)
+        return SynthAudioSource(bpm=self.component_config.synth_bpm)
 
     # ------------------------- worker → GUI ------------------------------
 
@@ -233,8 +233,8 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
             pattern_name="audio",
             pattern_part=PatternPart(
                 Fraction(
-                    beat_index % self.config.beats_per_pattern,
-                    self.config.beats_per_pattern,
+                    beat_index % self.component_config.beats_per_pattern,
+                    self.component_config.beats_per_pattern,
                 )
             ),
             pattern_accent=PatternAccent(accent_fraction),
@@ -314,8 +314,8 @@ class AudioStreamComponent(BaseBeatsStreamComponent[AudioStreamComponentConfig])
     @property
     def capture_latency_ms(self) -> float:
         """Эффективная задержка захвата: конфиг главнее дефолта по типу."""
-        if self.config.capture_latency_ms is not None:
-            return float(self.config.capture_latency_ms)
+        if self.component_config.capture_latency_ms is not None:
+            return float(self.component_config.capture_latency_ms)
         return DEFAULT_CAPTURE_LATENCY_MS.get(self._source_name, 0.0)
 
     def set_waveform_enabled(self, enabled: bool) -> None:

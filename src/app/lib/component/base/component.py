@@ -122,10 +122,10 @@ class BaseComponent(QObject, Generic[T]):
     превращая «молча потерянный сигнал» в диагностируемую ошибку.
     """
 
-    def __init__(self, /, parent: QObject | None, *, config: T) -> None:
-        super().__init__(parent, objectName=config.name)
-        self.config = config
-        self.name = config.name
+    def __init__(self, /, parent: QObject | None, *, component_config: T) -> None:
+        super().__init__(parent, objectName=component_config.name)
+        self.component_config = component_config
+        self.name = component_config.name
         self.logger = BaseComponentLoggerAdapter(
             logger=logger,
             extra={

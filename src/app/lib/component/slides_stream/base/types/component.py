@@ -39,7 +39,7 @@ class BaseSlidesStreamComponentProto(Protocol):
     """Минимальный интерфейс компонента slides_stream для его API."""
 
     @property
-    def config(self) -> BaseSlidesStreamComponentConfig:
+    def component_config(self) -> BaseSlidesStreamComponentConfig:
         """Конфигурация компонента (в т.ч. политика исполнения кода)."""
         ...
 

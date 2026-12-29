@@ -138,7 +138,7 @@ def _stream(qapp, hooks: dict | None = None):
     """Слайдстрим с линками; возвращает компонент и список отправленных слайдов."""
     stream = BaseSlidesStreamComponent(
         parent=qapp,
-        config=BaseSlidesStreamComponentConfig(
+        component_config=BaseSlidesStreamComponentConfig(
             type=ComponentType.SLIDES_STREAM,
             name="stream",
             hooks=hooks or {},

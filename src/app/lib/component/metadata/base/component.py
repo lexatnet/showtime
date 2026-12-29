@@ -28,8 +28,8 @@ T = TypeVar("T")
 
 class BaseMetadataComponent[T: BaseMetadataComponentConfig](BaseComponent[T]):
 
-    def __init__(self, /, parent=..., *, config=...):
-        super().__init__(parent, config=config)
+    def __init__(self, /, parent=..., *, component_config=...):
+        super().__init__(parent, component_config=component_config)
         self._metadata_control_channels = []
 
     def connect_channel(self, role: ConnectionRole, channel) -> bool:

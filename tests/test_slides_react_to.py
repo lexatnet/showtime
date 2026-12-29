@@ -56,7 +56,7 @@ def _stream(qapp, react_to, hooks=None):
     """Слайдстрим с линками; возвращает компонент и снятые сообщения."""
     stream = BaseSlidesStreamComponent(
         parent=qapp,
-        config=BaseSlidesStreamComponentConfig(
+        component_config=BaseSlidesStreamComponentConfig(
             type=ComponentType.SLIDES_STREAM,
             name="stream",
             hooks=hooks or {},

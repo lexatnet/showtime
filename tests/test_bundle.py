@@ -514,7 +514,7 @@ def test_read_only_metadata_does_not_write(tmp_path):
     before = metadata_file.read_bytes()
     component = JsonMetadataComponent(
         parent=None,
-        config=JsonMetadataComponentConfig(
+        component_config=JsonMetadataComponentConfig(
             name="meta", type="metadata_json", path=str(metadata_file), read_only=True
         ),
     )
@@ -529,7 +529,7 @@ def test_writable_metadata_saves(tmp_path):
     metadata_file.write_text("[]", encoding="utf-8")
     component = JsonMetadataComponent(
         parent=None,
-        config=JsonMetadataComponentConfig(
+        component_config=JsonMetadataComponentConfig(
             name="meta", type="metadata_json", path=str(metadata_file)
         ),
     )
@@ -544,7 +544,7 @@ def test_bundle_metadata_ids_resolve_relative_to_root(tmp_path):
     bundle = copy_example(tmp_path)
     config = Config(make_args(bundle))
     metadata = next(c for c in config.components if isinstance(c, JsonMetadataComponentConfig))
-    component = JsonMetadataComponent(parent=None, config=metadata)
+    component = JsonMetadataComponent(parent=None, component_config=metadata)
     slide = str(bundle.resolve() / "slides" / "s01.png")
     found = component.get_metadata(ids=[slide])
     assert found and found[0].tags == ["promo"]

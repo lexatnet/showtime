@@ -45,7 +45,7 @@ def _make_component(name: str = "audio1") -> AudioStreamComponent:
         source="synth",
         synth_bpm=240.0,
     )
-    component = AudioStreamComponent(parent=None, config=config)
+    component = AudioStreamComponent(parent=None, component_config=config)
     # в тесте линкуется только AUDIO_CONTROL: beats_stream-канал не готов —
     # биты никуда не идут (осциллограмма проверяется, send битов не роняет слот)
     component.beats_stream_channel.mark_linking_complete()

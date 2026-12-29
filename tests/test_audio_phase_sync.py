@@ -313,7 +313,7 @@ def test_phase_pause_resume_keeps_grid(qapp):
 
     component = TimelineBeatsStreamComponent(
         parent=qapp,
-        config=TimelineBeatsStreamComponentConfig(
+        component_config=TimelineBeatsStreamComponentConfig(
             name="tl",
             type="beats_stream_timeline",  # type: ignore[arg-type]
             bpm=SYNTH_BPM,
@@ -456,7 +456,7 @@ def test_follow_bpm_reads_as_tempo(qapp):
 
     component = TimelineBeatsStreamComponent(
         parent=qapp,
-        config=TimelineBeatsStreamComponentConfig(
+        component_config=TimelineBeatsStreamComponentConfig(
             name="tl",
             type="beats_stream_timeline",  # type: ignore[arg-type]
             bpm=TIMELINE_BPM,
@@ -661,7 +661,7 @@ def _standalone_timeline(
 
     component = TimelineBeatsStreamComponent(
         parent=qapp,
-        config=TimelineBeatsStreamComponentConfig(
+        component_config=TimelineBeatsStreamComponentConfig(
             name="tl",
             type="beats_stream_timeline",  # type: ignore[arg-type]
             bpm=bpm,
@@ -735,16 +735,16 @@ def test_tempo_applies_measured_bpm_with_clamp(qapp):
     component, received = _standalone_timeline(qapp, audio_sync="tempo")
     try:
         component.on_signal_audio_beat(BeatTiming(t_beat_ns=0, bpm=300.0, accent=0.5))
-        assert component.bpm.value == pytest.approx(component.config.bpm_max)
-        assert received["bpm_updated"] == [component.config.bpm_max]
+        assert component.bpm.value == pytest.approx(component.component_config.bpm_max)
+        assert received["bpm_updated"] == [component.component_config.bpm_max]
 
         # изменение меньше 0.3 BPM — тик-цикл не перезапускается
         component.on_signal_audio_beat(BeatTiming(t_beat_ns=0, bpm=149.9, accent=0.5))
-        assert received["bpm_updated"] == [component.config.bpm_max]
+        assert received["bpm_updated"] == [component.component_config.bpm_max]
 
         component.on_signal_audio_beat(BeatTiming(t_beat_ns=0, bpm=30.0, accent=0.5))
-        assert component.bpm.value == pytest.approx(component.config.bpm_min)
-        assert received["bpm_updated"][-1] == component.config.bpm_min
+        assert component.bpm.value == pytest.approx(component.component_config.bpm_min)
+        assert received["bpm_updated"][-1] == component.component_config.bpm_min
         # в tempo измеренный — это и есть темп: отдельного сигнала нет
         assert received["bpm_measured"] == []
     finally:

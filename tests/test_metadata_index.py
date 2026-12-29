@@ -72,7 +72,7 @@ def make_stream(qapp, queue: QueueConfig | None = None):
     """Компонент с линками каналов (без источника слайдов и провайдера)."""
     stream = BaseSlidesStreamComponent(
         parent=qapp,
-        config=BaseSlidesStreamComponentConfig(
+        component_config=BaseSlidesStreamComponentConfig(
             type=ComponentType.SLIDES_STREAM,
             name="stream",
             hooks={},
@@ -94,7 +94,7 @@ def make_wired(qapp, metadata_path, queue: QueueConfig):
     """Компонент + настоящий ``JsonMetadataComponent`` через линк канала."""
     stream = BaseSlidesStreamComponent(
         parent=qapp,
-        config=BaseSlidesStreamComponentConfig(
+        component_config=BaseSlidesStreamComponentConfig(
             type=ComponentType.SLIDES_STREAM,
             name="stream",
             hooks={},
@@ -110,7 +110,7 @@ def make_wired(qapp, metadata_path, queue: QueueConfig):
 
     provider = JsonMetadataComponent(
         parent=qapp,
-        config=JsonMetadataComponentConfig(
+        component_config=JsonMetadataComponentConfig(
             name="meta", type=ComponentType.METADATA_JSON, path=str(metadata_path)
         ),
     )
@@ -207,7 +207,7 @@ class TestRefreshTrigger:
     def test_refresh_without_metadata_channel_returns_false(self, qapp):
         stream = BaseSlidesStreamComponent(
             parent=qapp,
-            config=BaseSlidesStreamComponentConfig(
+            component_config=BaseSlidesStreamComponentConfig(
                 type=ComponentType.SLIDES_STREAM, name="stream", hooks={}
             ),
         )

@@ -17,7 +17,7 @@ def engine(qapp):
     """ShortcutEngine поверх живого окна."""
     ui = MainUIComponent(
         parent=qapp,
-        config=MainUIComponentConfig(
+        component_config=MainUIComponentConfig(
             name="ui", type="ui_main", main_window=None  # type: ignore[arg-type]
         ),
     )

@@ -76,7 +76,7 @@ def _slides_stream_component(qapp):
     cfg = BaseSlidesStreamComponentConfig(
         type=ComponentType.SLIDES_STREAM, name="stream", hooks={}
     )
-    return BaseSlidesStreamComponent(parent=qapp, config=cfg)
+    return BaseSlidesStreamComponent(parent=qapp, component_config=cfg)
 
 
 def _beats_component(qapp):
@@ -88,14 +88,14 @@ def _beats_component(qapp):
         flow=[],
         hooks={},
     )
-    return TimelineBeatsStreamComponent(parent=qapp, config=cfg)
+    return TimelineBeatsStreamComponent(parent=qapp, component_config=cfg)
 
 
 def _audio_stream_component(qapp):
     cfg = AudioStreamComponentConfig(
         type=ComponentType.AUDIO_STREAM, name="audio", source="synth"
     )
-    return AudioStreamComponent(parent=qapp, config=cfg)
+    return AudioStreamComponent(parent=qapp, component_config=cfg)
 
 
 def _slides_source_component(qapp):
@@ -106,12 +106,12 @@ def _slides_source_component(qapp):
         slides_extensions=[],
         hooks={},
     )
-    return FolderSlidesSourceComponent(parent=qapp, config=cfg)
+    return FolderSlidesSourceComponent(parent=qapp, component_config=cfg)
 
 
 def _monitor_component(qapp):
     cfg = BaseMonitorComponentConfig(type=ComponentType.MONITOR_LOGGER, name="mon")
-    return LoggerMonitorComponent(parent=qapp, config=cfg)
+    return LoggerMonitorComponent(parent=qapp, component_config=cfg)
 
 
 def _metadata_component(qapp, tmp_path):
@@ -120,7 +120,7 @@ def _metadata_component(qapp, tmp_path):
         name="meta",
         path=str(tmp_path / "meta.json"),
     )
-    return JsonMetadataComponent(parent=qapp, config=cfg)
+    return JsonMetadataComponent(parent=qapp, component_config=cfg)
 
 
 def _ui_component(qapp):
@@ -129,7 +129,7 @@ def _ui_component(qapp):
         type=ComponentType.UI_MAIN,
         main_window=None,  # type: ignore[arg-type]
     )
-    return MainUIComponent(parent=qapp, config=cfg)
+    return MainUIComponent(parent=qapp, component_config=cfg)
 
 
 _BUILDERS = {

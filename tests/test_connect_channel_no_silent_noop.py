@@ -32,13 +32,13 @@ def test_ui_get_state_request_reaches_slides_stream(qapp):
     """Полный путь: UI эмитит signal_get_state → слайдстрим отвечает state."""
     ui = MainUIComponent(
         parent=qapp,
-        config=MainUIComponentConfig(
+        component_config=MainUIComponentConfig(
             name="ui", type="ui_main", main_window=None  # type: ignore[arg-type]
         ),
     )
     stream = BaseSlidesStreamComponent(
         parent=qapp,
-        config=BaseSlidesStreamComponentConfig(
+        component_config=BaseSlidesStreamComponentConfig(
             type=ComponentType.SLIDES_STREAM, name="stream", hooks={}
         ),
     )
@@ -64,7 +64,7 @@ def test_unknown_channel_raises_on_ui_component(qapp):
     """Канал чужого протокола — исключение, а не молчаливый no-op."""
     ui = MainUIComponent(
         parent=qapp,
-        config=MainUIComponentConfig(
+        component_config=MainUIComponentConfig(
             name="ui", type="ui_main", main_window=None  # type: ignore[arg-type]
         ),
     )
@@ -88,7 +88,7 @@ def test_unknown_channel_raises_on_slides_source(qapp):
 
     comp = FolderSlidesSourceComponent(
         parent=qapp,
-        config=FolderSlidesSourceComponentConfig(
+        component_config=FolderSlidesSourceComponentConfig(
             type=ComponentType.SLIDES_SOURCE_FOLDER,
             name="src",
             path="/nonexistent",
@@ -117,7 +117,7 @@ def test_unknown_channel_raises_on_beats_component(qapp):
 
     comp = TimelineBeatsStreamComponent(
         parent=qapp,
-        config=TimelineBeatsStreamComponentConfig(
+        component_config=TimelineBeatsStreamComponentConfig(
             type=ComponentType.BEATS_STREAM_TIMELINE,
             name="beats",
             bpm=120.0,
@@ -139,7 +139,7 @@ def test_unknown_channel_raises_on_audio_stream(qapp):
 
     comp = AudioStreamComponent(
         parent=qapp,
-        config=AudioStreamComponentConfig(
+        component_config=AudioStreamComponentConfig(
             type=ComponentType.AUDIO_STREAM, name="audio", source="synth"
         ),
     )
@@ -160,7 +160,7 @@ def test_host_channel_still_accepted_via_super(qapp):
 
     comp = FolderSlidesSourceComponent(
         parent=qapp,
-        config=FolderSlidesSourceComponentConfig(
+        component_config=FolderSlidesSourceComponentConfig(
             type=ComponentType.SLIDES_SOURCE_FOLDER,
             name="src2",
             path="/nonexistent",

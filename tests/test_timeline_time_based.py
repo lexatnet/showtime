@@ -26,7 +26,7 @@ from app.lib.dto.component.beats_stream.timeline.config import (
 def _make_component(qapp, bpm: float = 600.0):  # 10 тиков в секунду
     component = TimelineBeatsStreamComponent(
         parent=qapp,
-        config=TimelineBeatsStreamComponentConfig(
+        component_config=TimelineBeatsStreamComponentConfig(
             name="bs",
             type="beats_stream_timeline",  # type: ignore[arg-type]
             bpm=bpm,

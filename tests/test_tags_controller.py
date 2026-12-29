@@ -19,7 +19,7 @@ def ui(qapp):
     """UI-компонент с окном; фиксстура держит ссылку весь тест."""
     return MainUIComponent(
         parent=None,
-        config=MainUIComponentConfig(
+        component_config=MainUIComponentConfig(
             name="ui", type="ui_main", main_window=None  # type: ignore[arg-type]
         ),
     )

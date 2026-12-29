@@ -154,7 +154,7 @@ class TestComponentLayoutSave:
 
         ui = MainUIComponent(
             parent=None,
-            config=_load_ui_config(
+            component_config=_load_ui_config(
                 {"docks": {"widgets": [{"type": "bpm_info", "area": "left"}]}}
             ),
         )
@@ -175,7 +175,7 @@ class TestComponentLayoutSave:
 
         ui = MainUIComponent(
             parent=None,
-            config=_load_ui_config({}),
+            component_config=_load_ui_config({}),
         )
         ui.save_layout_to_config()  # не роняет, ничего не пишет
         ui.deleteLater()

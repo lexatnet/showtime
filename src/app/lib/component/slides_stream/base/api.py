@@ -33,7 +33,8 @@ class BaseSlidesStreamAPI[
 
         # политика исполнения кода: без согласия
         # файловые хуки не загружаются, --no-scripts отключает все
-        policy = getattr(getattr(component, "config", None), "code", None)
+        component_config = getattr(component, "component_config", None)
+        policy = component_config.code if component_config is not None else None
         self.on_after_metadata_loaded_script: Script | None = script_from_config(
             params.get("on_after_metadata_loaded"), policy
         )

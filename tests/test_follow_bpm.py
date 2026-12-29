@@ -28,7 +28,7 @@ def make_timeline(qapp, follow_bpm: bool, bpm: float = 120.0):
         bpm_min=90.0,
         bpm_max=150.0,
     )
-    timeline = TimelineBeatsStreamComponent(parent=qapp, config=config)
+    timeline = TimelineBeatsStreamComponent(parent=qapp, component_config=config)
     # каналы должны быть слинкованы, иначе send() даёт ExceptionChannelNotReady
     link = BeatsStreamChannel(parent=qapp, objectName="link")
     timeline.connect_channel(role=ConnectionRole.SOURCE, channel=link)

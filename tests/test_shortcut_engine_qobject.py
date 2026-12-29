@@ -18,7 +18,7 @@ def test_create_shortcuts_on_live_window(qapp):
     """Живое окно: создание шорткатов + installEventFilter проходят."""
     ui = MainUIComponent(
         parent=qapp,
-        config=MainUIComponentConfig(
+        component_config=MainUIComponentConfig(
             name="ui", type="ui_main", main_window=None  # type: ignore[arg-type]
         ),
     )

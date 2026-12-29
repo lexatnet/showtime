@@ -68,14 +68,14 @@ if TYPE_CHECKING:
 class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
     """UI-компонент: держит главное окно и каналы, связывает их между собой."""
 
-    def __init__(self, /, parent, *, config) -> None:
+    def __init__(self, /, parent, *, component_config) -> None:
         """Инициализировать каналы окна и показать главное окно.
 
         Args:
             parent: QObject-родитель (хост).
-            config: DTO-конфигурация компонента.
+            component_config: DTO-конфигурация компонента.
         """
-        super().__init__(parent, config=config)
+        super().__init__(parent, component_config=component_config)
         # путь конфиг-файла и Config-объект — для записи dock-раскладки;
         # проставляются хостом/Components после создания
         self.config_path: str | None = None
@@ -298,7 +298,9 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
     def ui_main_window(self) -> MainWindow:
         """Главное окно (создаётся лениво и связывается с каналами)."""
         if self._ui_main_window is None:
-            mw = MainWindow(logger=self.logger, config=self.config.main_window)
+            mw = MainWindow(
+                logger=self.logger, config=self.component_config.main_window
+            )
             mw.signal_display_previous_slide.connect(self.display_prev_slide)
             mw.signal_display_next_slide.connect(self.display_next_slide)
             mw.signal_exit.connect(self.on_exit_request)
@@ -340,7 +342,7 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
         if components is None:
             return None
         for component in components:
-            config = getattr(component, "config", None)
+            config = component.component_config
             if not isinstance(config, AudioStreamComponentConfig):
                 continue
             default_ms = DEFAULT_CAPTURE_LATENCY_MS.get(config.source, 0.0)
@@ -358,7 +360,7 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
         if components is None:
             return
         for component in components:
-            config = getattr(component, "config", None)
+            config = component.component_config
             if not isinstance(config, AudioStreamComponentConfig):
                 continue
             config.capture_latency_ms = value

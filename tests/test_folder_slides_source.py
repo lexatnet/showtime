@@ -39,7 +39,7 @@ def _make_component(tmp_path: Path, qapp, count: int = 3):
         slides_extensions=["jpg"],
         hooks={},
     )
-    component = FolderSlidesSourceComponent(parent=None, config=config)
+    component = FolderSlidesSourceComponent(parent=None, component_config=config)
     # канал готов к отправке после линковки — эмулируем связку с линком
     from app.lib.channel.slides_source import SlidesSourceChannel
 

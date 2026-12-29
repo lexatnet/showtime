@@ -34,13 +34,13 @@ def wired(qapp):
     """
     ui = MainUIComponent(
         parent=None,
-        config=MainUIComponentConfig(
+        component_config=MainUIComponentConfig(
             name="ui", type="ui_main", main_window=None  # type: ignore[arg-type]
         ),
     )
     bs = TimelineBeatsStreamComponent(
         parent=None,
-        config=TimelineBeatsStreamComponentConfig(
+        component_config=TimelineBeatsStreamComponentConfig(
             name="bs",
             type="beats_stream_timeline",  # type: ignore[arg-type]
             bpm=120.0,

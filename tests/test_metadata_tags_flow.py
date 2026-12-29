@@ -36,13 +36,13 @@ def _make_pair(qapp, metadata_file):
     """Пара провайдер/UI + линк (с родителем — как в Linker)."""
     meta = JsonMetadataComponent(
         parent=qapp,
-        config=JsonMetadataComponentConfig(
+        component_config=JsonMetadataComponentConfig(
             name="meta", type="metadata_json", path=metadata_file
         ),
     )
     ui = MainUIComponent(
         parent=qapp,
-        config=MainUIComponentConfig(
+        component_config=MainUIComponentConfig(
             name="ui", type="ui_main", main_window=None  # type: ignore[arg-type]
         ),
     )

@@ -44,7 +44,9 @@ class ProbeComponent(BaseComponent[BaseComponentConfig]):
     def __init__(self, name: str = "probe-component"):  # noqa: D107
         super().__init__(
             None,
-            config=BaseComponentConfig(type=ComponentType.CORE, name=name),
+            component_config=BaseComponentConfig(
+                type=ComponentType.CORE, name=name
+            ),
         )
         self._channel: ProbeChannel | None = None
 

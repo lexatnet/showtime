@@ -99,7 +99,7 @@ def test_create_pattern_passes_source():
 
 def test_timeline_tick_beat_carries_component_name(qapp):
     """Тик-цикл (off/tempo) отдаёт биты с именем компонента."""
-    component = TimelineBeatsStreamComponent(parent=qapp, config=_timeline_config())
+    component = TimelineBeatsStreamComponent(parent=qapp, component_config=_timeline_config())
     beats = _link_timeline(qapp, component)
     component.start()
     deadline = time.monotonic() + 0.5
@@ -115,7 +115,7 @@ def test_timeline_tick_beat_carries_component_name(qapp):
 def test_timeline_phase_and_manual_beats_carry_component_name(qapp):
     """Phase-бит по сетке и ручной NEXT_BEAT несут то же имя."""
     component = TimelineBeatsStreamComponent(
-        parent=qapp, config=_timeline_config(audio_sync="phase")
+        parent=qapp, component_config=_timeline_config(audio_sync="phase")
     )
     beats = _link_timeline(qapp, component)
     component.status = Status.STARTED
@@ -130,7 +130,7 @@ def test_audio_beat_carries_component_name(qapp):
     """Распознанный бит несёт имя аудио-компонента, а не «audio»."""
     component = AudioStreamComponent(
         parent=qapp,
-        config=AudioStreamComponentConfig(
+        component_config=AudioStreamComponentConfig(
             name=AUDIO_NAME, type=ComponentType.AUDIO_STREAM, source="synth"
         ),
     )

@@ -12,9 +12,9 @@ from .metadata_provider import MetadataProvider
 
 
 class JsonMetadataComponent(BaseMetadataComponent[JsonMetadataComponentConfig]):
-    def __init__(self, /, parent=..., *, config=...):
-        super().__init__(parent=parent, config=config)
-        self.provider = self.load(file_path=self.config.path)
+    def __init__(self, /, parent=..., *, component_config=...):
+        super().__init__(parent=parent, component_config=component_config)
+        self.provider = self.load(file_path=self.component_config.path)
         self._loaded_mtime = self._file_mtime()
 
     def get_metadata(self, ids: list[str]):
@@ -24,7 +24,7 @@ class JsonMetadataComponent(BaseMetadataComponent[JsonMetadataComponentConfig]):
     @property
     def metadata_read_only(self) -> bool:
         """Пакет обмена: метаданные только для чтения."""
-        return bool(self.config.read_only)
+        return bool(self.component_config.read_only)
 
     def get_all_tags(self) -> list[str]:
         self._reload_if_changed()
@@ -33,7 +33,7 @@ class JsonMetadataComponent(BaseMetadataComponent[JsonMetadataComponentConfig]):
     def _file_mtime(self) -> float | None:
         """Время правки файла метаданных (``None`` — файла нет)."""
         try:
-            return os.path.getmtime(self.config.path)
+            return os.path.getmtime(self.component_config.path)
         except OSError:
             return None
 
@@ -48,11 +48,11 @@ class JsonMetadataComponent(BaseMetadataComponent[JsonMetadataComponentConfig]):
         mtime = self._file_mtime()
         if mtime is None or mtime == self._loaded_mtime:
             return
-        self.provider = self.load(file_path=self.config.path)
+        self.provider = self.load(file_path=self.component_config.path)
         self._loaded_mtime = mtime
 
     def set_metadata(self, metas: list[Metadata]):
-        if self.config.read_only:
+        if self.component_config.read_only:
             # пакет обмена: метаданные пакета только для чтения
             self.logger.warning(
                 "metadata is read-only (bundle): %d record(s) not saved",
@@ -60,7 +60,7 @@ class JsonMetadataComponent(BaseMetadataComponent[JsonMetadataComponentConfig]):
             )
             return
         self.provider.set(metas=metas)
-        self.save(file_path=self.config.path)
+        self.save(file_path=self.component_config.path)
         self._loaded_mtime = self._file_mtime()
 
     def load(self, file_path) -> MetadataProvider:
@@ -89,7 +89,7 @@ class JsonMetadataComponent(BaseMetadataComponent[JsonMetadataComponentConfig]):
         абсолютными путями слайдов, поэтому при загрузке они
         раскрываются от ``base_path``.
         """
-        base = self.config.base_path
+        base = self.component_config.base_path
         if not base or not isinstance(data, list):
             return data
         resolved: list[dict] = []

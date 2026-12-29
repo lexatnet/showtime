@@ -73,8 +73,8 @@ def create_pattern(name: str, pattern_config: PatternConfig, source: str = ""):
 class TimelineBeatsStreamComponent(
     BaseBeatsStreamComponent[TimelineBeatsStreamComponentConfig]
 ):
-    def __init__(self, /, parent=..., *, config=...) -> None:
-        super().__init__(parent, config=config)
+    def __init__(self, /, parent=..., *, component_config=...) -> None:
+        super().__init__(parent, component_config=component_config)
         self._beats_stream_timeline_control_channel: (
             BeatsStreamTimelineControlChannel | None
         ) = None
@@ -167,8 +167,8 @@ class TimelineBeatsStreamComponent(
         `follow_bpm` читается как `audio_sync="tempo"` (совместимость
         конфигов): явный `audio_sync` главнее.
         """
-        mode = self.config.audio_sync
-        if mode == "off" and self.config.follow_bpm:
+        mode = self.component_config.audio_sync
+        if mode == "off" and self.component_config.follow_bpm:
             return "tempo"
         return mode
 
@@ -183,18 +183,18 @@ class TimelineBeatsStreamComponent(
         if self._beat_clock is None:
             clock = BeatClock(
                 config=BeatClockConfig(
-                    bpm_min=self.config.bpm_min,
-                    bpm_max=self.config.bpm_max,
+                    bpm_min=self.component_config.bpm_min,
+                    bpm_max=self.component_config.bpm_max,
                 ),
             )
-            clock.reset(self.config.bpm)
+            clock.reset(self.component_config.bpm)
             self._beat_clock = clock
         return self._beat_clock
 
     @property
     def _sync_offset_ns(self) -> int:
         """Визуальный трим: эмиссия раньше точки сетки."""
-        return int(round(self.config.sync_offset_ms * NS_PER_MS))
+        return int(round(self.component_config.sync_offset_ms * NS_PER_MS))
 
     def _feed_phase_clock(self, timing: BeatTiming) -> None:
         """Скормить измеренный бит клоку и применить измеренный темп."""
@@ -232,12 +232,12 @@ class TimelineBeatsStreamComponent(
             return
         # «tap level: detected ... x ... = ... (tap ...)» уже в логе защёлки;
         # клок переезжает на уровень одним шагом, фаза (якорь) не сдвигается
-        self.beat_clock.set_latch(latched, self.config.tap_band)
+        self.beat_clock.set_latch(latched, self.component_config.tap_band)
 
     def _create_level_latch(self, reference_bpm: float) -> None:
         """Новый ориентир уровня: окно устаканивания начинается заново."""
         try:
-            weights = parse_octave_map(self.config.tap_octave)
+            weights = parse_octave_map(self.component_config.tap_octave)
         except ValueError as error:
             # схема такое не пропускает; защита для правки конфига руками
             self.logger.warning("tap_octave ignored: %s", error)
@@ -247,9 +247,9 @@ class TimelineBeatsStreamComponent(
             OctaveLatchConfig(
                 reference_bpm=reference_bpm,
                 weights=weights,
-                band=self.config.tap_band,
-                bpm_min=self.config.bpm_min,
-                bpm_max=self.config.bpm_max,
+                band=self.component_config.tap_band,
+                bpm_min=self.component_config.bpm_min,
+                bpm_max=self.component_config.bpm_max,
             )
         )
 
@@ -309,14 +309,17 @@ class TimelineBeatsStreamComponent(
         После защёлки уровня тем же клэмпом работает полоса вокруг защёлки:
         внутри полосы темп живой, октавный скачок не проходит.
         """
-        bpm = max(self.config.bpm_min, min(timing.bpm, self.config.bpm_max))
+        bpm = max(
+            self.component_config.bpm_min,
+            min(timing.bpm, self.component_config.bpm_max),
+        )
         latch = self._latch
         if latch is not None:
             # feed сам логирует момент защёлки; окно копит сырой темп
             latch.feed(timing.t_beat_ns, timing.bpm)
             latched_bpm = latch.latched_bpm
             if latched_bpm is not None:
-                low, high = band_limits(latched_bpm, self.config.tap_band)
+                low, high = band_limits(latched_bpm, self.component_config.tap_band)
                 bpm = min(max(bpm, low), high)
         if abs(bpm - self.bpm.value) < BPM_PUSH_EPSILON:
             return
@@ -543,7 +546,7 @@ class TimelineBeatsStreamComponent(
                 timeline=[
                     PatternConfig(name=name, structure=pattern.structure)
                     for name, pattern in zip(
-                        self.config.flow, self.timeline.flow, strict=True
+                        self.component_config.flow, self.timeline.flow, strict=True
                     )
                 ],
                 current_pattern_index=self.timeline.current_pattern_index,
@@ -641,11 +644,11 @@ class TimelineBeatsStreamComponent(
         if self._timeline is None:
             flow: list[Pattern] = []
 
-            for pattern_name in self.config.flow:
+            for pattern_name in self.component_config.flow:
                 flow.append(
                     create_pattern(
                         pattern_name,
-                        self.config.patterns[pattern_name],
+                        self.component_config.patterns[pattern_name],
                         source=self.name,
                     )
                 )
@@ -657,7 +660,8 @@ class TimelineBeatsStreamComponent(
     def bpm(self) -> BeatsPerMinute:
         if self._bpm is None:
             self._bpm = BeatsPerMinute(
-                value=self.config.bpm, ticks_in_beat=self.config.ticks_in_beat
+                value=self.component_config.bpm,
+                ticks_in_beat=self.component_config.ticks_in_beat,
             )
         return self._bpm
 
@@ -670,7 +674,7 @@ class TimelineBeatsStreamComponent(
         (tempo сам пишет применённый темп в базовый).
         """
         if self._base_bpm is None:
-            return self.config.bpm
+            return self.component_config.bpm
         return self._base_bpm
 
     def set_bpm(self, bpm: float):
@@ -707,14 +711,16 @@ class TimelineBeatsStreamComponent(
         # follow_bpm: если включён, этот вызов трактуется как внешняя
         # подстройка темпа (например, от audio_stream с измеренным BPM)
         # и ограничивается диапазоном bpm_min..bpm_max.
-        if self.config.follow_bpm:
-            clamped = max(self.config.bpm_min, min(bpm, self.config.bpm_max))
+        if self.component_config.follow_bpm:
+            clamped = max(
+                self.component_config.bpm_min, min(bpm, self.component_config.bpm_max)
+            )
             if clamped != bpm:
                 self.logger.debug(
                     "follow_bpm: %s out of range [%s..%s] — clamped to %s",
                     bpm,
-                    self.config.bpm_min,
-                    self.config.bpm_max,
+                    self.component_config.bpm_min,
+                    self.component_config.bpm_max,
                     clamped,
                 )
             self.set_bpm(bpm=clamped)

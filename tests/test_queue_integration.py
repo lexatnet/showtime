@@ -89,7 +89,7 @@ def make_stream(
     """Компонент в режиме ``queue`` с подключёнными каналами и сбором эмиссий."""
     stream = BaseSlidesStreamComponent(
         parent=qapp,
-        config=BaseSlidesStreamComponentConfig(
+        component_config=BaseSlidesStreamComponentConfig(
             type=ComponentType.SLIDES_STREAM,
             name="stream",
             hooks={},

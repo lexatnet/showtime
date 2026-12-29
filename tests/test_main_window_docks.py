@@ -141,7 +141,7 @@ class TestHostDelivery:
         """UI-компонент с dock-конфигом (без линка, каналы локальны)."""
         ui = MainUIComponent(
             parent=None,
-            config=MainUIComponentConfigSchema().load(  # type: ignore[arg-type]
+            component_config=MainUIComponentConfigSchema().load(  # type: ignore[arg-type]
                 {
                     "name": "ui",
                     "type": "ui_main",

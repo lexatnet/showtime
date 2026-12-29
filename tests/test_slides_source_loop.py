@@ -164,7 +164,7 @@ class TestSingleSlidesRequest:
 
         stream = BaseSlidesStreamComponent(
             parent=qapp,
-            config=BaseSlidesStreamComponentConfig(
+            component_config=BaseSlidesStreamComponentConfig(
                 type=ComponentType.SLIDES_STREAM, name="stream", hooks={}
             ),
         )

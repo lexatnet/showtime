@@ -21,10 +21,12 @@ class Components:
             component = self.create_component(component_config)
             self._components[component.name] = component
 
-    def create_component(self, config: ComponentConfig) -> BaseComponent[Any]:
-        klass: Type[BaseComponent[Any]] = REGISTRY[config.type].component_class()
-        logger.info("component config %s.", config)
-        component = klass(parent=self.host, config=config)
+    def create_component(self, component_config: ComponentConfig) -> BaseComponent[Any]:
+        klass: Type[BaseComponent[Any]] = REGISTRY[
+            component_config.type
+        ].component_class()
+        logger.info("component config %s.", component_config)
+        component = klass(parent=self.host, component_config=component_config)
         # ui_main: проброс пути и Config-объекта для записи dock-раскладки;
         # проверка duck-typing'ом (hasattr), не по типу
         if hasattr(component, "config_path"):
@@ -37,7 +39,7 @@ class Components:
             window = getattr(component, "_ui_main_window", None)
             if window is not None:
                 window.config_path = component.config_path
-        logger.info("component %s created.", config.name)
+        logger.info("component %s created.", component_config.name)
         return component
 
     def __iter__(self) -> Iterator[BaseComponent[Any]]:

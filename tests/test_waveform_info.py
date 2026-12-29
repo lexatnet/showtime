@@ -487,7 +487,7 @@ def test_ui_component_accepts_audio_control_channel(qapp):
     from app.lib.dto.component.ui.main.config import MainUIComponentConfig
 
     config = MainUIComponentConfig(type=ComponentType.UI_MAIN, name="ui1")
-    component = MainUIComponent(parent=None, config=config)
+    component = MainUIComponent(parent=None, component_config=config)
     link_channel = AudioControlChannel(parent=None, objectName="link/audio-control")
     try:
         component.connect_channel(ConnectionRole.SOURCE, link_channel)

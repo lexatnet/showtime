@@ -28,8 +28,8 @@ class FolderSlidesSourceComponent(
     прогона отбрасывается.
     """
 
-    def __init__(self, /, parent=..., *, config=...) -> None:
-        super().__init__(parent=parent, config=config)
+    def __init__(self, /, parent=..., *, component_config=...) -> None:
+        super().__init__(parent=parent, component_config=component_config)
         self._load_generation = 0
 
     def on_signal_slides_source_get_state(self) -> None:
@@ -54,8 +54,8 @@ class FolderSlidesSourceComponent(
     def _load(self) -> list[Slide]:
         """Обход папки в потоке пула (выполняется по запросу get_slides)."""
         slides_files = get_files(
-            path=self.config.path,
-            extensions_filter=self.config.slides_extensions,
+            path=self.component_config.path,
+            extensions_filter=self.component_config.slides_extensions,
         )
         return [Slide(path=path) for path in slides_files]
 
@@ -81,8 +81,8 @@ class FolderSlidesSourceComponent(
     def load(self) -> list[Slide]:
         # синхронный вариант для тестов/прямого вызова
         slides_files = get_files(
-            path=self.config.path,
-            extensions_filter=self.config.slides_extensions,
+            path=self.component_config.path,
+            extensions_filter=self.component_config.slides_extensions,
         )
         return [Slide(path=path) for path in slides_files]
 

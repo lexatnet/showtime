@@ -447,7 +447,7 @@ def test_live_component_beat_advances_and_emits(qapp, tmp_path):
     )
     stream = BaseSlidesStreamComponent(
         parent=qapp,
-        config=BaseSlidesStreamComponentConfig(
+        component_config=BaseSlidesStreamComponentConfig(
             type=ComponentType.SLIDES_STREAM,
             name="stream",
             hooks={},
@@ -496,7 +496,7 @@ def test_live_component_exception_keeps_playback(qapp, tmp_path):
     )
     stream = BaseSlidesStreamComponent(
         parent=qapp,
-        config=BaseSlidesStreamComponentConfig(
+        component_config=BaseSlidesStreamComponentConfig(
             type=ComponentType.SLIDES_STREAM,
             name="stream",
             hooks={},
@@ -527,7 +527,7 @@ def test_live_component_respects_consent(qapp, tmp_path):
     source = "class Controller:\n    pass\n"
     stream = BaseSlidesStreamComponent(
         parent=qapp,
-        config=BaseSlidesStreamComponentConfig(
+        component_config=BaseSlidesStreamComponentConfig(
             type=ComponentType.SLIDES_STREAM,
             name="stream",
             hooks={},
@@ -567,7 +567,7 @@ def test_live_component_metadata_and_stop(qapp, tmp_path):
     )
     stream = BaseSlidesStreamComponent(
         parent=qapp,
-        config=BaseSlidesStreamComponentConfig(
+        component_config=BaseSlidesStreamComponentConfig(
             type=ComponentType.SLIDES_STREAM,
             name="stream",
             hooks={},

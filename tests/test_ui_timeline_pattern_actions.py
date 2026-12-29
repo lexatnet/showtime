@@ -28,13 +28,13 @@ def wired(qapp):
     """Окно + UI + таймлайн, соединённые линком (см. test_ui_timeline_actions)."""
     ui = MainUIComponent(
         parent=qapp,
-        config=MainUIComponentConfig(
+        component_config=MainUIComponentConfig(
             name="ui", type="ui_main", main_window=None  # type: ignore[arg-type]
         ),
     )
     beats = TimelineBeatsStreamComponent(
         parent=qapp,
-        config=TimelineBeatsStreamComponentConfig(
+        component_config=TimelineBeatsStreamComponentConfig(
             name="bs",
             type="beats_stream_timeline",  # type: ignore[arg-type]
             bpm=120.0,

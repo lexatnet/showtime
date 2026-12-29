@@ -151,7 +151,7 @@ class TestComponentPreview:
 
     def test_phase_beat_carries_preview_of_next_beat(self, qapp):
         component = TimelineBeatsStreamComponent(
-            parent=qapp, config=_timeline_config(audio_sync="phase")
+            parent=qapp, component_config=_timeline_config(audio_sync="phase")
         )
         beats = _link_timeline(qapp, component)
         component.status = Status.STARTED
@@ -168,7 +168,7 @@ class TestComponentPreview:
 
     def test_manual_next_beat_carries_preview(self, qapp):
         component = TimelineBeatsStreamComponent(
-            parent=qapp, config=_timeline_config(audio_sync="phase")
+            parent=qapp, component_config=_timeline_config(audio_sync="phase")
         )
         beats = _link_timeline(qapp, component)
         component.status = Status.STARTED
@@ -180,7 +180,7 @@ class TestComponentPreview:
         component.deleteLater()
 
     def test_tick_beat_carries_preview(self, qapp):
-        component = TimelineBeatsStreamComponent(parent=qapp, config=_timeline_config())
+        component = TimelineBeatsStreamComponent(parent=qapp, component_config=_timeline_config())
         beats = _link_timeline(qapp, component)
         component.start()
         deadline = time.monotonic() + 0.5
@@ -287,7 +287,7 @@ class TestExactSelection:
 def _make_stream(qapp, *, queue: QueueConfig | None, hooks=None):
     stream = BaseSlidesStreamComponent(
         parent=qapp,
-        config=BaseSlidesStreamComponentConfig(
+        component_config=BaseSlidesStreamComponentConfig(
             type=ComponentType.SLIDES_STREAM,
             name="stream",
             hooks=hooks or {},

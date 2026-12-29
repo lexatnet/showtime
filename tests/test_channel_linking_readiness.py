@@ -24,7 +24,7 @@ def channel(qapp):
 def ui(qapp):
     return MainUIComponent(
         parent=None,
-        config=MainUIComponentConfig(
+        component_config=MainUIComponentConfig(
             name="ui", type="ui_main", main_window=None  # type: ignore[arg-type]
         ),
     )
@@ -47,7 +47,7 @@ def test_send_before_linking_raises(qapp, channel, caplog):
 
     ui = MainUIComponent(
         parent=qapp,
-        config=MainUIComponentConfig(
+        component_config=MainUIComponentConfig(
             name="ui", type="ui_main", main_window=None  # type: ignore[arg-type]
         ),
     )
@@ -72,7 +72,7 @@ def test_send_after_linking_delivers(qapp, channel, caplog):
     """После mark_linking_complete send доставляет сигнал получателям."""
     ui = MainUIComponent(
         parent=qapp,
-        config=MainUIComponentConfig(
+        component_config=MainUIComponentConfig(
             name="ui", type="ui_main", main_window=None  # type: ignore[arg-type]
         ),
     )

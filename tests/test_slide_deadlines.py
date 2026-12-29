@@ -68,7 +68,7 @@ def _stream(qapp):
     """Слайдстрим с двумя каналами, слинкованными на пустые линки."""
     stream = BaseSlidesStreamComponent(
         parent=qapp,
-        config=BaseSlidesStreamComponentConfig(
+        component_config=BaseSlidesStreamComponentConfig(
             type=ComponentType.SLIDES_STREAM, name="stream", hooks={}
         ),
     )
@@ -194,7 +194,10 @@ class _ProbeComponent(BaseComponent[BaseComponentConfig]):
 
     def __init__(self, name: str = "probe-component"):  # noqa: D107
         super().__init__(
-            None, config=BaseComponentConfig(type=ComponentType.CORE, name=name)
+            None,
+            component_config=BaseComponentConfig(
+                type=ComponentType.CORE, name=name
+            ),
         )
         self._channel: _ProbeChannel | None = None
 

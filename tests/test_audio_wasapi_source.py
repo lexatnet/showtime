@@ -95,7 +95,7 @@ class TestWasapiLoopbackSource:
 
         component = AudioStreamComponent(
             parent=None,
-            config=AudioStreamComponentConfig(
+            component_config=AudioStreamComponentConfig(
                 type="audio_stream",
                 name="audio",
                 source="wasapi",

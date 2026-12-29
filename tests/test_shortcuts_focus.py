@@ -30,7 +30,7 @@ def env(qapp):
     """Живое окно + движок со стрелками + focus на QGraphicsView."""
     ui = MainUIComponent(
         parent=qapp,
-        config=MainUIComponentConfig(
+        component_config=MainUIComponentConfig(
             name="ui", type="ui_main", main_window=None  # type: ignore[arg-type]
         ),
     )
