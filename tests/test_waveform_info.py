@@ -200,12 +200,74 @@ def test_overload_paints_only_exceeded_segment(widget):
     danger = _danger_columns(widget)
     assert danger
     n = len(widget._points)
-    step = (widget.width() - 1) / max(1, n - 1)
-    # участок + одна точка по краям (соединительные линии красятся по соседу)
-    first = 60 * step
-    last = 71 * step
-    assert min(danger) >= int(first) - 2
-    assert max(danger) <= int(last) + 3
+    rect = widget.rect()
+    # участок + одна колонка по краям (соединительные линии красятся по соседу)
+    first = widget._x_for_position(rect, 60.0, n)
+    last = widget._x_for_position(rect, 71.0, n)
+    assert min(danger) >= first - 2
+    assert max(danger) <= last + 3
+
+
+def test_wave_strokes_same_width_integer_columns(qapp):
+    """Штрихи одной ширины, число колонок — по решётке времени."""
+    widget = WaveformInfo()
+    widget.resize(800, 100)
+    accent = QColor(design_tokens.color("accent_base"))
+    try:
+        widget.on_waveform_chunk(_chunk([0.5] * 60))
+        image = _render(widget)
+        row = widget.height() // 2
+        runs = _row_runs_for(image, widget, row, accent)
+        assert set(runs) == {1}, f"ширина штриха гуляет: {sorted(set(runs))}"
+        _pitch, columns = widget._lattice(widget.rect(), len(widget._points))
+        assert len(runs) == columns, "колонок должно быть ровно по решётке"
+    finally:
+        widget.deleteLater()
+
+
+def test_wave_gaps_are_uniform(qapp):
+    """Промежутки между штрихами — по целому шагу, без «каждого десятого»."""
+    for width in (400, 567, 800, 1200):
+        widget = WaveformInfo()
+        widget.resize(width, 100)
+        try:
+            widget.on_waveform_chunk(_chunk([0.5] * 516))
+            image = _render(widget)
+            row = widget.height() // 2
+            lit = _lit_columns(image, widget, row)
+            pitch, columns = widget._lattice(widget.rect(), 516)
+            extra = widget.width() - 1 - (columns - 1) * pitch
+            steps = [right - left for left, right in zip(lit, lit[1:])]
+            assert len(lit) == columns, f"W={width}: колонок {len(lit)} != {columns}"
+            # первый промежуток шире на остаток деления, остальные — ровно шаг
+            assert steps[0] in {pitch, pitch + extra}, f"W={width}: {steps[:3]}"
+            assert set(steps[1:]) == {pitch}, f"W={width}: промежутки {set(steps[1:])}"
+        finally:
+            widget.deleteLater()
+
+
+def test_wave_collapses_points_into_column_peak(qapp):
+    """Точки, севшие в одну колонку узкого виджета, свёрнуты в max."""
+    widget = WaveformInfo()
+    widget.resize(100, 100)
+    accent = QColor(design_tokens.color("accent_base"))
+    try:
+        values = [0.2] * 200
+        values[150] = 0.9
+        widget.on_waveform_chunk(_chunk(values))
+        image = _render(widget)
+        n = len(widget._points)
+        # пик из бина колонки: верх 5.9 засвечивает строку 25, тихие 0.2 — нет
+        x = widget._x_for_position(widget.rect(), 150.0, n)
+        assert image.pixelColor(x, 25) == accent
+        assert image.pixelColor(x + 1, 25) != accent
+        # ни одна колонка не пропала и не нарисована дважды
+        lit = _lit_columns(image, widget, widget.height() // 2)
+        pitch, columns = widget._lattice(widget.rect(), n)
+        assert len(lit) == columns
+        assert {right - left for left, right in zip(lit, lit[1:])} == {pitch}
+    finally:
+        widget.deleteLater()
 
 
 def test_detected_event_lands_on_beat_time_and_evicts(widget):
@@ -364,6 +426,14 @@ def _row_runs_for(image: QImage, widget, y: int, color: QColor) -> list[int]:
     return runs
 
 
+def _lit_columns(
+    image: QImage, widget, y: int, color: QColor | None = None
+) -> list[int]:
+    """Столбцы, засвеченные волной в строке ``y``."""
+    target = color if color is not None else QColor(design_tokens.color("accent_base"))
+    return [x for x in range(widget.width()) if image.pixelColor(x, y) == target]
+
+
 def test_grid_column_visible_over_wave(qapp):
     """Сетка рисуется поверх волны: столбец точки таймлайна отличается от
     соседнего столбца даже при почти нулевой амплитуде."""
@@ -377,8 +447,7 @@ def test_grid_column_visible_over_wave(qapp):
         widget.on_waveform_chunk(_chunk([0.05] * 30))
         image = _render(widget)
         n = len(widget._points)
-        step = (widget.width() - 1) / max(1, n - 1)
-        x = int(7 * step)
+        x = widget._x_for_position(widget.rect(), 7.0, n)
         y = 8
         assert image.pixelColor(x, y) != image.pixelColor(
             x + 3, y
@@ -1037,9 +1106,13 @@ def test_off_grid_verdict_has_own_color_and_no_bracket(qapp):
         assert _top_track_has_color(widget, secondary), "колонка не в text_secondary"
         assert not _top_track_has_color(widget, warning), "колонка осталась штатной"
         after = _render(widget)
-        assert _top_track_columns_changed(widget, before, after), "колонка не изменилась"
+        assert _top_track_columns_changed(
+            widget, before, after
+        ), "колонка не изменилась"
         assert _mid_band_diff(widget, _render_without_bracket(widget), after) is None
-        assert widget._pair_geometry(widget.rect(), [t for _, t in widget._points]) == []
+        assert (
+            widget._pair_geometry(widget.rect(), [t for _, t in widget._points]) == []
+        )
     finally:
         widget.deleteLater()
 

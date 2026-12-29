@@ -82,6 +82,7 @@ CHUNKS_PER_SECOND = 44100 / 512
 OVERLOAD_THRESHOLD = 0.95  # вход в перегруз: огибающая выше — участок красный
 OVERLOAD_RELEASE = 0.90  # выход из перегруза (гистерезис), ниже — снова штатный
 TRACK_HEIGHT = 24  # высота полосы меток, px
+WAVE_PEN_WIDTH = 1.0  # перо вертикали волны, px: целое — всегда одна колонка
 MARKER_WIDTH = 3.0  # ширина колонки метки, px
 CAP_WIDTH = 5.0  # ширина торца колонки, px
 CAP_HEIGHT = 2.0  # высота торца колонки, px
@@ -423,39 +424,97 @@ class WaveformInfo(BaseLayoutWidget):
         return min(TRACK_HEIGHT, max(4, rect.height() // 5))
 
     @staticmethod
-    def _x_for_position(rect, position: float, count: int) -> float:
-        """Пиксель для дробной позиции в точках буфера."""
-        step = (rect.width() - 1) / max(1, count - 1)
-        return rect.left() + position * step
+    def _lattice(rect, count: int) -> tuple[int, int]:
+        """Шаг и число колонок целочисленной сетки времени.
+
+        Сетка обязана быть равномерной, а ширина виджета на число точек почти
+        никогда не делится: если округлять каждый x отдельно, промежутки
+        выходят то 1, то 2 px и повторяются с периодом дробной части шага —
+        «каждый десятый столбик» и полосы муара. Поэтому целым делается ШАГ,
+        а число колонок следует из него: тогда все промежутки одинаковые, а
+        неиспользованный остаток (< шага) остаётся у левого края.
+
+        Returns:
+            ``(шаг в пикселях, число колонок)``.
+        """
+        span = rect.width() - 1
+        if count < 2 or span < 1:
+            return 1, 1
+        if span + 1 <= count:
+            # пикселей не больше, чем точек: колонка на каждый пиксель
+            return 1, span + 1
+        pitch = -(-span // (count - 1))  # ceil: покрытие не реже, чем данных
+        return pitch, span // pitch + 1
+
+    @staticmethod
+    def _x_for_position(rect, position: float, count: int) -> int:
+        """Целый пиксель для дробной позиции в точках буфера.
+
+        Ось времени — решётка ``_lattice``: все слои (волна, сетка, колонки,
+        скобы) идут через эту функцию и стоят на одной колонке. Остаток
+        ширины (< шага) набегает одним расширенным промежутком сразу после
+        первой колонки — так волна касается обоих краёв, а все остальные
+        промежутки равны шагу.
+        """
+        if count < 2:
+            return rect.left()
+        pitch, columns = WaveformInfo._lattice(rect, count)
+        extra = rect.width() - 1 - (columns - 1) * pitch
+        ratio = position / (count - 1)
+        column = ratio * (columns - 1)
+        if column <= 0.0:
+            return rect.left()
+        if column < 1.0:
+            return rect.left() + round(column * (extra + pitch))
+        return rect.left() + round(extra + column * pitch)
 
     def _draw_wave(self, painter: QPainter, rect, mid_y: float, points) -> None:
         """Огибающая на всю высоту; границы виджета — максимум амплитуды.
 
-        Цвет — по маске перегруза ПО ТОЧКАМ: красный только участок, где
+        Волна живёт на равномерной решётке (`_lattice`): целый шаг и одна
+        вертикаль 1.0 px (без AA) на колонку. Точки делятся по колонкам
+        бинами, и от бина берётся max (пик) — при сжатии данные не теряются и
+        не рисуются поверх друг друга. Равномерный шаг принципиален: при
+        округлении каждого x отдельно промежутки чередовались 1/2 px и давали
+        муар «каждый десятый столбик».
+
+        Цвет — по маске перегруза ПО КОЛОНКАМ: красный только участок, где
         огибающая вышла за порог, остальное — штатный `accent_base`. Соеди-
         нительная линия между соседями красится, если в участке хотя бы один
         из них: иначе граница участка рвалась бы по швам. Перо переставляется
-        на смене цвета, а не на каждой точке.
+        на смене цвета, а не на каждой колонке.
         """
         values = [value for value, _ in points]
         mask = overload_mask(values)
         normal_pen = QPen(QColor(design_tokens.color("accent_base")))
-        normal_pen.setWidthF(1.2)
+        normal_pen.setWidthF(WAVE_PEN_WIDTH)
         danger_pen = QPen(QColor(design_tokens.color("danger_base")))
-        danger_pen.setWidthF(1.2)
+        danger_pen.setWidthF(WAVE_PEN_WIDTH)
         overloaded: bool | None = None
 
-        n = len(points)
-        step = (rect.width() - 1) / max(1, n - 1)
+        n = len(values)
+        pitch, columns = self._lattice(rect, n)
+        left = rect.left()
+        extra = rect.width() - 1 - (columns - 1) * pitch
         amplitude = mid_y - 1.0
+        # колонка -> (пик амплитуды, перегруз): точки делятся бинами n/columns
+        collapsed: list[tuple[int, float, bool]] = []
+        for column in range(columns):
+            lo = (column * n) // columns
+            hi = max(lo + 1, ((column + 1) * n) // columns)
+            if n < 2 or column == 0:
+                x = left
+            else:
+                x = left + extra + column * pitch
+            collapsed.append((x, max(values[lo:hi]), any(mask[lo:hi])))
+
         previous_top: QPointF | None = None
         previous_bottom: QPointF | None = None
         previous_over = False
-        for index, (value, _) in enumerate(points):
-            x = rect.left() + index * step
-            current_top = QPointF(x, mid_y - value * amplitude)
-            current_bottom = QPointF(x, mid_y + value * amplitude)
-            over = mask[index]
+        for x, value, over in collapsed:
+            xf = float(x)
+            current_top = QPointF(xf, mid_y - value * amplitude)
+            current_bottom = QPointF(xf, mid_y + value * amplitude)
             if previous_top is not None and previous_bottom is not None:
                 segment_over = over or previous_over
                 if segment_over is not overloaded:
@@ -484,7 +543,7 @@ class WaveformInfo(BaseLayoutWidget):
             if position is None:
                 continue  # ещё не захвачено или уже вытеснено
             x = self._x_for_position(rect, position, count)
-            painter.drawLine(int(x), rect.top(), int(x), rect.bottom())
+            painter.drawLine(x, rect.top(), x, rect.bottom())
 
     def _draw_strip(self, painter: QPainter, rect, top: bool) -> None:
         """Градиентная подложка полосы меток поверх волны."""
@@ -582,7 +641,7 @@ class WaveformInfo(BaseLayoutWidget):
         painter: QPainter,
         rect,
         track: int,
-        x: float,
+        x: int,
         accent: float,
         *,
         top: bool,
@@ -600,9 +659,7 @@ class WaveformInfo(BaseLayoutWidget):
             color,
         )
 
-    def _pair_geometry(
-        self, rect, times: list[int]
-    ) -> list[tuple[float, float, float]]:
+    def _pair_geometry(self, rect, times: list[int]) -> list[tuple[int, int, float]]:
         """Геометрия пар «сетка ↔ распознанный» для отрисовки.
 
         Args:
@@ -617,7 +674,7 @@ class WaveformInfo(BaseLayoutWidget):
             образуют вовсе — сетку ни один из них не двигал.
         """
         count = len(times)
-        geometry: list[tuple[float, float, float]] = []
+        geometry: list[tuple[int, int, float]] = []
         # отклонённые, ре-локированные и суб-биты вне сетки (OFF_GRID) сетку
         # не двигали — пары у них нет: скоба нарисовала бы ошибку, которой
         # петля не поверила
@@ -663,7 +720,7 @@ class WaveformInfo(BaseLayoutWidget):
         self._draw_pair_label(painter, rect, geometry[-1], mid_y)
 
     def _draw_pair_label(
-        self, painter: QPainter, rect, pair: tuple[float, float, float], mid_y: float
+        self, painter: QPainter, rect, pair: tuple[int, int, float], mid_y: float
     ) -> None:
         """Подпись «Δ +N ms» над скобой свежей пары."""
         grid_x, detected_x, delta_ms = pair
