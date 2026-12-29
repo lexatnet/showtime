@@ -75,19 +75,40 @@ Artifact: `dist/showtime-<tag>.windows.x64.exe`.
 
 ## 6. Create the release and attach artifacts (script steps: `--create-release`, `--upload-artifacts`)
 
-Manually — via the hosting web UI (gitflic):
+The release is created through the public GitFlic REST API (`api.gitflic.ru`):
+the web UI is needed once, to create a token.
 
-1. Create a new release for the tag `v0.0.2-alpha` with a description of the
-   changes (changelog: notable changes since the previous tag —
-   `git log v<previous-tag>..v0.0.2-alpha --oneline`).
-2. Attach the executables. Attachment naming convention:
-   - for windows — `showtime-<tag>.windows.x64.exe`
-   - for linux — `showtime-<tag>.linux.x64.bin`
+1. Profile → Settings → API tokens → Create; scopes `PROJECT_READ` and
+   `PROJECT_WRITE`.
+2. Put the token into `~/.config/showtime/gitflic-token` (chmod 600) or into
+   the `GITFLIC_TOKEN` environment variable; it never enters the repository.
+3. The default project is `fract4lex/showtime`; another one is set with
+   `GITFLIC_PROJECT=owner/project`.
 
-## 7. Publish the release (script step: `--publish-release`)
+The manual path without the script stays as before: create a release for the
+tag `v0.0.2-alpha` in the web UI and attach the files. Attachment naming
+convention:
 
-Publish the release (in the web UI: turn the draft into a published release).
-The release must become visible under the permanent link of the tag.
+- for windows — `showtime-<tag>.windows.x64.exe`
+- for linux — `showtime-<tag>.linux.x64.bin`
+- the `LICENSE` file (GPL-3.0) — together with the binaries.
+
+The release title is `Showtime <version>` without the leading "v": "v" stays
+only in the tag name (a git identifier), while the title carries the product
+version. Attachment names are taken from `dist/` as is, without renaming:
+their version has no "v" either and matches the `--version` output of the
+built file.
+
+A release has no draft state: a release created through the API is visible on
+the project page immediately. Hence the order — build, verify, create, upload,
+write the description.
+
+## 7. Write the release description (script step: `--publish-release`)
+
+There is no separate "publish" action: publishing is writing the description
+that lists the attachments with their sizes and `sha256`. The script builds the
+description (`git log <previous tag>..<tag>` plus the file table), sends it to
+the API and compares what the server returns with the local text.
 
 ## Automation: scripts/release.py
 
@@ -95,6 +116,9 @@ The script performs steps 2–7 behind flags and does nothing without an
 explicit flag:
 
 ```bash
+# read-only: check the token and list the current releases
+pipenv run python scripts/release.py --tag v0.0.2-alpha --list-releases
+
 pipenv run python scripts/release.py --tag v0.0.2-alpha --create-tag --push-tag
 pipenv run python scripts/release.py --tag v0.0.2-alpha --build
 pipenv run python scripts/release.py --tag v0.0.2-alpha --create-release --upload-artifacts --publish-release
@@ -105,12 +129,22 @@ pipenv run python scripts/release.py --tag v0.0.2-alpha --create-release --uploa
 - `--build` — build both platforms with a version check (steps 4–5): requires
   HEAD to be on the tag; passes `--expect-version <tag>` to `scripts/build.py`
   and, after the build, compares the artifact's `--version` output with the tag;
-- `--create-release` — draft a release description from git log
-  and open the release-creation page (step 6; on a hosting without an API
-  the release is created manually);
-- `--upload-artifacts` — list artifacts to attach manually and verify their
-  names against the convention (step 6);
-- `--publish-release` — remind the final publication checks (step 7).
+- `--list-releases` — read-only: the project's releases;
+- `--create-release` — create the release for the tag through the API together
+  with the source archive (step 6); if the release for the tag already exists,
+  the step does nothing;
+- `--upload-artifacts` — attach the artifacts and `LICENSE` (step 6).
+  A same-named attachment is deleted first, so a re-run replaces the file
+  instead of duplicating it. After the upload the size and `sha256` from the
+  API response are compared — this verifies the result, not the status code.
+  A file rejected by the type allowlist gets HTTP 415: for `LICENSE` this is a
+  warning (upload it through the web UI), for artifacts it is an error;
+- `--publish-release` — write the description with the attachment table (step 7);
+- `--dry-run` — print the request plan without calling the API.
 
-Every step is idempotent and safe to re-run; the script does not perform
-web-UI-privileged actions without confirmation.
+Network steps go through `scripts/gitflic_api.py`, a thin REST API client on
+urllib with no external dependencies. Only the transport touches the network,
+so the client is tested without calling the service (`tests/test_release.py`).
+The service limit is 500 requests per hour; a full release fits in about ten.
+
+Every step is idempotent and safe to re-run.
