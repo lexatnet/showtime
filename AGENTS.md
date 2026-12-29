@@ -10,8 +10,10 @@
   (гейт сам берёт `${VENV_PATH:-.venv}/bin`). Системный python не использовать.
 - `src/` — код (`app/...`), `tests/` — pytest, `scripts/` — гейты, сборка,
   пробы; `docs/` — mkdocs; `examples/` — конфиги-пакеты.
-- `.plans/` (планы) и `.tmp/` (одноразовые пробы, `commit-msg.md`) —
-  gitignored. Артефакты проб не коммитить.
+- `.plans/` (планы и один `backlog.md`) и `.tmp/` (одноразовые пробы,
+  `commit-msg.md`) — gitignored. `.tmp/` не архив: повторяемый рецепт пробы
+  уходит в `scripts/` и `docs/dev/howto/probes/`, закрытая работа удаляется.
+  Артефакты проб не коммитить.
 
 ## Команды
 

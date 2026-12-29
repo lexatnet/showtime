@@ -165,6 +165,10 @@ nav:
               - dev/howto/run/index.md
               - Русский: dev/howto/run/index-ru.md
               - English: dev/howto/run/index-en.md
+          - Живые пробы и замеры:
+              - dev/howto/probes/index.md
+              - Русский: dev/howto/probes/index-ru.md
+              - English: dev/howto/probes/index-en.md
           - Обновление версии Python:
               - dev/howto/update-pyhton-version/index.md
               - Русский: dev/howto/update-pyhton-version/index-ru.md

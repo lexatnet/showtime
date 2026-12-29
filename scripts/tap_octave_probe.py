@@ -11,9 +11,11 @@ r"""Живая приёмка порядка темпа по тапу: защё�
 Печатает: тап, окно устаканивания (множитель, защёлка), период и BPM сетки
 по секундам, распределение вердиктов по фазам, PNG кадров осциллограммы.
 
-Клик-треки нужны локальные (gitignored, переживают паузу):
-`.tmp/live-check/click-120.wav` и `click-90.wav` (генератор —
-`.tmp/live-check/make_click.py --bpm 90 --out .tmp/live-check/click-90.wav`).
+Клик-треки нужны локальные (gitignored, в репозитории не лежат):
+`.tmp/live-check/click-120.wav` и `click-90.wav`. Генератор:
+
+    .venv/bin/python scripts/make_click.py --bpm 120 --out .tmp/live-check/click-120.wav
+    .venv/bin/python scripts/make_click.py --bpm 90 --out .tmp/live-check/click-90.wav
 
 Запуск из корня репозитория (нужны pw-play и живой monitor-источник):
 
