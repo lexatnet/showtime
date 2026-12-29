@@ -98,8 +98,8 @@ class Display(QWidget):
     ):
         super().__init__(parent)
         self._display_config = display_config or MainUIDisplayConfig()
-        self._scene = None
-        self._view = None
+        self._scene: QGraphicsScene | None = None
+        self._view: QGraphicsView | None = None
         self._pixmap_item: QGraphicsPixmapItem | None = None
         self._background_pixmap_item: QGraphicsPixmapItem | None = None
         # размытый фон готовится один раз на (слайд, размер, радиус)

@@ -15,9 +15,10 @@ class LabelProgressBar(QWidget):
     def __init__(self, *args, label_text: str, **kwargs):
         super().__init__(*args, **kwargs)
         self._label_text = label_text
-        self._layout = None
-        self._progressbar = None
-        self._label = None
+        # поля создаются лениво в property, тип — «ещё не создан»
+        self._layout: QHBoxLayout | None = None
+        self._progressbar: QProgressBar | None = None
+        self._label: QLabel | None = None
         self.layout.addWidget(self.label)
         self.layout.addWidget(self.progressbar)
 

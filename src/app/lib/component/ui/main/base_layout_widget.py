@@ -41,7 +41,7 @@ class BaseLayoutWidget(QWidget):
 
     def render_area_border(self):
         painter = QPainter(self)
-        pen = QPen(Qt.blue, 4)  # Color and width
+        pen = QPen(QColor(Qt.GlobalColor.blue), 4)  # Color and width
         painter.setPen(pen)
         # Draw a rectangle around the widget's current geometry
         painter.drawRect(self.rect().adjusted(0, 0, -1, -1))
