@@ -39,6 +39,10 @@ logger = logging.getLogger(__name__)
 # пик одного чанка — одна точка истории; список из одного значения
 # сохраняет форму сигнала waveform_chunk
 WAVEFORM_POINTS_PER_CHUNK = 1
+# расхождение момента чтения с гладкой шкалой волны (сэмплы/частота), выше
+# которого это реальный пропуск (залипание буфера), а не дребезг пачки
+# чтений: пачка даёт десятки мс, залипание — сотни
+WAVE_CLOCK_JUMP_NS = 500_000_000
 
 
 class AnalysisWorker(QObject):
@@ -70,6 +74,9 @@ class AnalysisWorker(QObject):
         self._waveform_enabled = False
         # всего сэмплов прочитано, включая текущий чанк — счётчик для модели
         self.processed_samples = 0
+        # сдвиг гладкой шкалы волны относительно модели часов, нс; считается
+        # один раз за захват (см. run)
+        self._wave_epoch_ns: int | None = None
 
     def request_stop(self) -> None:
         self._stop_requested = True
@@ -82,6 +89,7 @@ class AnalysisWorker(QObject):
             self._source.start()
             self._clock.reset()
             self.processed_samples = 0
+            self._wave_epoch_ns = None
             for chunk in self._source.chunks():
                 if self._stop_requested:
                     break
@@ -117,13 +125,27 @@ class AnalysisWorker(QObject):
                     self.beat_timed.emit(wrap(timing, t_created_ns=t_read_ns))
                 if self._waveform_enabled:
                     envelope = downsample_chunk(samples, WAVEFORM_POINTS_PER_CHUNK)
-                    # точки огибающей ложатся на ось времени: последняя — в
-                    # конце чанка, шаг — длительность чанка на число точек
-                    t_end_ns = self._clock.time_at_sample(self.processed_samples)
-                    t_start_ns = self._clock.time_at_sample(
-                        self.processed_samples - samples_in_chunk
+                    # точки огибающей ложатся на ГЛАДКУЮ шкалу: чанк — это
+                    # ровно samples_in_chunk сэмплов, поэтому время точки =
+                    # эпоха + сэмплы/частота. Модель часов для волны не
+                    # годится: она датирует по моментам чтения, а parec отдаёт
+                    # чанки пачками — интервал между точками скачет 0…40 мс
+                    # вместо 11.6, и колонки волны мигают (у фронта появляются
+                    # и исчезают «дыры»).
+                    smooth_ns = round(
+                        self.processed_samples * 1e9 / self._source.sample_rate
                     )
-                    step_ns = int(round((t_end_ns - t_start_ns) / len(envelope)))
+                    epoch_ns = t_read_ns - smooth_ns
+                    if self._wave_epoch_ns is None:
+                        self._wave_epoch_ns = epoch_ns
+                    elif epoch_ns - self._wave_epoch_ns > WAVE_CLOCK_JUMP_NS:
+                        # часы чтения ушли вперёд, а сэмплов столько же —
+                        # буфер залип: ставим эпоху заново, разрыв виден на оси
+                        self._wave_epoch_ns = epoch_ns
+                    t_end_ns = self._wave_epoch_ns + smooth_ns
+                    step_ns = round(
+                        samples_in_chunk * 1e9 / self._source.sample_rate
+                    ) // len(envelope)
                     self.waveform_chunk.emit(
                         WaveformChunkData(
                             envelope=envelope,

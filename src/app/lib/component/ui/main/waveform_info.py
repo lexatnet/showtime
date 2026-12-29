@@ -43,9 +43,11 @@
 раньше один пик в буфере красил 6 секунд истории.
 
 Данные приходят по AUDIO_CONTROL (signal_waveform) через окно: одна
-точка-пик на чанк (~11.6 мс при 44.1 кГц/512) с временем; ёмкость буфера
-режется по времени, чтобы «6 секунд истории» были честными при любой
-частоте дискретизации.
+точка-пик на чанк (~11.6 мс при 44.1 кГц/512) с временем; буфер режется по
+времени, а ось — фиксированное окно ``BUFFER_SECONDS`` от времени последней
+точки. До заполнения окна волна занимает правую часть и растёт влево, слева
+пусто; пропущенные чанки видны как разрыв на оси, а не как сжатие истории,
+поэтому «6 секунд» — время, а не число точек.
 """
 
 import logging
@@ -74,11 +76,17 @@ from app.ui import tokens as design_tokens
 
 logger = logging.getLogger(__name__)
 
-BUFFER_SECONDS = 6.0  # длительность истории на экране
+BUFFER_SECONDS = 6.0  # длительность окна оси на экране
 # чанков в секунду: chunk_size 512 @ 44100 Гц ≈ 86. По факту это верхняя
 # граница ёмкости — буфер сам подстраивается (см. on_waveform_chunk),
 # а точная частота чанков зависит от источника
 CHUNKS_PER_SECOND = 44100 / 512
+NS_PER_SECOND = 1_000_000_000
+WINDOW_NS = int(BUFFER_SECONDS * NS_PER_SECOND)  # окно оси, нс
+# номинальная ёмкость буфера: число точек, которые заполняют окно на
+# номинальной частоте чанков. От неё считаются шаг решётки и ширина бина —
+# от ФАКТИЧЕСКОГО числа точек они бы «дышали» на неполном буфере
+NOMINAL_POINTS = int(BUFFER_SECONDS * CHUNKS_PER_SECOND)
 OVERLOAD_THRESHOLD = 0.95  # вход в перегруз: огибающая выше — участок красный
 OVERLOAD_RELEASE = 0.90  # выход из перегруза (гистерезис), ниже — снова штатный
 TRACK_HEIGHT = 24  # высота полосы меток, px
@@ -104,6 +112,10 @@ PAIR_TICK = 4.0  # половина высоты засечки на конце 
 PAIR_LABEL_FONT_PT = 8  # кегль подписи Δ у свежей пары
 PAIR_LABEL_HEIGHT = 14.0  # высота подписи, px
 PAIR_LABEL_GAP = 4.0  # зазор между подписью и скобой, px
+# пустой бин, у которого точки соседних бинов разнесены меньше чем на
+# 1.5 шага точек, — артефакт решётки (точка перескочила бин), а не пропуск
+# данных: соседей соединяем хордой. Пропущенный чанк даёт разрыв в 2 шага
+BRIDGE_STEP_FACTOR = 1.5
 # вердикты петли живут дольше событий (бит и вердикт едут по разным линкам);
 # предел — страховка от роста карты, если чанки не приходят
 VERDICT_CAPACITY = 512
@@ -115,34 +127,32 @@ WaveformPoint = tuple[float, int]
 BeatEvent = tuple[int, float]
 
 
-def position_for_time(times: list[int], t_ns: int) -> float | None:
-    """Дробная позиция в точках буфера для времени.
+def position_for_time(times: list[int], t_end_ns: int, t_ns: int) -> float | None:
+    """Доля ОКНА оси (``BUFFER_SECONDS``) для времени события.
+
+    Окно фиксировано и привязано к времени последней точки: левый край —
+    ``t_end_ns - BUFFER_SECONDS``, правый — ``t_end_ns``. Пока буфер не полон,
+    накопленное занимает правую часть окна и растёт влево, а не растягивается
+    на всю ширину: «6 секунд» — время, а не число точек.
 
     Args:
         times: Времена точек буфера, неубывающие.
+        t_end_ns: Время последней точки буфера (правый край окна), нс.
         t_ns: Время события, нс.
 
     Returns:
-        Позиция в точках (0.0 — первая, ``len(times)-1`` — последняя,
-        дробная — между соседями); ``None`` — событие вне буфера (старше
-        первой точки или ещё не захвачено).
+        Доля окна: ``0.0`` — левый край, ``1.0`` — последняя точка;
+        ``None`` — событие вне окна (старше первой точки, за левым краем или
+        ещё не захвачено).
     """
     if not times:
         return None
-    if t_ns < times[0] or t_ns > times[-1]:
+    oldest_ns = max(int(times[0]), int(t_end_ns) - WINDOW_NS)
+    if t_ns < oldest_ns or t_ns > t_end_ns:
         return None
-    if len(times) == 1:
-        return 0.0
-    right = bisect_left(times, t_ns)
-    if right <= 0:
-        return 0.0
-    if right >= len(times):
-        return float(len(times) - 1)
-    left_time = times[right - 1]
-    right_time = times[right]
-    if right_time <= left_time:
-        return float(right)
-    return (right - 1) + (t_ns - left_time) / (right_time - left_time)
+    if t_ns == t_end_ns:
+        return 1.0
+    return (t_ns - (int(t_end_ns) - WINDOW_NS)) / WINDOW_NS
 
 
 def overload_mask(values: Sequence[float]) -> list[bool]:
@@ -264,9 +274,8 @@ class WaveformInfo(BaseLayoutWidget):
         envelope = chunk.envelope
         if not envelope:
             return
-        cap = int(BUFFER_SECONDS * CHUNKS_PER_SECOND)
-        if cap != self._palette_capacity:
-            self._palette_capacity = cap
+        if NOMINAL_POINTS != self._palette_capacity:
+            self._palette_capacity = NOMINAL_POINTS
         t_end_ns = int(chunk.t_end_ns)
         step_ns = int(chunk.step_ns)
         count = len(envelope)
@@ -368,7 +377,7 @@ class WaveformInfo(BaseLayoutWidget):
         """
         if not self._points:
             return
-        oldest_ns = self._points[-1][1] - int(BUFFER_SECONDS * 1_000_000_000)
+        oldest_ns = self._points[-1][1] - WINDOW_NS
         while self._points and self._points[0][1] < oldest_ns:
             self._points.popleft()
         while self._points and len(self._points) > max(2, self._palette_capacity):
@@ -424,7 +433,7 @@ class WaveformInfo(BaseLayoutWidget):
         return min(TRACK_HEIGHT, max(4, rect.height() // 5))
 
     @staticmethod
-    def _lattice(rect, count: int) -> tuple[int, int]:
+    def _lattice(rect) -> tuple[int, int]:
         """Шаг и число колонок целочисленной сетки времени.
 
         Сетка обязана быть равномерной, а ширина виджета на число точек почти
@@ -434,34 +443,40 @@ class WaveformInfo(BaseLayoutWidget):
         а число колонок следует из него: тогда все промежутки одинаковые, а
         неиспользованный остаток (< шага) остаётся у левого края.
 
+        Шаг и колонки считаются от НОМИНАЛЬНОЙ ёмкости (``NOMINAL_POINTS``), а
+        не от фактического числа точек: иначе на неполном буфере шаг и ширина
+        бина менялись бы с каждым пришедшим чанком.
+
         Returns:
             ``(шаг в пикселях, число колонок)``.
         """
         span = rect.width() - 1
-        if count < 2 or span < 1:
+        if span < 1 or NOMINAL_POINTS < 2:
             return 1, 1
-        if span + 1 <= count:
+        if span + 1 <= NOMINAL_POINTS:
             # пикселей не больше, чем точек: колонка на каждый пиксель
             return 1, span + 1
-        pitch = -(-span // (count - 1))  # ceil: покрытие не реже, чем данных
+        pitch = -(-span // (NOMINAL_POINTS - 1))  # ceil: покрытие не реже данных
         return pitch, span // pitch + 1
 
     @staticmethod
-    def _x_for_position(rect, position: float, count: int) -> int:
-        """Целый пиксель для дробной позиции в точках буфера.
+    def _x_for_position(rect, fraction: float) -> int:
+        """Целый пиксель для доли окна оси (0 — левый край, 1 — правый).
 
         Ось времени — решётка ``_lattice``: все слои (волна, сетка, колонки,
         скобы) идут через эту функцию и стоят на одной колонке. Остаток
         ширины делится пополам между краями, поэтому промежутки между
         колонками равны шагу, а поля по краям — меньше шага.
         """
-        if count < 2:
+        pitch, columns = WaveformInfo._lattice(rect)
+        if columns < 2:
             return rect.left()
-        pitch, columns = WaveformInfo._lattice(rect, count)
         margin = WaveformInfo._margin(rect, pitch, columns)
-        # позиция в точках -> координата колонки того же бина, что у волны
-        column = position * columns / count
-        return rect.left() + margin + round(column * pitch)
+        # floor, а не round: волна режет окно на те же бины
+        # ``[k/(columns-1), (k+1)/(columns-1))``, и метка обязана попасть в
+        # колонку своего бина, а не в соседнюю
+        column = int(max(0.0, min(float(fraction), 1.0)) * (columns - 1))
+        return rect.left() + margin + column * pitch
 
     @staticmethod
     def _margin(rect, pitch: int, columns: int) -> int:
@@ -472,11 +487,13 @@ class WaveformInfo(BaseLayoutWidget):
         """Огибающая на всю высоту; границы виджета — максимум амплитуды.
 
         Волна живёт на равномерной решётке (`_lattice`): целый шаг и одна
-        вертикаль 1.0 px (без AA) на колонку. Точки делятся по колонкам
-        бинами, и от бина берётся max (пик) — при сжатии данные не теряются и
-        не рисуются поверх друг друга. Равномерный шаг принципиален: при
-        округлении каждого x отдельно промежутки чередовались 1/2 px и давали
-        муар «каждый десятый столбик».
+        вертикаль 1.0 px (без AA) на колонку. Колонка — временной бин окна
+        ``BUFFER_SECONDS`` (``dt = окно / (columns - 1)``), от бина берётся max
+        (пик) — при сжатии данные не теряются и не рисуются поверх друг друга.
+        Бин без точек не рисуется: пока буфер не полон, слева пусто, а
+        пропущенные чанки видны как разрыв, а не как сжатие истории.
+        Равномерный шаг принципиален: при округлении каждого x отдельно
+        промежутки чередовались 1/2 px и давали муар «каждый десятый столбик».
 
         Цвет — по маске перегруза ПО КОЛОНКАМ: красный только участок, где
         огибающая вышла за порог, остальное — штатный `accent_base`. Соеди-
@@ -485,6 +502,7 @@ class WaveformInfo(BaseLayoutWidget):
         на смене цвета, а не на каждой колонке.
         """
         values = [value for value, _ in points]
+        times = [t_ns for _, t_ns in points]
         mask = overload_mask(values)
         normal_pen = QPen(QColor(design_tokens.color("accent_base")))
         normal_pen.setWidthF(WAVE_PEN_WIDTH)
@@ -492,26 +510,33 @@ class WaveformInfo(BaseLayoutWidget):
         danger_pen.setWidthF(WAVE_PEN_WIDTH)
         overloaded: bool | None = None
 
-        n = len(values)
-        pitch, columns = self._lattice(rect, n)
+        pitch, columns = self._lattice(rect)
         left = rect.left() + self._margin(rect, pitch, columns)
         amplitude = mid_y - 1.0
-        # колонка -> (пик амплитуды, перегруз): точки делятся бинами n/columns
-        collapsed: list[tuple[int, float, bool]] = []
-        for column in range(columns):
-            lo = -(-column * n // columns)  # ceil: бин начинается с первого сэмпла
-            hi = max(lo + 1, -(-(column + 1) * n // columns))
-            x = rect.left() if n < 2 else left + column * pitch
-            collapsed.append((x, max(values[lo:hi]), any(mask[lo:hi])))
+        # пустой бин бывает двух сорта: решётка уже шага точек (шаг точки на
+        # волос больше ширины бина — точка перескакивает бин) и реальный
+        # пропуск данных. Артефакт заполняется интерполяцией между соседями,
+        # пропуск остаётся разрывом; отличаем по времени между точками
+        bridge_ns = int(self._point_step_ns(times) * BRIDGE_STEP_FACTOR)
+        cells = self._column_cells(times, values, mask, columns)
+        strokes = self._bridge_columns(cells, bridge_ns)
 
+        previous_index: int | None = None
         previous_top: QPointF | None = None
         previous_bottom: QPointF | None = None
         previous_over = False
-        for x, value, over in collapsed:
-            xf = float(x)
+        for index, value, over in strokes:
+            xf = float(left + index * pitch)
             current_top = QPointF(xf, mid_y - value * amplitude)
             current_bottom = QPointF(xf, mid_y + value * amplitude)
-            if previous_top is not None and previous_bottom is not None:
+            # соединяем только соседние колонки: дыра после пропуска данных
+            # остаётся разрывом (соседние точки разнесены на два шага и больше)
+            if (
+                previous_index is not None
+                and index == previous_index + 1
+                and previous_top is not None
+                and previous_bottom is not None
+            ):
                 segment_over = over or previous_over
                 if segment_over is not overloaded:
                     painter.setPen(danger_pen if segment_over else normal_pen)
@@ -522,23 +547,119 @@ class WaveformInfo(BaseLayoutWidget):
                 painter.setPen(danger_pen if over else normal_pen)
                 overloaded = over
             painter.drawLine(current_top, current_bottom)
-            previous_top, previous_bottom, previous_over = (
+            previous_index, previous_top, previous_bottom, previous_over = (
+                index,
                 current_top,
                 current_bottom,
                 over,
             )
+
+    def _column_cells(
+        self,
+        times: list[int],
+        values: list[float],
+        mask: list[bool],
+        columns: int,
+    ) -> list[tuple[float, bool, int, int] | None]:
+        """Точки по временным бинам окна: на колонку — пик бина.
+
+        Args:
+            times: Времена точек буфера (неубывающие).
+            values: Огибающая по порядку времени.
+            mask: Маска перегруза той же длины.
+            columns: Число колонок решётки.
+
+        Returns:
+            Список по колонкам: ``None`` (в бине нет точек) или
+            ``(пик амплитуды, перегруз, время первой точки, время последней)``.
+        """
+        n = len(values)
+        if columns < 2:
+            return [(max(values), any(mask), times[0], times[-1])]
+        t_end_ns = times[-1]
+        start_ns = t_end_ns - WINDOW_NS
+        dt_ns = WINDOW_NS / (columns - 1)
+        cells: list[tuple[float, bool, int, int] | None] = []
+        for column in range(columns):
+            lo_ns = start_ns + column * dt_ns
+            lo = min(bisect_left(times, lo_ns), n - 1)
+            hi = bisect_left(times, lo_ns + dt_ns)
+            if lo >= hi:
+                cells.append(None)
+                continue
+            cells.append(
+                (max(values[lo:hi]), any(mask[lo:hi]), times[lo], times[hi - 1])
+            )
+        return cells
+
+    @staticmethod
+    def _bridge_columns(
+        cells: list[tuple[float, bool, int, int] | None], bridge_ns: int
+    ) -> list[tuple[int, float, bool]]:
+        """Заполнить пустые бины-артефакты интерполяцией между соседями.
+
+        Колонок ровно столько, сколько точек на номинале, поэтому две точки
+        иногда делят одну колонку, а соседняя остаётся пустой. Такой бин —
+        свойство решётки, а не данных: он заполняется линейной интерполяцией
+        между соседними бинами, иначе на волне мигают пропавшие колонки.
+        Пустой бин после ПРОПУСКА данных (соседние точки разнесены больше чем
+        на ``bridge_ns``) не заполняется — на оси остаётся разрыв.
+
+        Args:
+            cells: Бины по колонкам (``None`` — пусто).
+            bridge_ns: Предел разрыва времени для заполнения, нс.
+
+        Returns:
+            Список ``(номер колонки, значение, перегруз)`` по порядку.
+        """
+        strokes: list[tuple[int, float, bool]] = []
+        previous: tuple[int, float, bool, int] | None = None
+        for index, cell in enumerate(cells):
+            if cell is None:
+                continue
+            value, over, first_ns, last_ns = cell
+            if previous is not None:
+                prev_index, prev_value, prev_over, prev_last_ns = previous
+                span = index - prev_index
+                if span > 1 and first_ns - prev_last_ns <= bridge_ns:
+                    for step in range(1, span):
+                        fraction = step / span
+                        strokes.append(
+                            (
+                                prev_index + step,
+                                prev_value + (value - prev_value) * fraction,
+                                prev_over or over,
+                            )
+                        )
+            strokes.append((index, value, over))
+            previous = (index, value, over, last_ns)
+        return strokes
+
+    @staticmethod
+    def _point_step_ns(times: list[int]) -> int:
+        """Оценка шага точек буфера — медиана расстояний между соседями, нс.
+
+        Нужна, чтобы отличить пустой бин-артефакт (шаг точки чуть больше ширины
+        бина) от настоящего пропуска данных: у артефакта соседние точки
+        разнесены на ОДИН шаг, у пропущенного чанка — на два и больше.
+        Медиана устойчива к самим пропускам и к пачкам пришедших чанков.
+        """
+        diffs = [right - left for left, right in zip(times, times[1:]) if right > left]
+        if not diffs:
+            return WINDOW_NS // max(1, NOMINAL_POINTS)
+        return max(1, int(median(diffs)))
 
     def _draw_grid(self, painter: QPainter, rect, times: list[int]) -> None:
         """Сетка по точкам сетки таймлайна — поверх волны, по оси времени."""
         color = QColor(design_tokens.color("text_secondary"))
         color.setAlphaF(GRID_ALPHA)
         painter.setPen(QPen(color, 1.0))
-        count = len(times)
+        t_end_ns = times[-1]
         for t_ns, _ in self._grid:
-            position = position_for_time(times, t_ns)
-            if position is None:
+            fraction = position_for_time(times, t_end_ns, t_ns)
+            if fraction is None:
                 continue  # ещё не захвачено или уже вытеснено
-            x = self._x_for_position(rect, position, count)
+            x = self._x_for_position(rect, fraction)
             painter.drawLine(x, rect.top(), x, rect.bottom())
 
     def _draw_strip(self, painter: QPainter, rect, top: bool) -> None:
@@ -603,30 +724,30 @@ class WaveformInfo(BaseLayoutWidget):
         вердикт петли по этому биту.
         """
         track = self._track_height(rect)
-        count = len(times)
+        t_end_ns = times[-1]
         for t_ns, accent in self._detected:
-            position = position_for_time(times, t_ns)
-            if position is None:
+            fraction = position_for_time(times, t_end_ns, t_ns)
+            if fraction is None:
                 continue  # ещё не захвачено или уже вытеснено
             self._draw_column(
                 painter,
                 rect,
                 track,
-                self._x_for_position(rect, position, count),
+                self._x_for_position(rect, fraction),
                 accent,
                 top=True,
                 color=self._detected_color(t_ns),
             )
         grid_color = QColor(design_tokens.color("accent_hover"))
         for t_ns, accent in self._grid:
-            position = position_for_time(times, t_ns)
-            if position is None:
+            fraction = position_for_time(times, t_end_ns, t_ns)
+            if fraction is None:
                 continue
             self._draw_column(
                 painter,
                 rect,
                 track,
-                self._x_for_position(rect, position, count),
+                self._x_for_position(rect, fraction),
                 accent,
                 top=False,
                 color=grid_color,
@@ -669,21 +790,21 @@ class WaveformInfo(BaseLayoutWidget):
             «отклонён» / «ре-лок» / «ожидаемый суб-бит» (``OFF_GRID``) пар не
             образуют вовсе — сетку ни один из них не двигал.
         """
-        count = len(times)
+        t_end_ns = times[-1]
         geometry: list[tuple[int, int, float]] = []
         # отклонённые, ре-локированные и суб-биты вне сетки (OFF_GRID) сетку
         # не двигали — пары у них нет: скоба нарисовала бы ошибку, которой
         # петля не поверила
         accepted = [event for event in self._detected if event[0] not in self._verdicts]
         for grid_ns, detected_ns in pair_events(accepted, list(self._grid)):
-            grid_position = position_for_time(times, grid_ns)
-            detected_position = position_for_time(times, detected_ns)
-            if grid_position is None or detected_position is None:
+            grid_fraction = position_for_time(times, t_end_ns, grid_ns)
+            detected_fraction = position_for_time(times, t_end_ns, detected_ns)
+            if grid_fraction is None or detected_fraction is None:
                 continue
             geometry.append(
                 (
-                    self._x_for_position(rect, grid_position, count),
-                    self._x_for_position(rect, detected_position, count),
+                    self._x_for_position(rect, grid_fraction),
+                    self._x_for_position(rect, detected_fraction),
                     (detected_ns - grid_ns) / 1_000_000,
                 )
             )

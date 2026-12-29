@@ -35,7 +35,12 @@ def widget(qapp):
     w.deleteLater()
 
 
-_CHUNK_STEP_NS = 1_000_000  # шаг точки огибающей в тестах — 1 мс
+# шаг точки — номинальный (86 чанков/с): 516 точек ≈ 6 с окна. С шагом 1 мс
+# буфер ёмкостью 516 точек покрывал бы 0.5 с и волна занимала 8 % ширины —
+# пиксельные проверки теряют смысл
+_CHUNK_STEP_NS = 11_650_000
+_WINDOW_NS = 6_000_000_000
+_FULL_POINTS = 516  # точек на полное окно оси
 _TEST_CLOCK_NS = [1_000_000_000]
 
 
@@ -63,6 +68,21 @@ def _chunk(
         beat_accent=accent,
         beat_t_ns=beat_t_ns,
     )
+
+
+def _times(widget) -> list[int]:
+    """Времена точек буфера по порядку."""
+    return [t_ns for _, t_ns in widget._points]
+
+
+def _x_of(widget, t_ns: int) -> int:
+    """Пиксель колонки, на которую ось времени кладёт это время."""
+    from app.lib.component.ui.main.waveform_info import position_for_time
+
+    times = _times(widget)
+    fraction = position_for_time(times, times[-1], t_ns)
+    assert fraction is not None, f"время {t_ns} вне окна оси"
+    return widget._x_for_position(widget.rect(), fraction)
 
 
 def _render(widget) -> QImage:
@@ -136,13 +156,17 @@ def _danger_columns(widget) -> list[int]:
 
 
 def test_buffer_grows_and_evicts(widget):
-    widget.on_waveform_chunk(_chunk([0.5] * 64))
-    widget.on_waveform_chunk(_chunk([0.2] * 64))
-    assert len(widget._points) == 128
-    # прогнать сильно больше ёмкости — старые вытесняются
+    widget.on_waveform_chunk(_chunk([0.5] * 10))
+    widget.on_waveform_chunk(_chunk([0.2] * 10))
+    assert len(widget._points) == 20
+    # прогнать сильно больше окна (40 чанков ≈ 30 с истории) — старые вытесняются
     for _ in range(40):
         widget.on_waveform_chunk(_chunk([0.9] * 64))
     assert len(widget._points) <= widget._palette_capacity
+    times = _times(widget)
+    # окно оси: история зажата шестью секундами, а не числом точек
+    assert times[-1] - times[0] <= _WINDOW_NS
+    assert times[0] >= times[-1] - _WINDOW_NS
     assert widget._points[-1][0] == pytest.approx(0.9)
 
 
@@ -174,10 +198,10 @@ def test_overload_mask_hysteresis():
 
 
 def test_overload_color(widget):
-    """Волна целиком в перегрузе — красная по всей ширине (бывшее поведение)."""
-    widget.on_waveform_chunk(_chunk([1.0] * 64))
+    """Полное окно в перегрузе — красная по всей ширине (бывшее поведение)."""
+    widget.on_waveform_chunk(_chunk([1.0] * _FULL_POINTS))
     danger = _danger_columns(widget)
-    # хорды идут через ~3 px (64 точки на 200 px) — краснота от края до края
+    # полное окно занимает всю ширину — краснота от края до края
     assert danger
     assert min(danger) <= 2
     assert max(danger) >= widget.width() - 4
@@ -194,17 +218,17 @@ def test_wave_below_threshold_has_no_danger(widget):
 def test_overload_paints_only_exceeded_segment(widget):
     """Смешанный буфер: красный только x-диапазон превысивших точек."""
     widget.resize(240, 100)
-    quiet = [0.1] * 60
-    loud = [1.0] * 12
+    quiet = [0.1] * 246
+    loud = [1.0] * 24
     widget.on_waveform_chunk(_chunk(quiet + loud + quiet))
     danger = _danger_columns(widget)
     assert danger
-    n = len(widget._points)
+    times = _times(widget)
     rect = widget.rect()
-    pitch, _columns = widget._lattice(rect, n)
+    pitch, _columns = widget._lattice(rect)
     # участок + колонка/линия по краям (границы бинов и соединительные линии)
-    first = widget._x_for_position(rect, 60.0, n)
-    last = widget._x_for_position(rect, 71.0, n)
+    first = _x_of(widget, times[246])
+    last = _x_of(widget, times[269])
     assert min(danger) >= first - pitch - 2
     assert max(danger) <= last + pitch + 3
 
@@ -215,28 +239,28 @@ def test_wave_strokes_same_width_integer_columns(qapp):
     widget.resize(800, 100)
     accent = QColor(design_tokens.color("accent_base"))
     try:
-        widget.on_waveform_chunk(_chunk([0.5] * 60))
+        widget.on_waveform_chunk(_chunk([0.5] * _FULL_POINTS))
         image = _render(widget)
         row = widget.height() // 2
         runs = _row_runs_for(image, widget, row, accent)
         assert set(runs) == {1}, f"ширина штриха гуляет: {sorted(set(runs))}"
-        _pitch, columns = widget._lattice(widget.rect(), len(widget._points))
+        _pitch, columns = widget._lattice(widget.rect())
         assert len(runs) == columns, "колонок должно быть ровно по решётке"
     finally:
         widget.deleteLater()
 
 
 def test_wave_gaps_are_uniform(qapp):
-    """Промежутки между штрихами — по целому шагу, без «каждого десятого»."""
+    """Полное окно: промежутки между штрихами — по целому шагу решётки."""
     for width in (400, 567, 800, 1200):
         widget = WaveformInfo()
         widget.resize(width, 100)
         try:
-            widget.on_waveform_chunk(_chunk([0.5] * 516))
+            widget.on_waveform_chunk(_chunk([0.5] * _FULL_POINTS))
             image = _render(widget)
             row = widget.height() // 2
             lit = _lit_columns(image, widget, row)
-            pitch, columns = widget._lattice(widget.rect(), 516)
+            pitch, columns = widget._lattice(widget.rect())
             steps = [right - left for left, right in zip(lit, lit[1:])]
             assert len(lit) == columns, f"W={width}: колонок {len(lit)} != {columns}"
             assert set(steps) == {pitch}, f"W={width}: промежутки {set(steps)}"
@@ -245,23 +269,22 @@ def test_wave_gaps_are_uniform(qapp):
 
 
 def test_wave_collapses_points_into_column_peak(qapp):
-    """Точки, севшие в одну колонку узкого виджета, свёрнуты в max."""
+    """Точки, севшие в один временной бин узкого виджета, свёрнуты в max."""
     widget = WaveformInfo()
     widget.resize(100, 100)
     accent = QColor(design_tokens.color("accent_base"))
     try:
-        values = [0.2] * 200
-        values[150] = 0.9
+        values = [0.2] * _FULL_POINTS
+        values[400] = 0.9
         widget.on_waveform_chunk(_chunk(values))
         image = _render(widget)
-        n = len(widget._points)
         # пик из бина колонки: верх 5.9 засвечивает строку 25, тихие 0.2 — нет
-        x = widget._x_for_position(widget.rect(), 150.0, n)
+        x = _x_of(widget, _times(widget)[400])
         assert image.pixelColor(x, 25) == accent
         assert image.pixelColor(x + 1, 25) != accent
         # ни одна колонка не пропала и не нарисована дважды
         lit = _lit_columns(image, widget, widget.height() // 2)
-        pitch, columns = widget._lattice(widget.rect(), n)
+        pitch, columns = widget._lattice(widget.rect())
         assert len(lit) == columns
         assert {right - left for left, right in zip(lit, lit[1:])} == {pitch}
     finally:
@@ -277,7 +300,7 @@ def test_detected_event_lands_on_beat_time_and_evicts(widget):
     assert accent == pytest.approx(0.8)
     assert t_ns == chunk.beat_t_ns
     assert t_ns == chunk.t_end_ns - 5_000_000
-    for _ in range(110):  # 7 с истории при окне 6 с — событие вытесняется
+    for _ in range(110):  # 110 чанков × 64 точки ≈ 80 с — событие вытесняется
         widget.on_waveform_chunk(_chunk([0.1] * 64))
     assert not widget._detected
     assert len(widget._points) <= widget._palette_capacity
@@ -307,7 +330,7 @@ def test_generated_marker_lands_on_planned_time_and_evicts(widget):
     assert len(widget._grid) == 1
     assert widget._grid[0][0] == t_ns
     assert widget._grid[0][1] == pytest.approx(0.75)
-    for _ in range(110):  # 7 с истории при окне 6 с — событие вытесняется
+    for _ in range(110):  # 110 чанков × 64 точки ≈ 80 с — событие вытесняется
         widget.on_waveform_chunk(_chunk([0.1] * 64))
     assert not widget._grid
 
@@ -353,19 +376,24 @@ def test_tracks_do_not_share_colors(widget):
 
 
 def test_wave_reaches_widget_edges(qapp):
-    """Границы виджета — максимум амплитуды: пик 1.0 виден в полосе меток."""
+    """Границы виджета — максимум амплитуды: пик 1.0 виден в полосе меток.
+
+    Единственная точка — это время последней точки, то есть ПРАВЫЙ край окна:
+    до заполнения буфера волна стоит справа, а не растянута на всю ширину.
+    """
     widget = WaveformInfo()
     widget.resize(200, 100)
     try:
         widget.on_waveform_chunk(_chunk([1.0]))
         image = _render(widget)
-        # волна рисуется в нулевом столбце; полоса затемняет её, но столбец
+        # волна рисуется в последнем столбце; полоса затемняет её, но столбец
         # с сигналом обязан отличаться от пустого столбца той же строки
-        assert image.pixelColor(0, 2) != image.pixelColor(
-            5, 2
+        right = widget.width() - 1
+        assert image.pixelColor(right, 2) != image.pixelColor(
+            right - 5, 2
         ), "пик амплитуды 1.0 не доходит до верхней грани"
-        assert image.pixelColor(0, 97) != image.pixelColor(
-            5, 97
+        assert image.pixelColor(right, 97) != image.pixelColor(
+            right - 5, 97
         ), "пик амплитуды 1.0 не доходит до нижней грани"
     finally:
         widget.deleteLater()
@@ -440,12 +468,11 @@ def test_grid_column_visible_over_wave(qapp):
     try:
         chunk = _chunk([0.05] * 8)
         widget.on_waveform_chunk(chunk)
-        # 7-я точка чанка: событие с этим временем должно лечь ровно в неё
+        # событие с временем последней точки чанка — ровно в её колонку
         widget.on_generated_beat(0.0, chunk.t_end_ns)
         widget.on_waveform_chunk(_chunk([0.05] * 30))
         image = _render(widget)
-        n = len(widget._points)
-        x = widget._x_for_position(widget.rect(), 7.0, n)
+        x = _x_of(widget, chunk.t_end_ns)
         y = 8
         assert image.pixelColor(x, y) != image.pixelColor(
             x + 3, y
@@ -761,16 +788,16 @@ def _bottom_marker_center(widget, color: QColor) -> float | None:
 
 
 def test_marker_position_follows_time_not_arrival(qapp):
-    """Маркер стоит по своему времени: середина буфера — середина виджета."""
+    """Маркер стоит по своему времени: середина окна — середина виджета."""
     widget = WaveformInfo()
     widget.resize(200, 100)
     accent_hover = QColor(design_tokens.color("accent_hover"))
     try:
-        chunk = _chunk([0.1] * 100)
+        chunk = _chunk([0.1] * _FULL_POINTS)
         widget.on_waveform_chunk(chunk)
-        times = [t_ns for _, t_ns in widget._points]
-        # середина по времени, а не «последняя точка» (раньше маркер был бы
-        # у правого края)
+        times = _times(widget)
+        # середина оси — середина виджета (раньше маркер прилипал к последней
+        # точке, то есть к правому краю)
         middle_ns = (times[0] + times[-1]) // 2
         widget.on_generated_beat(1.0, middle_ns)
         center = _bottom_marker_center(widget, accent_hover)
@@ -799,19 +826,146 @@ def test_future_event_not_drawn_until_covered(qapp):
         widget.deleteLater()
 
 
-def test_position_for_time_interpolates_and_bounds(qapp):
-    """Позиция по времени: интерполяция между точками, за буфером — None."""
+def test_position_for_time_is_window_fraction(qapp):
+    """Позиция по времени — доля ОКНА 6 с от последней точки, а не номер точки."""
     from app.lib.component.ui.main.waveform_info import position_for_time
 
-    times = [0, 10, 20, 30]
-    assert position_for_time([], 0) is None
-    assert position_for_time([5], 5) == 0.0
-    assert position_for_time(times, 0) == 0.0
-    assert position_for_time(times, 10) == pytest.approx(1.0)
-    assert position_for_time(times, 15) == pytest.approx(1.5)
-    assert position_for_time(times, 30) == pytest.approx(3.0)
-    assert position_for_time(times, 31) is None
-    assert position_for_time(times, -1) is None
+    t_end = 20_000_000_000
+    start = t_end - _WINDOW_NS
+    times = [start, start + _WINDOW_NS // 2, t_end]  # 0 с, 3 с, 6 с окна
+    assert position_for_time([], t_end, t_end) is None
+    assert position_for_time([t_end], t_end, t_end) == 1.0
+    assert position_for_time(times, t_end, start) == pytest.approx(0.0)
+    assert position_for_time(times, t_end, start + _WINDOW_NS // 4) == pytest.approx(
+        0.25
+    )
+    assert position_for_time(times, t_end, start + _WINDOW_NS // 2) == pytest.approx(
+        0.5
+    )
+    assert position_for_time(times, t_end, t_end) == pytest.approx(1.0)
+    # вне окна: старше левого края и ещё не захвачено
+    assert position_for_time(times, t_end, start - 1) is None
+    assert position_for_time(times, t_end, t_end + 1) is None
+    # неполный буфер: событие в окне, но старше первой точки, — не рисуется
+    partial = [start + _WINDOW_NS // 3, t_end]
+    assert position_for_time(partial, t_end, start + _WINDOW_NS // 6) is None
+    assert position_for_time(partial, t_end, partial[0]) == pytest.approx(1.0 / 3.0)
+
+
+# ------------------------- ось времени окна ------------------------
+
+
+def test_partial_window_wave_grows_from_right(qapp):
+    """1 с данных — волна в правой 1/6 ширины, левая часть пуста (не «дышит»)."""
+    widget = WaveformInfo()
+    widget.resize(600, 100)
+    accent = QColor(design_tokens.color("accent_base"))
+    try:
+        # 86 точек × 11.65 мс ≈ 1 с
+        widget.on_waveform_chunk(_chunk([0.5] * 86))
+        image = _render(widget)
+        lit = _lit_columns(image, widget, widget.height() // 2, accent)
+        assert lit, "волна не нарисована"
+        # ось фиксирована: 1 с занимает правую шестую, а не всю ширину
+        assert min(lit) >= widget.width() * 5 // 6 - 4, (
+            f"волна начинается в {min(lit)} — растянута на всю ширину"
+        )
+        assert max(lit) >= widget.width() - 4
+        assert image.pixelColor(10, widget.height() // 2) != accent
+        # второй чанк не сжимает историю: старые точки не сдвинулись влево
+        before = {t_ns: _x_of(widget, t_ns) for t_ns in _times(widget)}
+        widget.on_waveform_chunk(_chunk([0.5] * 86))
+        after = {t_ns: _x_of(widget, t_ns) for t_ns in before}
+        drops = [before[t] - after[t] for t in before]
+        # ось сдвинулась влево целиком: старые точки едут дружно, без сжатия
+        # (разброс в пределах шага решётки — округление доли окна до колонки)
+        pitch, _columns = widget._lattice(widget.rect())
+        assert all(drop >= 0 for drop in drops)
+        assert max(drops) - min(drops) <= pitch, f"история сжалась: {set(drops)}"
+    finally:
+        widget.deleteLater()
+
+
+def test_full_window_covers_whole_width(qapp):
+    """Полное окно — волна от левого края до правого."""
+    widget = WaveformInfo()
+    widget.resize(600, 100)
+    accent = QColor(design_tokens.color("accent_base"))
+    try:
+        widget.on_waveform_chunk(_chunk([0.5] * _FULL_POINTS))
+        image = _render(widget)
+        lit = _lit_columns(image, widget, widget.height() // 2, accent)
+        assert min(lit) <= 2, f"левый край пуст: {min(lit)}"
+        assert max(lit) >= widget.width() - 3, f"правый край пуст: {max(lit)}"
+    finally:
+        widget.deleteLater()
+
+
+def test_missed_chunks_leave_gap_and_keep_history(qapp):
+    """Прыжок `t_end` (пропущенные чанки) — разрыв на оси, а не сжатие."""
+    widget = WaveformInfo()
+    widget.resize(600, 100)
+    accent = QColor(design_tokens.color("accent_base"))
+    try:
+        first = _chunk([0.5] * 300)
+        widget.on_waveform_chunk(first)
+        old_times = _times(widget)
+        before = {t_ns: _x_of(widget, t_ns) for t_ns in old_times}
+        span_before = max(before.values()) - min(before.values())
+        # второй чанк начинается на 0.5 с позже конца первого: между ними
+        # пропущено ~0.28 с — на оси обязана остаться дыра
+        chunk = _chunk([0.5] * 20, t_end_ns=first.t_end_ns + 500_000_000)
+        widget.on_waveform_chunk(chunk)
+        after = {t_ns: _x_of(widget, t_ns) for t_ns in old_times}
+        # старые точки не сжались: их суммарный размах на оси прежний
+        span_after = max(after.values()) - min(after.values())
+        assert span_after == span_before, "пропуск чанков сжал историю"
+        image = _render(widget)
+        lit = _lit_columns(image, widget, widget.height() // 2, accent)
+        gaps = [
+            (right - left, left)
+            for left, right in zip(lit, lit[1:])
+            if right - left > widget._lattice(widget.rect())[0]
+        ]
+        assert gaps, "разрыва на оси нет — волна вышла сплошной"
+        widest = max(gap for gap, _ in gaps)
+        assert widest >= 10, f"разрыв всего {widest} px"
+        # разрыв стоит ровно там, где нет данных, а не вместо правого края
+        assert max(lit) >= widget.width() - 4
+    finally:
+        widget.deleteLater()
+
+
+def test_sub_bin_step_does_not_drop_columns(qapp):
+    """Шаг точки чуть больше ширины бина не оставляет дыр в волне.
+
+    Ширина виджета подобрана так, что колонок ровно 516, как точек на
+    номинале: ``dt = 11.6505 мс`` при шаге точек 11.7 мс. Две точки иногда
+    делят колонку, и соседняя остаётся пустой — раньше это было видно как
+    мигающие пропавшие колонки при движении волны.
+    """
+    widget = WaveformInfo()
+    widget.resize(1546, 120)
+    accent = QColor(design_tokens.color("accent_base"))
+    try:
+        widget.on_waveform_chunk(
+            WaveformChunkData(
+                envelope=[0.6] * 500,
+                t_end_ns=10_000_000_000,
+                step_ns=11_700_000,
+                beat_accent=None,
+                beat_t_ns=None,
+            )
+        )
+        image = _render(widget)
+        lit = _lit_columns(image, widget, widget.height() // 2, accent)
+        pitch, columns = widget._lattice(widget.rect())
+        assert columns >= 500, "ширина должна давать решётку у номинала"
+        assert lit, "волна не нарисована"
+        steps = {right - left for left, right in zip(lit, lit[1:])}
+        assert steps == {pitch}, f"в волне дыры: {sorted(steps)}"
+    finally:
+        widget.deleteLater()
 
 
 # ------------------------- скоба пары ---------------------------
@@ -855,15 +1009,18 @@ def _mid_band_diff(widget, before: QImage, after: QImage) -> tuple[int, int] | N
 def _widget_with_pair() -> tuple[WaveformInfo, int, int]:
     """Виджет с двумя точками сетки (период 200 мс) и точками волны.
 
+    Период сетки задаётся ВРЕМЕНЕМ, а не расстоянием в точках: полупериод
+    (100 мс) должен быть одинаковым и после перехода оси на доли окна.
+
     Returns:
         (виджет, время первой точки сетки, время второй).
     """
     widget = WaveformInfo()
     widget.resize(300, 100)
     widget.on_waveform_chunk(_chunk([0.1] * 500))
-    times = [t_ns for _, t_ns in widget._points]
+    times = _times(widget)
     first_grid_ns = times[100]
-    second_grid_ns = times[300]
+    second_grid_ns = first_grid_ns + 200_000_000
     widget.on_generated_beat(0.5, first_grid_ns)
     widget.on_generated_beat(0.5, second_grid_ns)
     return widget, first_grid_ns, second_grid_ns
@@ -1047,7 +1204,7 @@ def test_verdicts_are_evicted_with_buffer(qapp):
             PhaseFeedbackData(t_ns=t_ns, error_ns=0, verdict=PhaseVerdict.REJECTED)
         )
         assert t_ns in widget._verdicts
-        for _ in range(110):  # 7 с истории при окне 6 с
+        for _ in range(110):  # 110 чанков × 64 точки ≈ 80 с окна
             widget.on_waveform_chunk(_chunk([0.1] * 64))
         assert not widget._verdicts
     finally:
@@ -1082,9 +1239,9 @@ def _column_x(widget: WaveformInfo, t_ns: int) -> int:
     from app.lib.component.ui.main.waveform_info import position_for_time
 
     times = [t for _, t in widget._points]
-    position = position_for_time(times, t_ns)
-    assert position is not None
-    return int(widget._x_for_position(widget.rect(), position, len(times))) + 1
+    fraction = position_for_time(times, times[-1], t_ns)
+    assert fraction is not None
+    return int(widget._x_for_position(widget.rect(), fraction)) + 1
 
 
 def _column_color(image: QImage, widget: WaveformInfo, t_ns: int) -> QColor:

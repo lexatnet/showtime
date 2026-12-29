@@ -1,10 +1,13 @@
 """Тесты waveform: огибающая, worker-сигнал, канал."""
 
+import time
+
 import numpy as np
 import pytest
 
 from app.lib.channel.audio_stream_control import AudioControlChannel
 from app.lib.component.audio_stream.analysis_worker import (
+    WAVE_CLOCK_JUMP_NS,
     WAVEFORM_POINTS_PER_CHUNK,
     AnalysisWorker,
 )
@@ -12,6 +15,48 @@ from app.lib.component.audio_stream.audio_source import SynthAudioSource
 from app.lib.component.audio_stream.beat_analyzer import BeatAnalyzer
 from app.lib.component.audio_stream.waveform import downsample_chunk
 from app.lib.dto.component.audio_stream.waveform_chunk import WaveformChunkData
+
+
+class _BatchedSource:
+    """Источник с пачечной выдачей: чанки читаются пачкой раз в квант.
+
+    Так ведёт себя `parec` с `--latency-msec`: несколько чанков приходят
+    сразу, затем поток ждёт следующий квант. Источник ПАЧЕЧНО привязан к
+    реальному времени (как живой захват), иначе моменты чтения уезжают от
+    сэмпловой шкалы и проба меряет не то.
+    """
+
+    def __init__(
+        self,
+        total: int,
+        batch: int = 3,
+        stall_at: int | None = None,
+        stall_s: float = 0.0,
+    ) -> None:
+        self.sample_rate = 44_100
+        self.chunk_size = 512
+        self._total = total
+        self._batch = max(1, batch)
+        self._stall_at = stall_at
+        self._stall_s = stall_s
+
+    def start(self) -> None:
+        pass
+
+    def stop(self) -> None:
+        pass
+
+    def chunks(self):
+        chunk_s = self.chunk_size / self.sample_rate
+        started = time.monotonic()
+        for index in range(self._total):
+            if index % self._batch == 0:
+                batch_end = min(self._total, index + self._batch)
+                deadline = started + batch_end * chunk_s
+                time.sleep(max(0.0, deadline - time.monotonic()))
+            if self._stall_at is not None and index == self._stall_at:
+                time.sleep(self._stall_s)
+            yield np.zeros(self.chunk_size, dtype=np.float32)
 
 
 class _LimitedSource:
@@ -141,6 +186,49 @@ def test_worker_waveform_every_chunk():
     worker.set_waveform_enabled(True)
     worker.run()
     assert len(chunks) == total
+
+
+def _wave_times(source, total: int) -> list[int]:
+    analyzer = BeatAnalyzer(sample_rate=source.sample_rate)
+    worker = AnalysisWorker(source=source, analyzer=analyzer)
+    chunks: list[WaveformChunkData] = []
+    worker.waveform_chunk.connect(chunks.append)
+    worker.set_waveform_enabled(True)
+    worker.run()
+    assert len(chunks) == total
+    return [chunk.t_end_ns for chunk in chunks]
+
+
+def test_worker_waveform_times_do_not_follow_read_jitter():
+    """Время точки волны — сэмплы/частота, а не момент чтения пачки.
+
+    `parec` отдаёт чанки пачкой раз в квант: моменты чтения дают интервалы
+    0…40 мс вместо 11.6. Волна режет окно на бины по этим временам, поэтому
+    дрожание читалось как мигающие колонки у фронта.
+    """
+    total = 60
+    source = _BatchedSource(total, batch=3)
+    times = _wave_times(source, total)
+    nominal = round(512 * 1e9 / source.sample_rate)
+    intervals = [right - left for left, right in zip(times, times[1:])]
+    assert set(intervals) <= {nominal, nominal + 1}, sorted(set(intervals))[:6]
+    assert max(intervals) - min(intervals) <= 1
+    assert 0 not in intervals, "точки с одинаковым временем дают пустые бины"
+
+
+def test_worker_waveform_reanchors_on_real_stall():
+    """Залипание буфера (> порога) уходит в разрыв оси, а не сглаживается."""
+    total = 60
+    source = _BatchedSource(total, batch=3, stall_at=30, stall_s=0.7)
+    times = _wave_times(source, total)
+    nominal = round(512 * 1e9 / source.sample_rate)
+    intervals = [right - left for left, right in zip(times, times[1:])]
+    jumps = [gap for gap in intervals if gap - nominal > WAVE_CLOCK_JUMP_NS]
+    assert len(jumps) == 1, f"ожидался один разрыв, интервалы: {intervals}"
+    assert jumps[0] >= 600_000_000
+    # остальные интервалы остаются гладкими
+    rest = [gap for gap in intervals if gap != jumps[0]]
+    assert max(rest) - min(rest) <= 1
 
 
 # ------------------------- канал -----------------------------------------
