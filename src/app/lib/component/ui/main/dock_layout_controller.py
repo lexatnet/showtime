@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 from PySide6.QtCore import QByteArray, Qt
 
 # pylint: disable-next=no-name-in-module
-from PySide6.QtWidgets import QMenu
+from PySide6.QtWidgets import QDockWidget, QMenu
 
 from app.lib.dto.component.ui.main.config import (
     MainUIDockArea,
@@ -39,10 +39,10 @@ if TYPE_CHECKING:
 class DockLayoutController:
     """Операции над dock-панелями окна: меню, раскладка, пресеты.
 
-    Контроллер не хранит собственного состояния, кроме активного пресета:
-    панели, DTO конфига и флаги видимости оверлея принадлежат окну
-    (``docks``, ``config``, ``overlay_visible``), поэтому меню и виджеты
-    продолжают смотреть в те же объекты.
+    Контроллер владеет словарём живых панелей и меткой активного пресета;
+    DTO конфига и `overlay_visible` остаются у окна (`config`,
+    `overlay_visible` — состояние оверлея, его пишет toggle_overlay),
+    поэтому меню и виджеты смотрят в те же объекты.
     """
 
     def __init__(self, window: "MainWindow") -> None:
@@ -52,8 +52,16 @@ class DockLayoutController:
             window: главное окно (источник фабрики панелей и DTO конфига).
         """
         self._window = window
+        #: живые dock-панели: type.value -> виджет (та же ссылка, что и в
+        #: DockFactory.docks — фабрика мутирует словарь на месте)
+        self._docks: dict[str, QDockWidget] = {}
         #: метка активного пресета раскладки (UC-W11) для меню «Окна»
         self._active_preset: str | None = None
+
+    @property
+    def docks(self) -> dict[str, QDockWidget]:
+        """Живые dock-панели окна: type.value -> виджет."""
+        return self._docks
 
     # ------------------------- раскладка и её DTO -------------------------
 
@@ -94,11 +102,22 @@ class DockLayoutController:
     def collect_dock_state(self) -> str | None:
         """Текущая раскладка доков: base64 saveState (None — без docks)."""
         window = self._window
-        if not window.docks:
+        if not self._docks:
             return None
         raw = window.saveState()  # QByteArray
         payload = bytes(QByteArray(raw).data())
         return base64.b64encode(payload).decode("ascii")
+
+    def create_docks(self, docks_config: MainUIDocksConfig) -> None:
+        """Построить панели по секции конфига и стать их владельцем.
+
+        Фабрика складывает панели в свой словарь и мутирует его на месте
+        (add/remove_panel), поэтому контроллер хранит ту же ссылку.
+
+        Args:
+            docks_config: секция docks, по которой строятся панели.
+        """
+        self._docks = self._window.dock_factory.create_docks(docks_config)
 
     def apply_docks_config(self, docks_config: MainUIDocksConfig) -> None:
         """Применить секцию docks: снос текущих панелей, построение новых.
@@ -112,7 +131,7 @@ class DockLayoutController:
         window = self._window
         for panel_id in list(window.dock_factory.panels):
             window.dock_factory.remove_panel(panel_id)
-        window.docks = window.dock_factory.create_docks(docks_config)
+        self.create_docks(docks_config)
         self.restore_dock_state(docks_config)
         window.overlay_visible = docks_config.overlay_visible
         overlay = window.overlay
@@ -172,9 +191,9 @@ class DockLayoutController:
             window.config.docks = MainUIDocksConfig(
                 overlay_visible=window.overlay_visible
             )
-            # панели фабрика складывает в СВОЙ словарь; окно должно смотреть
-            # в тот же объект, иначе docks окна останется пустым
-            window.docks = window.dock_factory.docks
+            # панели фабрика складывает в СВОЙ словарь; контроллер держит ту
+            # же ссылку, иначе docks останется пустым
+            self._docks = window.dock_factory.docks
             window.setDockNestingEnabled(True)
         return window.config.docks
 
@@ -195,7 +214,7 @@ class DockLayoutController:
         factory = window.dock_factory
         key = widget_type.value
         if add:
-            if key in window.docks:
+            if key in self._docks:
                 return
             docks_config = self.ensure_docks_config()
             if docks_config is None:
@@ -252,7 +271,7 @@ class DockLayoutController:
         """
         window = self._window
         factory = window.dock_factory
-        if widget_type.value in window.docks:
+        if widget_type.value in self._docks:
             return
         docks_config = self.ensure_docks_config()
         if docks_config is None:
@@ -432,7 +451,7 @@ class DockLayoutController:
             True, если виджет виден окну через панель или оверлей.
         """
         window = self._window
-        if key in window.docks:
+        if key in self._docks:
             return True
         try:
             parent = widget.parentWidget()
@@ -454,7 +473,7 @@ class DockLayoutController:
         form = window.slide_metadata_form_widget
         if form is None:
             return False
-        dock = window.docks.get("slide_metadata_form")
+        dock = self._docks.get("slide_metadata_form")
         if dock is not None:
             # панель есть, но закрыта пользователем — модальный диалог нужен
             return dock.isVisible()
@@ -483,7 +502,7 @@ class DockLayoutController:
         form = window.slide_metadata_form_widget
         if form is None:
             return False
-        dock = window.docks.get("slide_metadata_form")
+        dock = self._docks.get("slide_metadata_form")
         if dock is not None:
             if not dock.isVisible():
                 return False

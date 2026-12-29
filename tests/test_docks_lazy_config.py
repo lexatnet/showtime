@@ -83,8 +83,8 @@ class TestDocksWithoutSection:
         assert not bpm_action.isChecked()
 
     def test_hidden_docks_are_synced_with_factory(self, bare_window):
-        """ensure_docks_config связывает self.docks со словарём фабрики."""
-        docks_config = bare_window.ensure_docks_config()
+        """ensure_docks_config контроллера связывает docks окна со словарём фабрики."""
+        docks_config = bare_window.dock_layout.ensure_docks_config()
         assert docks_config is not None
         assert bare_window.config is not None
         assert bare_window.config.docks is docks_config

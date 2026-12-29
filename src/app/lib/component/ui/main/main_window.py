@@ -114,7 +114,6 @@ class MainWindow(QMainWindow):
         self.slides_stream_info_widget: SlidesStreamInfo | None = None
         self.waveform_info_widget: WaveformInfo | None = None
         self.slide_metadata_form_widget: SlideMetadataForm | None = None
-        self.docks: dict[str, QDockWidget] = {}
         self.overlay_visible: bool = True
         self._overlay_factory = OverlayFactory(self)
         self._dock_factory = DockFactory(self, self._overlay_factory)
@@ -188,7 +187,7 @@ class MainWindow(QMainWindow):
         # dock-панели строятся ПОСЛЕ оверлея (и независимо от него):
         # Display остаётся центральным, оверлей остаётся в стеке над ним
         if self.config and self.config.docks is not None:
-            self.docks = self._dock_factory.create_docks(self.config.docks)
+            self._dock_layout.create_docks(self.config.docks)
             self.overlay_visible = self.config.docks.overlay_visible
             # однооконный режим (G4, UC-W9): False — панели стартуют плавающими
             if not self.config.docks.single_window:
@@ -284,6 +283,16 @@ class MainWindow(QMainWindow):
         """Виджет отображения слайдов (создаётся в init_main_view)."""
         assert self._display is not None
         return self._display
+
+    @property
+    def docks(self) -> dict[str, QDockWidget]:
+        """Живые dock-панели окна (владелец словаря — DockLayoutController)."""
+        return self._dock_layout.docks
+
+    @property
+    def dock_layout(self) -> DockLayoutController:
+        """Контроллер dock-панелей: меню, раскладка, пресеты."""
+        return self._dock_layout
 
     @property
     def dock_factory(self) -> DockFactory:
@@ -533,14 +542,8 @@ class MainWindow(QMainWindow):
         self.display.set_display_config(display_config)
 
     # --------------- dock-панели: действия меню (делегаты контроллера) ---------------
-
-    def ensure_docks_config(self) -> MainUIDocksConfig | None:
-        """Секция docks текущего конфига, создавая её при отсутствии (делегат).
-
-        Returns:
-            Секция docks окна; None — у окна нет main_window-конфига.
-        """
-        return self._dock_layout.ensure_docks_config()
+    # Собственная логика — в DockLayoutController (window.dock_layout);
+    # делегаты нужны меню «Панели»/«Окна» и тестам, которые работают с окном.
 
     def toggle_dock(self, add: bool, widget_type: MainUIWidgetType) -> None:
         """Добавить или убрать вкладку-виджет в/из dock-панели по меню (делегат).
