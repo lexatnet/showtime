@@ -12,6 +12,7 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QApplication
 
 from app.lib.component.ui.main.waveform_info import (
+    BRIDGE_STEP_FACTOR,
     MARKER_WIDTH,
     OVERLOAD_RELEASE,
     OVERLOAD_THRESHOLD,
@@ -80,7 +81,13 @@ def _x_of(widget, t_ns: int) -> int:
     from app.lib.component.ui.main.waveform_info import position_for_time
 
     times = _times(widget)
-    fraction = position_for_time(times, times[-1], t_ns)
+    columns = widget._lattice(widget.rect())[1]
+    fraction = position_for_time(
+        times,
+        widget._axis_end_ns(times, columns),
+        t_ns,
+        int(widget._axis_bin_ns(columns) + 0.5),
+    )
     assert fraction is not None, f"время {t_ns} вне окна оси"
     return widget._x_for_position(widget.rect(), fraction)
 
@@ -164,9 +171,12 @@ def test_buffer_grows_and_evicts(widget):
         widget.on_waveform_chunk(_chunk([0.9] * 64))
     assert len(widget._points) <= widget._palette_capacity
     times = _times(widget)
-    # окно оси: история зажата шестью секундами, а не числом точек
-    assert times[-1] - times[0] <= _WINDOW_NS
-    assert times[0] >= times[-1] - _WINDOW_NS
+    # окно оси: история зажата шестью секундами, а не числом точек; сверху
+    # один бин запаса — левый край окна стоит на границе бина и начинается
+    # раньше самой старой точки окна
+    columns = widget._lattice(widget.rect())[1]
+    assert times[-1] - times[0] <= _WINDOW_NS + int(widget._axis_bin_ns(columns))
+    assert times[0] >= times[-1] - _WINDOW_NS - int(widget._axis_bin_ns(columns))
     assert widget._points[-1][0] == pytest.approx(0.9)
 
 
@@ -936,6 +946,108 @@ def test_missed_chunks_leave_gap_and_keep_history(qapp):
         widget.deleteLater()
 
 
+def _wave_columns(widget) -> dict[int, float]:
+    """Значение волны по колонкам так, как его строит `_draw_wave`."""
+    times = [t for _, t in widget._points]
+    values = [v for v, _ in widget._points]
+    columns = widget._lattice(widget.rect())[1]
+    cells = widget._column_cells(times, values, overload_mask(values), columns)
+    bridge_ns = int(widget._point_step_ns(times) * BRIDGE_STEP_FACTOR)
+    return {index: value for index, value, _over in widget._bridge_columns(cells, bridge_ns)}
+
+
+def test_axis_end_is_pinned_to_bin_boundary(qapp):
+    """Якорь оси — целая граница бина, а не время свежей точки.
+
+    Свободный якорь переставляет границы бинов на каждом чанке, и один и тот
+    же max пересчитывается по другому набору точек — контур волны дрожит.
+    """
+    widget = WaveformInfo()
+    widget.resize(567, 100)
+    try:
+        widget.on_waveform_chunk(_chunk([0.3] * _FULL_POINTS))
+        times = _times(widget)
+        columns = widget._lattice(widget.rect())[1]
+        bin_ns = widget._axis_bin_ns(columns)
+        end = widget._axis_end_ns(times, columns)
+        assert end <= times[-1] < end + bin_ns, "якорь ушёл от окна данных"
+        ratio = end / bin_ns
+        assert abs(ratio - round(ratio)) * bin_ns <= 1.5, "якорь не на границе бина"
+    finally:
+        widget.deleteLater()
+
+
+def test_point_inside_bin_does_not_rebin_wave(qapp):
+    """Точка, не перешедшая границу бина, не пересобирает колонки волны.
+
+    Иначе история перерисовывается целиком на каждом чанке: бин шире шага
+    точки (на узком виджете — вдвое), состав бина гуляет, контур «рёбрами»
+    между колонками скачет.
+    """
+    widget = WaveformInfo()
+    widget.resize(567, 100)
+    try:
+        columns = widget._lattice(widget.rect())[1]
+        bin_ns = widget._axis_bin_ns(columns)
+        values = [0.2 + 0.5 * ((index * 37) % 11) / 10.0 for index in range(_FULL_POINTS)]
+        widget.on_waveform_chunk(_chunk(values))
+        times = _times(widget)
+        anchor = widget._axis_end_ns(times, columns)
+        before = _wave_columns(widget)
+        # точка, которая остаётся в том же бине, — якорь не сдвигается
+        step_ns = max(1, int(bin_ns - (times[-1] - anchor)) // 2)
+        widget.on_waveform_chunk(_chunk([0.5], t_end_ns=times[-1] + step_ns))
+        assert widget._axis_end_ns(_times(widget), columns) == anchor
+        after = _wave_columns(widget)
+        changed = [
+            index
+            for index in sorted((set(before) & set(after)) - {columns - 1})
+            if abs(before[index] - after[index]) > 1e-9
+        ]
+        assert not changed, f"колонки пересобраны без сдвига оси: {changed[:10]}"
+    finally:
+        widget.deleteLater()
+
+
+def test_marker_past_axis_anchor_stays_on_right_column(qapp):
+    """Событие свежее якоря оси (до бина вперёд) не исчезает, а едет на правый край."""
+    widget = WaveformInfo()
+    widget.resize(200, 100)
+    accent_hover = QColor(design_tokens.color("accent_hover"))
+    try:
+        widget.on_waveform_chunk(_chunk([0.1] * 64))
+        times = _times(widget)
+        columns = widget._lattice(widget.rect())[1]
+        anchor = widget._axis_end_ns(times, columns)
+        widget.on_generated_beat(1.0, anchor + 1)
+        assert _bottom_track_has_color(widget, accent_hover), "маркер за якорем пропал"
+    finally:
+        widget.deleteLater()
+
+
+def test_streaming_keeps_left_window_column_lit(qapp):
+    """Левый край окна не гаснет: буфер держит бин запаса сверх окна.
+
+    Якорь оси прижат к границе бина, поэтому левая колонка окна начинается
+    раньше самой старой точки ровно на бин. Без запаса в буфере она
+    появлялась и исчезала на каждом кадре (на широком виджете — в 3/4 кадров).
+    """
+    widget = WaveformInfo()
+    widget.resize(1200, 100)
+    accent = QColor(design_tokens.color("accent_base"))
+    try:
+        t_end = 10_000_000_000
+        for _ in range(_FULL_POINTS + 12):
+            t_end += _CHUNK_STEP_NS
+            widget.on_waveform_chunk(_chunk([0.5], t_end_ns=t_end))
+        image = _render(widget)
+        lit = _lit_columns(image, widget, widget.height() // 2, accent)
+        left = widget._x_for_position(widget.rect(), 0.0)
+        assert left in lit, f"левая колонка {left} не нарисована: {lit[:3]}"
+    finally:
+        widget.deleteLater()
+
+
 def test_sub_bin_step_does_not_drop_columns(qapp):
     """Шаг точки чуть больше ширины бина не оставляет дыр в волне.
 
@@ -1239,7 +1351,13 @@ def _column_x(widget: WaveformInfo, t_ns: int) -> int:
     from app.lib.component.ui.main.waveform_info import position_for_time
 
     times = [t for _, t in widget._points]
-    fraction = position_for_time(times, times[-1], t_ns)
+    columns = widget._lattice(widget.rect())[1]
+    fraction = position_for_time(
+        times,
+        widget._axis_end_ns(times, columns),
+        t_ns,
+        int(widget._axis_bin_ns(columns) + 0.5),
+    )
     assert fraction is not None
     return int(widget._x_for_position(widget.rect(), fraction)) + 1
 

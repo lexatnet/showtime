@@ -119,6 +119,11 @@ BRIDGE_STEP_FACTOR = 1.5
 # вердикты петли живут дольше событий (бит и вердикт едут по разным линкам);
 # предел — страховка от роста карты, если чанки не приходят
 VERDICT_CAPACITY = 512
+# запас точек сверх окна: якорь оси прижат к границе бина и отстаёт от
+# свежей точки на бин, поэтому левая колонка окна начинается раньше самой
+# старой точки окна. Без запаса она то появлялась, то гасла (на широком
+# виджете — до 3/4 кадров)
+AXIS_GUARD_POINTS = 12
 
 # точка истории: значение огибающей, время точки (монотонное, нс — время
 # захвата, общее для всей волны)
@@ -127,7 +132,9 @@ WaveformPoint = tuple[float, int]
 BeatEvent = tuple[int, float]
 
 
-def position_for_time(times: list[int], t_end_ns: int, t_ns: int) -> float | None:
+def position_for_time(
+    times: list[int], t_end_ns: int, t_ns: int, overshoot_ns: int = 0
+) -> float | None:
     """Доля ОКНА оси (``BUFFER_SECONDS``) для времени события.
 
     Окно фиксировано и привязано к времени последней точки: левый край —
@@ -139,6 +146,9 @@ def position_for_time(times: list[int], t_end_ns: int, t_ns: int) -> float | Non
         times: Времена точек буфера, неубывающие.
         t_end_ns: Время последней точки буфера (правый край окна), нс.
         t_ns: Время события, нс.
+        overshoot_ns: Допуск за правый край, нс: якорь оси прижат к границе
+            бина и стоит на бин позади свежей точки, поэтому событие этого
+            бина обязано сесть на правую колонку, а не исчезнуть.
 
     Returns:
         Доля окна: ``0.0`` — левый край, ``1.0`` — последняя точка;
@@ -148,9 +158,9 @@ def position_for_time(times: list[int], t_end_ns: int, t_ns: int) -> float | Non
     if not times:
         return None
     oldest_ns = max(int(times[0]), int(t_end_ns) - WINDOW_NS)
-    if t_ns < oldest_ns or t_ns > t_end_ns:
+    if t_ns < oldest_ns or t_ns > t_end_ns + overshoot_ns:
         return None
-    if t_ns == t_end_ns:
+    if t_ns >= t_end_ns:
         return 1.0
     return (t_ns - (int(t_end_ns) - WINDOW_NS)) / WINDOW_NS
 
@@ -274,8 +284,9 @@ class WaveformInfo(BaseLayoutWidget):
         envelope = chunk.envelope
         if not envelope:
             return
-        if NOMINAL_POINTS != self._palette_capacity:
-            self._palette_capacity = NOMINAL_POINTS
+        capacity = NOMINAL_POINTS + AXIS_GUARD_POINTS
+        if capacity != self._palette_capacity:
+            self._palette_capacity = capacity
         t_end_ns = int(chunk.t_end_ns)
         step_ns = int(chunk.step_ns)
         count = len(envelope)
@@ -377,7 +388,12 @@ class WaveformInfo(BaseLayoutWidget):
         """
         if not self._points:
             return
-        oldest_ns = self._points[-1][1] - WINDOW_NS
+        columns = self._lattice(self.rect())[1]
+        # один бин запаса: левый край окна стоит на границе бина, а якорь
+        # отстаёт от свежей точки на бин — без запаса левой колонке не
+        # хватает точек и она мигает
+        guard_ns = int(self._axis_bin_ns(columns)) if columns >= 2 else 0
+        oldest_ns = self._points[-1][1] - WINDOW_NS - guard_ns
         while self._points and self._points[0][1] < oldest_ns:
             self._points.popleft()
         while self._points and len(self._points) > max(2, self._palette_capacity):
@@ -483,6 +499,27 @@ class WaveformInfo(BaseLayoutWidget):
         """Поле по краям решётки: половина остатка ширины (< шага)."""
         return (rect.width() - 1 - (columns - 1) * pitch) // 2
 
+    @staticmethod
+    def _axis_end_ns(times: list[int], columns: int) -> int:
+        """Правый край окна, прижатый ВНИЗ к целой границе бина.
+
+        Сетка бинов обязана стоять на ФИКСИРОВАННЫХ временах: если якорем
+        служит время последней точки, границы бинов каждый чанк
+        переставляются и один и тот же max пересчитывается по другому
+        набору точек (на узком виджете бин в 1.8 раза шире шага точки).
+        Прижатый якорь делает бины неизменными: бит в той же колонке
+        сохраняет своё значение, картинка едет влево целыми колонками.
+        """
+        if columns < 2:
+            return int(times[-1])
+        bin_ns = WaveformInfo._axis_bin_ns(columns)
+        return int((times[-1] // bin_ns) * bin_ns)
+
+    @staticmethod
+    def _axis_bin_ns(columns: int) -> float:
+        """Ширина бина окна, нс (по числу колонок решётки)."""
+        return WINDOW_NS / max(1, columns - 1)
+
     def _draw_wave(self, painter: QPainter, rect, mid_y: float, points) -> None:
         """Огибающая на всю высоту; границы виджета — максимум амплитуды.
 
@@ -576,7 +613,7 @@ class WaveformInfo(BaseLayoutWidget):
         n = len(values)
         if columns < 2:
             return [(max(values), any(mask), times[0], times[-1])]
-        t_end_ns = times[-1]
+        t_end_ns = WaveformInfo._axis_end_ns(times, columns)
         start_ns = t_end_ns - WINDOW_NS
         dt_ns = WINDOW_NS / (columns - 1)
         cells: list[tuple[float, bool, int, int] | None] = []
@@ -654,9 +691,11 @@ class WaveformInfo(BaseLayoutWidget):
         color = QColor(design_tokens.color("text_secondary"))
         color.setAlphaF(GRID_ALPHA)
         painter.setPen(QPen(color, 1.0))
-        t_end_ns = times[-1]
+        columns = self._lattice(rect)[1]
+        t_end_ns = self._axis_end_ns(times, columns)
+        overshoot = int(self._axis_bin_ns(columns) + 0.5)
         for t_ns, _ in self._grid:
-            fraction = position_for_time(times, t_end_ns, t_ns)
+            fraction = position_for_time(times, t_end_ns, t_ns, overshoot)
             if fraction is None:
                 continue  # ещё не захвачено или уже вытеснено
             x = self._x_for_position(rect, fraction)
@@ -724,9 +763,11 @@ class WaveformInfo(BaseLayoutWidget):
         вердикт петли по этому биту.
         """
         track = self._track_height(rect)
-        t_end_ns = times[-1]
+        columns = self._lattice(rect)[1]
+        t_end_ns = self._axis_end_ns(times, columns)
+        overshoot = int(self._axis_bin_ns(columns) + 0.5)
         for t_ns, accent in self._detected:
-            fraction = position_for_time(times, t_end_ns, t_ns)
+            fraction = position_for_time(times, t_end_ns, t_ns, overshoot)
             if fraction is None:
                 continue  # ещё не захвачено или уже вытеснено
             self._draw_column(
@@ -740,7 +781,7 @@ class WaveformInfo(BaseLayoutWidget):
             )
         grid_color = QColor(design_tokens.color("accent_hover"))
         for t_ns, accent in self._grid:
-            fraction = position_for_time(times, t_end_ns, t_ns)
+            fraction = position_for_time(times, t_end_ns, t_ns, overshoot)
             if fraction is None:
                 continue
             self._draw_column(
@@ -790,15 +831,19 @@ class WaveformInfo(BaseLayoutWidget):
             «отклонён» / «ре-лок» / «ожидаемый суб-бит» (``OFF_GRID``) пар не
             образуют вовсе — сетку ни один из них не двигал.
         """
-        t_end_ns = times[-1]
+        columns = self._lattice(rect)[1]
+        t_end_ns = self._axis_end_ns(times, columns)
+        overshoot = int(self._axis_bin_ns(columns) + 0.5)
         geometry: list[tuple[int, int, float]] = []
         # отклонённые, ре-локированные и суб-биты вне сетки (OFF_GRID) сетку
         # не двигали — пары у них нет: скоба нарисовала бы ошибку, которой
         # петля не поверила
         accepted = [event for event in self._detected if event[0] not in self._verdicts]
         for grid_ns, detected_ns in pair_events(accepted, list(self._grid)):
-            grid_fraction = position_for_time(times, t_end_ns, grid_ns)
-            detected_fraction = position_for_time(times, t_end_ns, detected_ns)
+            grid_fraction = position_for_time(times, t_end_ns, grid_ns, overshoot)
+            detected_fraction = position_for_time(
+                times, t_end_ns, detected_ns, overshoot
+            )
             if grid_fraction is None or detected_fraction is None:
                 continue
             geometry.append(
