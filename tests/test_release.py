@@ -6,6 +6,8 @@
 """
 
 import hashlib
+import json
+import subprocess
 import zipfile
 from pathlib import Path
 
@@ -458,3 +460,224 @@ def test_main_explains_token_problem(monkeypatch):
     monkeypatch.setattr("sys.argv", ["release.py", "--tag", "v0.0.5", "--list-releases"])
     with pytest.raises(SystemExit, match="PROJECT_READ"):
         release.main()
+
+
+# ---------------------------------------------------------------------------
+# Подпись релиза: манифест sha256 + detached-подпись GPG
+# ---------------------------------------------------------------------------
+
+
+def fake_ok(args, **kwargs):
+    return subprocess.CompletedProcess(args, 0)
+
+
+def test_write_sha256sums_is_sorted_and_checked_by_sha256sum(tmp_path, monkeypatch):
+    monkeypatch.setattr(release, "DIST_DIR", tmp_path)
+    first = artifact(tmp_path, name="b-second.bin", content=b"two")
+    second = artifact(tmp_path, name="a-first.bin", content=b"one")
+
+    manifest = release.write_sha256sums([first, second])
+
+    lines = manifest.read_text(encoding="utf-8").splitlines()
+    assert [line.split("  ", 1)[1] for line in lines] == ["a-first.bin", "b-second.bin"]
+    assert lines[0].startswith(hashlib.sha256(b"one").hexdigest())
+    # формат обязан приниматься штатной проверкой
+    check = subprocess.run(
+        ["sha256sum", "-c", str(manifest)], cwd=tmp_path, capture_output=True, text=True
+    )
+    assert check.returncode == 0, check.stdout + check.stderr
+
+
+def test_signature_section_empty_without_signature(tmp_path, monkeypatch):
+    monkeypatch.setattr(release, "DIST_DIR", tmp_path)
+    artifact(tmp_path)  # манифеста и подписи нет
+
+    assert release.signature_section() == ""
+
+
+def test_signature_section_embeds_armor_and_fingerprint(tmp_path, monkeypatch):
+    monkeypatch.setattr(release, "DIST_DIR", tmp_path)
+    manifest = release.write_sha256sums([artifact(tmp_path)])
+    signature = release.sha256sums_signature_path()
+    signature.write_text("-----BEGIN PGP SIGNATURE-----\nabc\n", encoding="utf-8")
+    monkeypatch.setattr(release, "verify_signature", lambda m, s: "FPR123")
+
+    section = release.signature_section()
+
+    assert "<h3>Signature</h3>" in section
+    assert "gpg --verify SHA256SUMS.asc SHA256SUMS" in section
+    assert "sha256sum -c SHA256SUMS" in section
+    assert "FPR123" in section
+    assert manifest.name in section
+    assert "BEGIN PGP SIGNATURE" in section
+
+
+def test_sign_artifacts_dry_run_only_prints_plan(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(release, "DIST_DIR", tmp_path)
+    path = artifact(tmp_path)
+    monkeypatch.setattr(release, "collect_artifacts", lambda tag, archive_rejected=False: [path])
+    monkeypatch.setattr(release, "gpg_binary", lambda: "/usr/bin/gpg")
+
+    release.sign_artifacts("v0.0.5-alpha", dry_run=True)
+
+    out = capsys.readouterr().out
+    assert "--detach-sign" in out
+    assert not release.sha256sums_signature_path().exists()
+
+
+def test_sign_artifacts_passes_key_and_verifies(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(release, "DIST_DIR", tmp_path)
+    path = artifact(tmp_path)
+    monkeypatch.setattr(release, "collect_artifacts", lambda tag, archive_rejected=False: [path])
+    monkeypatch.setattr(release, "gpg_binary", lambda: "/usr/bin/gpg")
+    monkeypatch.setenv(release.GPG_KEY_ENV, "release@example.com")
+    calls = []
+
+    def fake_run(cmd, **kwargs):
+        calls.append(cmd)
+        release.sha256sums_signature_path().write_text("armor", encoding="utf-8")
+        return fake_ok(cmd, **kwargs)
+
+    monkeypatch.setattr(release, "run", fake_run)
+    monkeypatch.setattr(release, "verify_signature", lambda m, s: "FPR123")
+
+    release.sign_artifacts("v0.0.5-alpha")
+
+    command = calls[0]
+    assert command[0] == "/usr/bin/gpg"
+    assert "--detach-sign" in command and "--armor" in command
+    assert command[command.index("--local-user") + 1] == "release@example.com"
+    assert command[-1] == str(release.sha256sums_path())
+    assert "FPR123" in capsys.readouterr().out
+
+
+def test_sign_artifacts_reports_gpg_failure(tmp_path, monkeypatch):
+    monkeypatch.setattr(release, "DIST_DIR", tmp_path)
+    path = artifact(tmp_path)
+    monkeypatch.setattr(release, "collect_artifacts", lambda tag, archive_rejected=False: [path])
+    monkeypatch.setattr(release, "gpg_binary", lambda: "/usr/bin/gpg")
+    monkeypatch.delenv(release.GPG_KEY_ENV, raising=False)
+    monkeypatch.setattr(release, "run", lambda cmd, **kwargs: subprocess.CompletedProcess(cmd, 2))
+
+    with pytest.raises(SystemExit, match="gpg не подписал"):
+        release.sign_artifacts("v0.0.5-alpha")
+
+
+def test_sign_artifacts_without_gpg_explains_install(monkeypatch):
+    monkeypatch.setattr(release.shutil, "which", lambda name: None)
+
+    with pytest.raises(SystemExit, match="gnupg"):
+        release.gpg_binary()
+
+
+def test_release_description_includes_signature_section(monkeypatch):
+    monkeypatch.setattr(release, "changelog_for", lambda tag: "abc1234 feat: x")
+    monkeypatch.setattr(release, "signature_section", lambda: "<h3>Signature</h3>\nsig\n")
+
+    description = release.release_description("v0.0.5-alpha")
+
+    assert description.rstrip().endswith("sig")
+
+
+# ---------------------------------------------------------------------------
+# Живая проба собранного артефакта (шаг --build)
+# ---------------------------------------------------------------------------
+
+
+class FakeProcess:
+    """Заглушка Popen: отдаёт заданный вывод и «завершается» сразу."""
+
+    def __init__(self, output: str):
+        self._output = output
+        self.pid = 4242
+
+    def communicate(self, timeout=None):
+        return self._output, ""
+
+
+def fake_popen(output: str, calls: list | None = None):
+    def factory(command, **kwargs):
+        if calls is not None:
+            calls.append((command, kwargs))
+        return FakeProcess(output)
+
+    return factory
+
+
+def test_smoke_config_is_minimal_logger(tmp_path):
+    config = release.smoke_config(tmp_path / "smoke.json")
+    payload = json.loads(config.read_text(encoding="utf-8"))
+
+    assert payload["connections"] == []
+    assert payload["components"] == [
+        {"type": "monitor_logger", "name": release.SMOKE_COMPONENT}
+    ]
+
+
+def test_artifact_start_probe_skips_cross_target(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(release, "artifact_path", lambda tag, target: tmp_path / "x.exe")
+    monkeypatch.setattr(release, "current_os", lambda: "linux")
+    monkeypatch.setattr(release, "collect_artifacts", lambda *a, **k: [])
+    monkeypatch.setattr(
+        release.subprocess, "Popen", fake_popen("не должно запуститься")
+    )
+
+    release.verify_artifact_starts("v0.0.5-alpha", "windows")
+
+    assert "кросс-артефакт" in capsys.readouterr().out
+
+
+def test_artifact_start_probe_accepts_component_created(tmp_path, monkeypatch, capsys):
+    path = artifact(tmp_path, name="showtime-0.0.5.linux.x64.bin")
+    monkeypatch.setattr(release, "artifact_path", lambda tag, target: path)
+    monkeypatch.setattr(release, "current_os", lambda: "linux")
+    calls: list = []
+    output = (
+        "2026-12-31 10:00:00,000:INFO:app.lib.host.components:"
+        f"component {release.SMOKE_COMPONENT} created.\n"
+    )
+    monkeypatch.setattr(release.subprocess, "Popen", fake_popen(output, calls))
+
+    release.verify_artifact_starts("v0.0.5-alpha", "linux")
+
+    command, kwargs = calls[0]
+    assert command[0] == str(path)
+    assert "--allow-code" in command
+    assert kwargs["start_new_session"] is True
+    assert "старт с конфигом" in capsys.readouterr().out
+
+
+def test_artifact_start_probe_fails_on_missing_module(tmp_path, monkeypatch):
+    path = artifact(tmp_path, name="showtime-0.0.5.linux.x64.bin")
+    monkeypatch.setattr(release, "artifact_path", lambda tag, target: path)
+    monkeypatch.setattr(release, "current_os", lambda: "linux")
+    output = (
+        "Traceback (most recent call last):\n"
+        "ModuleNotFoundError: No module named 'app.lib.component.monitor'\n"
+    )
+    monkeypatch.setattr(release.subprocess, "Popen", fake_popen(output))
+
+    with pytest.raises(SystemExit, match="не стартует"):
+        release.verify_artifact_starts("v0.0.5-alpha", "linux")
+
+
+def test_build_runs_start_probe_for_each_target(monkeypatch):
+    """--build проверяет и версию, и старт: проба вызывается на обе цели."""
+    seen: list[tuple[str, str]] = []
+    monkeypatch.setattr(release, "check_build_on_tag", lambda tag: None)
+    monkeypatch.setattr(release, "run", lambda cmd, **kwargs: None)
+    monkeypatch.setattr(
+        release, "verify_artifact_version", lambda tag, target: seen.append(("version", target))
+    )
+    monkeypatch.setattr(
+        release, "verify_artifact_starts", lambda tag, target: seen.append(("start", target))
+    )
+
+    release.build("v0.0.5-alpha")
+
+    assert seen == [
+        ("version", "linux"),
+        ("start", "linux"),
+        ("version", "windows"),
+        ("start", "windows"),
+    ]

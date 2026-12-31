@@ -17,6 +17,7 @@ PROJECT_WRITE (создание релиза) и PROJECT_EDIT (правка и �
     pipenv run python scripts/release.py --tag v0.0.2-alpha --list-releases
     pipenv run python scripts/release.py --tag v0.0.2-alpha --create-tag --push-tag
     pipenv run python scripts/release.py --tag v0.0.2-alpha --build
+    pipenv run python scripts/release.py --tag v0.0.2-alpha --sign-artifacts
     pipenv run python scripts/release.py --tag v0.0.2-alpha \\
         --create-release --upload-artifacts --publish-release
 
@@ -24,10 +25,14 @@ PROJECT_WRITE (создание релиза) и PROJECT_EDIT (правка и �
 """
 
 import argparse
+import json
 import os
 import platform
+import shutil
+import signal
 import subprocess
 import sys
+import tempfile
 import zipfile
 from html import escape
 from pathlib import Path
@@ -69,6 +74,19 @@ ARTIFACTS = {
 }
 
 PRERELEASE_MARKERS = ("-alpha", "-beta", "-rc")
+
+# Живая проба артефакта: имя компонента в минимальном конфиге и сколько
+# секунд ждать старта (onefile распаковывается несколько секунд).
+SMOKE_COMPONENT = "release-smoke"
+ARTIFACT_START_TIMEOUT = 90
+
+# Подпись релиза: detached-подпись GPG манифеста sha256. Ключ — личный ключ
+# владельца (SHOWTIME_GPG_KEY, иначе ключ gpg по умолчанию). Сама подпись
+# публикуется текстом в описании релиза: REST-API GitFlic отвергает текстовые
+# вложения по allowlist типов (HTTP 415), а GitHub принимает их как ассеты.
+GPG_KEY_ENV = "SHOWTIME_GPG_KEY"
+SHA256SUMS_NAME = "SHA256SUMS"
+SHA256SUMS_SIGNATURE_NAME = "SHA256SUMS.asc"
 
 
 def run(cmd: list[str], **kwargs) -> subprocess.CompletedProcess:
@@ -198,12 +216,77 @@ def verify_artifact_version(tag: str, target: str) -> None:
     print(f"[release] {artifact.name} --version → {output}")
 
 
+def smoke_config(path: Path) -> Path:
+    """Минимальный конфиг для живой пробы артефакта.
+
+    Один компонент-логгер: этого достаточно, чтобы приложение прошло через
+    реестр компонентов (`import_module` по строковой ссылке) — именно там
+    ломалась упаковка v0.0.5/v0.0.6 (ModuleNotFoundError на старте), хотя
+    `--version` и `--help` работали.
+    """
+    payload = {
+        "components": [{"type": "monitor_logger", "name": SMOKE_COMPONENT}],
+        "connections": [],
+    }
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return path
+
+
+def verify_artifact_starts(tag: str, target: str) -> None:
+    """Живая проба: собранный файл стартует с конфигом и создаёт компонент.
+
+    Проверяется результат, а не код ответа: без пакетов компонентов старт
+    падает трассировкой, поэтому ловим строку `component <имя> created`
+    и запрещаем `ModuleNotFoundError`. Полный старт приложения бесконечен —
+    процесс гасится по таймауту, поэтому убивается вся группа: onefile-
+    бутлоадер держит дочерний процесс.
+    """
+    artifact = artifact_path(tag, target)
+    if target != current_os():
+        print(f"[release] {artifact.name}: кросс-артефакт — старт проверяется на своей ОС")
+        return
+    env = os.environ.copy()
+    env.setdefault("QT_QPA_PLATFORM", "offscreen")
+    with tempfile.TemporaryDirectory() as tmp:
+        config = smoke_config(Path(tmp) / "smoke-config.json")
+        process = subprocess.Popen(
+            [
+                str(artifact),
+                "--config",
+                str(config),
+                "--log",
+                "info",
+                "--allow-code",
+            ],
+            cwd=PROJECT_DIR,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            env=env,
+            start_new_session=True,
+        )
+        try:
+            output, _ = process.communicate(timeout=ARTIFACT_START_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+            output, _ = process.communicate()
+    expected = f"component {SMOKE_COMPONENT} created"
+    if "ModuleNotFoundError" in output or expected not in output:
+        tail = "\n".join(output.strip().splitlines()[-25:])
+        raise SystemExit(
+            f"[release] ERROR: {artifact.name} не стартует с конфигом "
+            f"(ожидалось {expected!r}):\n{tail}"
+        )
+    print(f"[release] {artifact.name}: старт с конфигом — компонент {SMOKE_COMPONENT} создан")
+
+
 def build(tag: str) -> None:
-    """Шаги 4–5: собрать обе платформы и проверить версию артефактов.
+    """Шаги 4–5: собрать обе платформы и проверить артефакты.
 
     Сборка идёт с ``--expect-version <tag>``: scripts/build.py падает, если
     версия из git describe не равна тегу, — релиз не может уехать с чужим
-    номером в имени файла или в ``--version``.
+    номером в имени файла или в ``--version``. Хостовый артефакт
+    дополнительно запускается с конфигом (см. ``verify_artifact_starts``).
     """
     check_build_on_tag(tag)
     for target in ("linux", "windows"):
@@ -219,6 +302,7 @@ def build(tag: str) -> None:
             check=True,
         )
         verify_artifact_version(tag, target)
+        verify_artifact_starts(tag, target)
 
 
 def version_on_tag(tag: str) -> str:
@@ -380,6 +464,9 @@ def release_description(tag: str, files: list[Path] | None = None) -> str:
                 f"<td><code>{file_sha256(path)}</code></td></tr>"
             )
         parts.append("</tbody></table>")
+    signed = signature_section()
+    if signed:
+        parts.append(signed)
     return "\n".join(parts) + "\n"
 
 
@@ -434,6 +521,138 @@ def is_pe_executable(path: Path) -> bool:
     """PE-исполняемый ли файл (первые два байта ``MZ``)."""
     with path.open("rb") as stream:
         return stream.read(2) == b"MZ"
+
+
+def gpg_binary() -> str:
+    """Путь к gpg; без него подпись релиза невозможна."""
+    gpg = shutil.which("gpg")
+    if gpg is None:
+        raise SystemExit(
+            "[release] ERROR: gpg не найден — подпись релиза без него не сделать "
+            "(Debian/Ubuntu: sudo apt install gnupg)."
+        )
+    return gpg
+
+
+def display_path(path: Path) -> str:
+    """Путь для печати: относительно корня проекта, если он внутри него."""
+    try:
+        return str(path.relative_to(PROJECT_DIR))
+    except ValueError:
+        return str(path)
+
+
+def sha256sums_path() -> Path:
+    """Манифест sha256 артефактов (формат ``sha256sum -c``)."""
+    return DIST_DIR / SHA256SUMS_NAME
+
+
+def sha256sums_signature_path() -> Path:
+    """Detached-подпись манифеста (ASCII armor)."""
+    return DIST_DIR / SHA256SUMS_SIGNATURE_NAME
+
+
+def write_sha256sums(paths: list[Path]) -> Path:
+    """Записать манифест sha256: по строке ``<хеш>  <имя>``, порядок по имени.
+
+    Формат совпадает с выводом ``sha256sum``, поэтому проверка — штатная:
+    ``sha256sum -c SHA256SUMS`` в каталоге со скачанными файлами.
+    """
+    target = sha256sums_path()
+    lines = [f"{file_sha256(path)}  {path.name}" for path in sorted(paths, key=lambda p: p.name)]
+    target.parent.mkdir(exist_ok=True)
+    target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return target
+
+
+def verify_signature(manifest: Path, signature: Path) -> str:
+    """Проверить detached-подпись и вернуть fingerprint подписавшего.
+
+    Проверяется результат, а не код ответа: gpg возвращает ненулевой код,
+    если подпись не сходится или ключ неизвестен, — оба случая ошибка.
+    """
+    result = subprocess.run(
+        [gpg_binary(), "--status-fd", "1", "--verify", str(signature), str(manifest)],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        raise SystemExit(
+            f"[release] ERROR: подпись {signature.name} не сходится:\n{result.stderr.strip()}"
+        )
+    fingerprint = ""
+    for line in result.stdout.splitlines():
+        fields = line.split()
+        if fields[:2] == ["[GNUPG:]", "VALIDSIG"] and len(fields) > 2:
+            fingerprint = fields[2]
+    return fingerprint
+
+
+def sign_artifacts(tag: str, dry_run: bool = False, archive_rejected: bool = False) -> None:
+    """Шаг 6a: подписать манифест sha256 detached-подписью GPG.
+
+    Подписывается манифест, а не каждый файл: одна короткая подпись
+    покрывает все вложения, и её можно опубликовать текстом в описании
+    релиза (REST-API GitFlic текстовые вложения не принимает).
+    """
+    paths = collect_artifacts(tag, archive_rejected)
+    manifest = write_sha256sums(paths)
+    print(f"[release] манифест: {display_path(manifest)} ({len(paths)} файлов)")
+    signature = sha256sums_signature_path()
+    command = [gpg_binary(), "--yes", "--armor", "--detach-sign", "--output", str(signature)]
+    key = os.environ.get(GPG_KEY_ENV, "").strip()
+    if key:
+        command += ["--local-user", key]
+    command.append(str(manifest))
+    if dry_run:
+        print(f"[release] DRY-RUN: {' '.join(command)}")
+        return
+    result = run(command, check=False)
+    if result.returncode != 0:
+        raise SystemExit(
+            f"[release] ERROR: gpg не подписал манифест (код {result.returncode}). "
+            f"Проверьте ключ {GPG_KEY_ENV or '(по умолчанию)'}: он должен быть "
+            f"секретным, а разблокировка — доступна в терминале (pinentry)."
+        )
+    fingerprint = verify_signature(manifest, signature)
+    key_note = f"ключ {fingerprint}" if fingerprint else "ключ не определён"
+    print(f"[release] подпись: {signature.name} ({key_note})")
+
+
+def signature_assets() -> list[Path]:
+    """Манифест и подпись, если они подготовлены (для GitHub-зеркала)."""
+    assets = [path for path in (sha256sums_path(), sha256sums_signature_path()) if path.exists()]
+    return assets
+
+
+def signature_section() -> str:
+    """HTML-блок описания релиза: манифест, подпись и инструкция проверки.
+
+    Текст, а не вложение: сервер GitFlic отвергает текстовые файлы по
+    allowlist типов, поэтому подпись едет в описании, а на GitHub — ещё и
+    отдельными ассетами.
+    """
+    manifest = sha256sums_path()
+    signature = sha256sums_signature_path()
+    if not manifest.exists() or not signature.exists():
+        return ""
+    fingerprint = verify_signature(manifest, signature)
+    key_line = (
+        f"<p>Key fingerprint: <code>{escape(fingerprint)}</code></p>"
+        if fingerprint
+        else ""
+    )
+    return "\n".join(
+        [
+            "<h3>Signature</h3>",
+            "<p>SHA256SUMS is signed with GPG (detached, ASCII armor). "
+            "Save it and the signature next to the downloaded files, then run:</p>",
+            "<pre>gpg --verify SHA256SUMS.asc SHA256SUMS\nsha256sum -c SHA256SUMS</pre>",
+            key_line,
+            f"<pre>{escape(manifest.read_text(encoding='utf-8'))}</pre>",
+            f"<pre>{escape(signature.read_text(encoding='utf-8'))}</pre>",
+        ]
+    ).strip() + "\n"
 
 
 def archived_name(path: Path) -> Path:
@@ -695,7 +914,7 @@ def publish_github(tag: str, dry_run: bool = False) -> None:
     автоматически, без ручного шага. Тег в remote ``github`` должен быть уже
     отправлен: скрипт этого не делает (remote и историю меняет владелец).
     """
-    paths = collect_artifacts(tag)
+    paths = collect_artifacts(tag) + signature_assets()
     name = release_title(tag)
     description = release_description(tag, paths)
     if dry_run:
@@ -788,15 +1007,22 @@ def main() -> None:
         "--list-releases", action="store_true", help="только чтение: список релизов проекта"
     )
     ap.add_argument(
-        "--create-release", action="store_true", help="шаг 6: создать релиз по тегу через API"
+        "--create-release", action="store_true", help="шаг 7: создать релиз по тегу через API"
     )
     ap.add_argument(
         "--upload-artifacts",
         action="store_true",
-        help="шаг 6: загрузить артефакты и LICENSE через API",
+        help="шаг 7: загрузить артефакты и LICENSE через API",
     )
     ap.add_argument(
-        "--publish-release", action="store_true", help="шаг 7: записать описание с хешами вложений"
+        "--sign-artifacts",
+        action="store_true",
+        help="шаг 6: подписать манифест sha256 detached-подписью GPG",
+    )
+    ap.add_argument(
+        "--publish-release",
+        action="store_true",
+        help="шаг 8: записать описание с хешами вложений и подписью",
     )
     ap.add_argument(
         "--archive-rejected",
@@ -848,6 +1074,9 @@ def dispatch(ap: argparse.ArgumentParser, args: argparse.Namespace) -> None:
     if args.create_release:
         did = True
         create_release(args.tag, args.dry_run)
+    if args.sign_artifacts:
+        did = True
+        sign_artifacts(args.tag, args.dry_run, args.archive_rejected)
     if args.upload_artifacts:
         did = True
         upload_artifacts(args.tag, args.dry_run, args.archive_rejected)

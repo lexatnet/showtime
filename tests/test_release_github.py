@@ -110,6 +110,7 @@ def test_publish_github_requires_pushed_tag(tmp_path, monkeypatch):
     path = artifact(tmp_path)
     recorder = Recorder([(404, b"{}")])  # тег на GitHub не отправлен
     monkeypatch.setattr(release, "collect_artifacts", lambda tag, archive_rejected=False: [path])
+    monkeypatch.setattr(release, "signature_assets", lambda: [])
     monkeypatch.setattr(release, "github_client", lambda: make_api(recorder))
     monkeypatch.setattr(release, "changelog_for", lambda tag: "abc1234 feat: x")
 
@@ -144,6 +145,7 @@ def test_publish_github_creates_release_and_uploads_assets(tmp_path, monkeypatch
     monkeypatch.setattr(
         release, "collect_artifacts", lambda tag, archive_rejected=False: [linux, exe]
     )
+    monkeypatch.setattr(release, "signature_assets", lambda: [])
     monkeypatch.setattr(release, "github_client", lambda: make_api(recorder))
     monkeypatch.setattr(release, "changelog_for", lambda tag: "abc1234 feat: x")
 
@@ -171,6 +173,7 @@ def test_publish_github_reuses_release_and_skips_identical_asset(tmp_path, monke
         ]
     )
     monkeypatch.setattr(release, "collect_artifacts", lambda tag, archive_rejected=False: [path])
+    monkeypatch.setattr(release, "signature_assets", lambda: [])
     monkeypatch.setattr(release, "github_client", lambda: make_api(recorder))
     monkeypatch.setattr(release, "changelog_for", lambda tag: "abc1234 feat: x")
 
@@ -178,3 +181,45 @@ def test_publish_github_reuses_release_and_skips_identical_asset(tmp_path, monke
 
     assert [call["method"] for call in recorder.calls] == ["GET", "GET", "PUT", "GET"]
     assert not [call for call in recorder.calls if "/assets?name=" in call["url"]]
+
+def test_publish_github_mirrors_signature_assets(tmp_path, monkeypatch):
+    """Манифест и подпись уходят на GitHub отдельными ассетами."""
+    linux = artifact(tmp_path, name="showtime-0.0.5.linux.x64.bin")
+    manifest = tmp_path / "SHA256SUMS"
+    manifest.write_text("hash  file\n", encoding="utf-8")
+    signature = tmp_path / "SHA256SUMS.asc"
+    signature.write_text("-----BEGIN PGP SIGNATURE-----\n", encoding="utf-8")
+    recorder = Recorder(
+        [
+            (200, b"{}"),  # тег есть
+            (404, b"{}"),  # релиза нет
+            (201, b'{"id": 7, "html_url": "https://github.com/o/r/releases/7"}'),  # создан
+            (201, b'{"id": 1}'),  # linux
+            (201, b'{"id": 2}'),  # SHA256SUMS
+            (201, b'{"id": 3}'),  # SHA256SUMS.asc
+            (
+                200,
+                json.dumps(
+                    {
+                        "id": 7,
+                        "assets": [
+                            {"name": linux.name, "size": 14, "digest": "sha256:" + hashlib.sha256(b"binary-payload").hexdigest()},
+                            {"name": manifest.name, "size": manifest.stat().st_size,
+                             "digest": "sha256:" + hashlib.sha256(manifest.read_bytes()).hexdigest()},
+                            {"name": signature.name, "size": signature.stat().st_size,
+                             "digest": "sha256:" + hashlib.sha256(signature.read_bytes()).hexdigest()},
+                        ],
+                    }
+                ).encode(),
+            ),
+        ]
+    )
+    monkeypatch.setattr(release, "collect_artifacts", lambda tag, archive_rejected=False: [linux])
+    monkeypatch.setattr(release, "signature_assets", lambda: [manifest, signature])
+    monkeypatch.setattr(release, "github_client", lambda: make_api(recorder))
+    monkeypatch.setattr(release, "changelog_for", lambda tag: "abc1234 feat: x")
+
+    release.publish_github("v0.0.5-alpha")
+
+    uploads = [call["url"].rsplit("name=", 1)[1] for call in recorder.calls if "/assets?name=" in call["url"]]
+    assert uploads == [linux.name, manifest.name, signature.name]

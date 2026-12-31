@@ -12,10 +12,13 @@ every script step has a manual command below.
 A release is built **on the tag**: the artifact name comes from `git describe`,
 so build after the tag exists.
 
-The release build checks which version it is building: `--expect-version <tag>`
-stops the build when HEAD is not on that tag (otherwise `git describe` yields
+The release build checks the version it builds: `--expect-version <tag>`
+stops the build when HEAD is not on that tag (otherwise `git describe` gives
 `<tag>-N-g<hash>`), and `scripts/release.py --build` additionally runs the
-built artifact with `--version` and compares the output with the tag.
+artifact twice: with `--version` (compared with the tag) and with a minimal
+config — the app must reach the line `component release-smoke created`.
+The second run catches packaging regressions: a file without the component
+packages passes `--version` but dies with `ModuleNotFoundError` on start.
 
 ## 1. Preparation
 
@@ -78,7 +81,40 @@ Either option (details: [build](../build/index-en.md)):
 
 Artifact: `dist/showtime-<version>.windows.x64.exe`.
 
-## 6. Create the release and attach artifacts (script steps: `--create-release`, `--upload-artifacts`)
+## 6. Sign the artifacts (script step: `--sign-artifacts`)
+
+The release is signed with a GPG detached signature over the `SHA256SUMS`
+manifest:
+
+```bash
+pipenv run python scripts/release.py --tag v0.0.2-alpha --sign-artifacts
+```
+
+The step writes `dist/SHA256SUMS` (`<sha256>  <name>` lines, the `sha256sum`
+format), signs it with the owner's key into `dist/SHA256SUMS.asc` and verifies
+the signature right away. The key is the default secret `gpg` key or the one
+named in `SHOWTIME_GPG_KEY` (id or e-mail); without a key the step fails with
+a hint.
+
+The signature is published as text: `--publish-release` appends a `Signature`
+block with the key fingerprint, the manifest and the armored signature. It is
+not an attachment because the GitFlic REST API rejects text files by its type
+allowlist (HTTP 415); on GitHub the manifest and the signature are uploaded as
+assets too.
+
+Verification on the user's side — in the directory with the downloaded files:
+
+```bash
+gpg --verify SHA256SUMS.asc SHA256SUMS
+sha256sum -c SHA256SUMS
+```
+
+Compare the `key fingerprint` from the description with
+`gpg --fingerprint <key>`; the key itself is published by the owner separately
+(for instance in the README or on a keyserver) — otherwise the signature proves
+integrity, not authorship.
+
+## 7. Create the release and attach artifacts (script steps: `--create-release`, `--upload-artifacts`)
 
 The release is created through the public GitFlic REST API (`api.gitflic.ru`):
 the web UI is needed once, to create a token.
@@ -113,7 +149,7 @@ A release has no draft state: a release created through the API is visible on
 the project page immediately. Hence the order — build, verify, create, upload,
 write the description.
 
-## 7. Write the release description (script step: `--publish-release`)
+## 8. Write the release description (script step: `--publish-release`)
 
 There is no separate "publish" action: publishing is writing the description
 that lists the attachments with their sizes and `sha256`. The script builds the
@@ -130,7 +166,7 @@ has its hashes escaped. The resulting HTML is written next to the artifacts
 
 ## Automation: scripts/release.py
 
-The script performs steps 2–7 behind flags and does nothing without an
+The script performs steps 2–8 behind flags and does nothing without an
 explicit flag:
 
 ```bash
@@ -139,6 +175,7 @@ pipenv run python scripts/release.py --tag v0.0.2-alpha --list-releases
 
 pipenv run python scripts/release.py --tag v0.0.2-alpha --create-tag --push-tag
 pipenv run python scripts/release.py --tag v0.0.2-alpha --build
+pipenv run python scripts/release.py --tag v0.0.2-alpha --sign-artifacts
 pipenv run python scripts/release.py --tag v0.0.2-alpha --create-release --upload-artifacts --publish-release
 ```
 
@@ -146,12 +183,14 @@ pipenv run python scripts/release.py --tag v0.0.2-alpha --create-release --uploa
 - `--push-tag` — push the tag to `origin` (step 3);
 - `--build` — build both platforms with a version check (steps 4–5): requires
   HEAD to be on the tag; passes `--expect-version <tag>` to `scripts/build.py`
-  and, after the build, compares the artifact's `--version` output with the tag;
+  and, after the build, compares the artifact's `--version` output with the tag
+  and runs the artifact with a minimal config (line `component release-smoke
+  created`); the cross artifact is not run — host builds only;
 - `--list-releases` — read-only: the project's releases;
 - `--create-release` — create the release for the tag through the API together
-  with the source archive (step 6); if the release for the tag already exists,
+  with the source archive (step 7); if the release for the tag already exists,
   the step does nothing;
-- `--upload-artifacts` — attach the artifacts and `LICENSE` (step 6).
+- `--upload-artifacts` — attach the artifacts and `LICENSE` (step 7).
   A same-named attachment is deleted first, so a re-run replaces the file
   instead of duplicating it. After the upload the size and `sha256` from the
   API response are compared — this verifies the result, not the status code.
@@ -162,7 +201,11 @@ pipenv run python scripts/release.py --tag v0.0.2-alpha --create-release --uploa
 - `--remove-attachment <name>` — delete a release attachment by name (a file
   uploaded by mistake, replacing a manually uploaded one);
 - `--publish-github` — publish the release mirror on GitHub (see below);
-- `--publish-release` — write the description with the attachment table (step 7);
+- `--sign-artifacts` — sign the `SHA256SUMS` manifest with a GPG detached
+  signature (step 6); the signature goes into the release description (see
+  "Sign the artifacts");
+- `--publish-release` — write the description with the attachment table and
+  the `Signature` block (step 8);
 - `--dry-run` — print the request plan without calling the API.
 
 Service limitation: a Windows executable cannot be attached through the REST
