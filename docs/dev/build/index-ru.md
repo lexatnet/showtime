@@ -293,8 +293,10 @@ WINEPREFIX=~/wine110-prefix ~/wine110/opt/opt/wine-devel/bin/wine \
 
 Конвенция имён артефактов (см. [release process](../release-process/index.md)):
 
-- `showtime-<tag>.windows.x64.exe`
-- `showtime-<tag>.linux.x64.bin`
+- `showtime-<version>.windows.x64.exe`
+- `showtime-<version>.linux.x64.bin`
+
+`<version>` — тег без ведущего «v» (`v0.0.6-alpha` → `0.0.6-alpha`).
 
 `build.py` именует артефакт по `git describe`; чтобы имя совпало с тегом
 релиза, собирайте на теге (или с `--no-rename` и переименуйте вручную).

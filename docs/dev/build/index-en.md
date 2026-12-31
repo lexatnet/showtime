@@ -295,8 +295,10 @@ real windows console does not have this issue.)
 Artifact naming convention (see the
 [release process](../release-process/index.md)):
 
-- `showtime-<tag>.windows.x64.exe`
-- `showtime-<tag>.linux.x64.bin`
+- `showtime-<version>.windows.x64.exe`
+- `showtime-<version>.linux.x64.bin`
+
+`<version>` is the tag without the leading "v" (`v0.0.6-alpha` → `0.0.6-alpha`).
 
 `build.py` names the artifact after `git describe`; for the name to
 match the release tag, build on the tag (or use `--no-rename` and

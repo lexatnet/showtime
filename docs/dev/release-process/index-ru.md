@@ -48,12 +48,12 @@ pipenv run python scripts/build.py --target linux --expect-version v0.0.2-alpha
 ```
 
 Артефакт: `dist/showtime-<version>.linux.x64.bin`, где `<version>` = вывод
-`git describe --tags --match=v*` (на теге совпадает с тегом, например
-`v0.0.2-alpha`). Если артефакт не версионирован — собирайте на теге
-или переименуйте вручную в `showtime-<tag>.linux.x64.bin`.
+`git describe --tags --match=v*` без ведущего «v»: на теге `v0.0.2-alpha`
+файл называется `showtime-0.0.2-alpha.linux.x64.bin`. Если артефакт не
+версионирован — собирайте на теге или переименуйте вручную.
 
-Проверка перед вложением: `dist/showtime-<tag>.linux.x64.bin --version`
-печатает `Showtime <version>` — та же версия, что в имени файла.
+Проверка перед вложением: `dist/showtime-<version>.linux.x64.bin --version`
+печатает `Showtime <version>` — та же версия, что в имени файла (без «v»).
 
 ## 5. Собрать windows-версию (шаг скрипта: `--build`)
 
@@ -68,10 +68,16 @@ pipenv run python scripts/build.py --target linux --expect-version v0.0.2-alpha
 - на linux — кросс-сборка через wine (требуется `./scripts/setup-wine.sh`):
 
   ```bash
+  export PATH="$HOME/wine110/opt/opt/wine-devel/bin:$PATH"   # wine 11 первым в PATH
+  export WINEPREFIX="$HOME/wine110-prefix"
   pipenv run python scripts/build.py --target windows --expect-version v0.0.2-alpha
   ```
 
-Артефакт: `dist/showtime-<tag>.windows.x64.exe`.
+  `build.py` берёт `wine` из `PATH`: системный wine 10 падает на
+  `ucrtbase.crealf`, поэтому wine 11 ставится первым в `PATH` (подробности —
+  [сборка](../build/index-ru.md)).
+
+Артефакт: `dist/showtime-<version>.windows.x64.exe`.
 
 ## 6. Создать релиз и приложить артефакты (шаги скрипта: `--create-release`, `--upload-artifacts`)
 
@@ -92,8 +98,9 @@ pipenv run python scripts/build.py --target linux --expect-version v0.0.2-alpha
 Ручной путь без скрипта остаётся прежним: создать в веб-интерфейсе релиз по
 тегу `v0.0.2-alpha` и приложить файлы. Конвенция имён вложений:
 
-- для windows — `showtime-<tag>.windows.x64.exe`
-- для linux — `showtime-<tag>.linux.x64.bin`
+- для windows — `showtime-<version>.windows.x64.exe`
+- для linux — `showtime-<version>.linux.x64.bin`
+  (`<version>` — тег без ведущего «v»: `v0.0.6-alpha` → `0.0.6-alpha`)
 - лицензия `LICENSE` (GPL-3.0) — вместе с бинарниками.
 
 Название релиза — `Showtime <версия>` без ведущего «v»: «v» остаётся только
@@ -159,8 +166,8 @@ pipenv run python scripts/release.py --tag v0.0.2-alpha --create-release --uploa
 файл. Сервер определяет тип вложения по содержимому (`application/x-dosexec`
 или `application/x-msdownload`) и отвечает HTTP 415 — переименование и
 подмена `Content-Type` не помогают, проверено. Форма веб-интерфейса те же
-файлы принимает, поэтому `--upload-artifacts` заливает linux-артефакт и
-`LICENSE`, а `.exe` печатает отдельным списком и завершается с кодом 1:
+файлы принимает, поэтому `--upload-artifacts` заливает linux-артефакт,
+а `.exe` и `LICENSE` печатает отдельным списком и завершается с кодом 1:
 его прикладывают вручную на странице релиза. Таблицу с хешами в описании
 `--publish-release` строит по локальным файлам и после ручного шага.
 

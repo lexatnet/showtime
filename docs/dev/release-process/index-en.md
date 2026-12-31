@@ -48,12 +48,12 @@ pipenv run python scripts/build.py --target linux --expect-version v0.0.2-alpha
 ```
 
 Artifact: `dist/showtime-<version>.linux.x64.bin`, where `<version>` is the
-output of `git describe --tags --match=v*` (on a tag it equals the tag, e.g.
-`v0.0.2-alpha`). If the artifact is not version-named — build on the tag or
-rename it manually to `showtime-<tag>.linux.x64.bin`.
+output of `git describe --tags --match=v*` without the leading "v": on the tag
+`v0.0.2-alpha` the file is `showtime-0.0.2-alpha.linux.x64.bin`. If the
+artifact is not version-named — build on the tag or rename it manually.
 
-Check before attaching: `dist/showtime-<tag>.linux.x64.bin --version`
-prints `Showtime <version>` — the same version as in the file name.
+Check before attaching: `dist/showtime-<version>.linux.x64.bin --version`
+prints `Showtime <version>` — the same version as in the file name (no "v").
 
 ## 5. Build the windows version (script step: `--build`)
 
@@ -68,10 +68,16 @@ Either option (details: [build](../build/index-en.md)):
 - on linux — cross-build via wine (requires `./scripts/setup-wine.sh`):
 
   ```bash
+  export PATH="$HOME/wine110/opt/opt/wine-devel/bin:$PATH"   # wine 11 first in PATH
+  export WINEPREFIX="$HOME/wine110-prefix"
   pipenv run python scripts/build.py --target windows --expect-version v0.0.2-alpha
   ```
 
-Artifact: `dist/showtime-<tag>.windows.x64.exe`.
+  `build.py` takes `wine` from `PATH`: system wine 10 fails on
+  `ucrtbase.crealf`, so wine 11 goes first in `PATH` (details:
+  [build](../build/index-en.md)).
+
+Artifact: `dist/showtime-<version>.windows.x64.exe`.
 
 ## 6. Create the release and attach artifacts (script steps: `--create-release`, `--upload-artifacts`)
 
@@ -93,8 +99,9 @@ The manual path without the script stays as before: create a release for the
 tag `v0.0.2-alpha` in the web UI and attach the files. Attachment naming
 convention:
 
-- for windows — `showtime-<tag>.windows.x64.exe`
-- for linux — `showtime-<tag>.linux.x64.bin`
+- for windows — `showtime-<version>.windows.x64.exe`
+- for linux — `showtime-<version>.linux.x64.bin`
+  (`<version>` is the tag without the leading "v": `v0.0.6-alpha` → `0.0.6-alpha`)
 - the `LICENSE` file (GPL-3.0) — together with the binaries.
 
 The release title is `Showtime <version>` without the leading "v": "v" stays
@@ -163,9 +170,9 @@ Service limitation: a Windows executable cannot be attached through the REST
 API. The server detects the attachment type by content (`application/x-dosexec`
 or `application/x-msdownload`) and answers HTTP 415 — renaming the file and
 overriding `Content-Type` do not help, this was verified. The web UI form
-accepts the same files, so `--upload-artifacts` uploads the linux artifact and
-`LICENSE`, prints the `.exe` as a separate list and exits with code 1: it is
-attached manually on the release page. The `--publish-release` description
+accepts the same files, so `--upload-artifacts` uploads the linux artifact,
+prints the `.exe` and `LICENSE` as a separate list and exits with code 1: they
+are attached manually on the release page. The `--publish-release` description
 table is built from the local files, so it is correct after the manual step.
 
 When the manual step is unacceptable (a pipeline release, for instance), there
