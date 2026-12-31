@@ -209,6 +209,16 @@ def pyinstaller_command(target: str) -> list[str]:
             "-m",
             "PyInstaller",
             "--onefile",
+            # классы компонентов резолвятся по строковым ссылкам из реестра
+            # (import_module), статических импортов pyinstaller не видит —
+            # без collect-submodules собранный файл падает
+            # ModuleNotFoundError: app.lib.component.<type>
+            "--collect-submodules",
+            "app.lib.component",
+            # collect-submodules импортирует пакет в процессе сборки: без
+            # src в путях поиска `app` не находится и список молча пуст
+            "--paths",
+            str(SRC_DIR),
             "--name",
             "showtime",
             # спека и рабочие файлы — в build/, не в корне репозитория
@@ -260,6 +270,12 @@ def pyinstaller_command(target: str) -> list[str]:
             wine,
             "pyinstaller",
             "--onefile",
+            # то же, что в нативной ветке: классы компонентов грузятся
+            # строковыми ссылками реестра
+            "--collect-submodules",
+            "app.lib.component",
+            "--paths",
+            str(SRC_DIR),
             "--name",
             "showtime.exe",
             "--add-data",
@@ -294,6 +310,14 @@ def build(target: str, expected_version: str | None = None) -> Path:
     print(f"[build] {target}:", " ".join(command))
 
     env = os.environ.copy()
+    # collect-submodules импортирует пакеты в процессе сборки, а `app` живёт
+    # в src/: без src в путях поиска pyinstaller собирает только те модули,
+    # что нашлись статическими импортами, и компоненты реестра теряются
+    src_path = str(SRC_DIR)
+    current_paths = env.get("PYTHONPATH")
+    env["PYTHONPATH"] = (
+        f"{src_path}{os.pathsep}{current_paths}" if current_paths else src_path
+    )
     if target == "windows" and current_os() == "linux":
         # wine-префикс с python+pyinstaller (настраивается scripts/setup-wine.sh)
         env.setdefault("WINEPREFIX", wine_prefix())
@@ -350,6 +374,17 @@ def _build_windows_via_wine(env: dict[str, str]) -> None:
         "p = subprocess.run(\n"
         f"    [r'C:\\Python313\\python.exe', '-m', 'PyInstaller',\n"
         f"     '--onefile', '--name', 'showtime.exe',\n"
+        f"     '--collect-submodules', 'app.lib.component',\n"
+        f"     '--paths', r'{project_w}\\src',\n"
+        # те же модули явно: реестр ссылается на них строками, под wine
+        # collect-submodules видит пакет не всегда
+        f"     '--hidden-import', 'app.lib.component.slides_source',\n"
+        f"     '--hidden-import', 'app.lib.component.metadata',\n"
+        f"     '--hidden-import', 'app.lib.component.beats_stream',\n"
+        f"     '--hidden-import', 'app.lib.component.audio_stream',\n"
+        f"     '--hidden-import', 'app.lib.component.slides_stream',\n"
+        f"     '--hidden-import', 'app.lib.component.ui',\n"
+        f"     '--hidden-import', 'app.lib.component.monitor',\n"
         f"     '--add-data', r'{project_w}\\src\\app\\ui\\showtime.qss;app/ui',\n"
         f"     '--add-data', r'{project_w}\\src\\app\\ui\\showtime-light.qss;app/ui',\n"
         # звук: soundcard импортируется лениво, бэкенд — динамическим

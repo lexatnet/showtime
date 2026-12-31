@@ -288,6 +288,7 @@ WINEPREFIX=~/wine110-prefix ~/wine110/opt/opt/wine-devel/bin/wine \
 | `failed to load ...syswow64\ntdll.dll` (wine 11, новый префикс) | new-wow64: wineboot не создаёт syswow64 | скопировать `ntdll.dll` из `system32` в `syswow64` (скрипт setup-wine.sh (wine 11)) |
 | MSI-инсталлятор не стартует (wine 11, new-wow64) | инсталлятор 32-битный | python — embeddable zip + get-pip; прочее — ставить под wine 9 |
 | aubio-импорт падает только в собранном exe | проверьте, что aubio-натива попала в PKG | разбор CArchive: тип `b`-записи `aubio\_aubio*.pyd` + `aubio_ledfx.libs\*.dll` |
+| `ModuleNotFoundError: No module named 'app.lib.component.<type>'` на старте собранного файла | классы компонентов резолвятся строками из реестра, статических импортов pyinstaller не видит | в команде сборки нужны `--collect-submodules app.lib.component` и `--paths src`; сам пакет `app` виден сборке только с `PYTHONPATH=src` (`build.py` ставит всё сам) |
 
 ## Релиз
 

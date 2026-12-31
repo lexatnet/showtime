@@ -16,8 +16,10 @@
     pipenv run pytest tests/test_build.py -m build
 """
 
+import json
 import os
 import platform
+import signal
 import subprocess
 from pathlib import Path
 
@@ -62,6 +64,17 @@ def test_pyinstaller_command_for_current_os():
     assert "--name" in command
     # нативная сборка не должна требовать wine
     assert "wine" not in " ".join(command)
+
+
+def test_pyinstaller_command_collects_component_submodules():
+    """Реестр резолвит классы компонентов по строкам — нужен collect-submodules.
+
+    Без него pyinstaller не кладёт пакеты компонентов в артефакт, и любой
+    конфиг падает на старте с ModuleNotFoundError: app.lib.component.<type>.
+    """
+    command = pyinstaller_command(current_os())
+    index = command.index("--collect-submodules")
+    assert command[index + 1] == "app.lib.component"
 
 
 def test_artifact_names_cover_supported_combinations():
@@ -174,9 +187,15 @@ def test_wine_prefix_env_override(monkeypatch):
 
 
 def _artifact_for(target: str) -> Path | None:
+    """Свежий артефакт цели: файл с наибольшим mtime, не последний по имени.
+
+    По имени «последним» оказывается не тот файл: `showtime-0.0.6-alpha…`
+    сортируется после `showtime-0.0.6-alpha-2-g…`, то есть смоук-тесты
+    цепляли старую сборку с тега вместо только что собранной.
+    """
     extension = ".exe" if target == "windows" else ".bin"
-    candidates = sorted(DIST_DIR.glob(f"showtime-*.{target}.x64{extension}"))
-    return candidates[-1] if candidates else None
+    candidates = list(DIST_DIR.glob(f"showtime-*.{target}.x64{extension}"))
+    return max(candidates, key=lambda path: path.stat().st_mtime) if candidates else None
 
 
 def _run_executable(executable: Path, extra_args: list[str], timeout: int = 30) -> subprocess.CompletedProcess:
@@ -191,6 +210,46 @@ def _run_executable(executable: Path, extra_args: list[str], timeout: int = 30) 
         env=env,
         timeout=timeout,
     )
+
+
+@pytest.mark.skipif(
+    _artifact_for(current_os()) is None, reason="нет артефакта в dist/"
+)
+def test_artifact_creates_components_from_config(tmp_path):
+    """Артефакт грузит класс компонента по строковой ссылке реестра.
+
+    Полный старт приложения бесконечен, поэтому прогон ограничен по времени:
+    важно, что до убийства успел появиться компонент и не было
+    ModuleNotFoundError (регрессия: пакеты компонентов не попали в сборку).
+    """
+    config = tmp_path / "one-component.json"
+    config.write_text(
+        json.dumps(
+            {"components": [{"type": "monitor_logger", "name": "probe"}], "connections": []}
+        ),
+        encoding="utf-8",
+    )
+    artifact = _artifact_for(current_os())
+    env = os.environ.copy()
+    env.setdefault("QT_QPA_PLATFORM", "offscreen")
+    process = subprocess.Popen(
+        [str(artifact), "--config", str(config), "--log", "info", "--allow-code"],
+        cwd=PROJECT_DIR,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        env=env,
+        # onefile-бутлоадер запускает дочерний процесс: гасить нужно группу,
+        # иначе communicate ждёт живой дочерний процесс и тест висит
+        start_new_session=True,
+    )
+    try:
+        output, _ = process.communicate(timeout=30)
+    except subprocess.TimeoutExpired:
+        os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+        output, _ = process.communicate(timeout=30)
+    assert "ModuleNotFoundError" not in output, output
+    assert "component probe created" in output, output
 
 
 @pytest.mark.skipif(_artifact_for("linux") is None, reason="нет linux-артефакта в dist/")

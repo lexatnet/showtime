@@ -289,6 +289,7 @@ real windows console does not have this issue.)
 | `failed to load ...syswow64\ntdll.dll` (wine 11, new prefix) | new-wow64: wineboot does not create syswow64 | copy `ntdll.dll` from `system32` into `syswow64` (setup-wine.sh, wine 11) |
 | MSI installer does not start (wine 11, new-wow64) | the installer is a 32-bit PE | python — embeddable zip + get-pip; others — install under wine 9 |
 | aubio import fails only in the built exe | check that aubio native code got into the PKG | parse the CArchive: `b`-type entries `aubio\_aubio*.pyd` + `aubio_ledfx.libs\*.dll` |
+| `ModuleNotFoundError: No module named 'app.lib.component.<type>'` when the built file starts | component classes are resolved by strings from the registry, pyinstaller sees no static imports | the build command needs `--collect-submodules app.lib.component` and `--paths src`; the `app` package itself is visible to the build only with `PYTHONPATH=src` (`build.py` sets both) |
 
 ## Release
 
