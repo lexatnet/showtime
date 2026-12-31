@@ -68,13 +68,12 @@ Either option (details: [build](../build/index-en.md)):
 - on linux — cross-build via wine (requires `./scripts/setup-wine.sh`):
 
   ```bash
-  export PATH="$HOME/wine110/opt/opt/wine-devel/bin:$PATH"   # wine 11 first in PATH
-  export WINEPREFIX="$HOME/wine110-prefix"
   pipenv run python scripts/build.py --target windows --expect-version v0.0.2-alpha
   ```
 
-  `build.py` takes `wine` from `PATH`: system wine 10 fails on
-  `ucrtbase.crealf`, so wine 11 goes first in `PATH` (details:
+  `build.py` takes wine 11 from `~/wine110` (the `setup-wine.sh` directory)
+  and the `~/wine110-prefix` prefix itself, so manual exports are not needed;
+  a system wine is used only when it is not older than wine 11 (details:
   [build](../build/index-en.md)).
 
 Artifact: `dist/showtime-<version>.windows.x64.exe`.

@@ -28,6 +28,9 @@ from scripts.build import (
     current_os,
     git_describe_version,
     pyinstaller_command,
+    wine_binary,
+    wine_major,
+    wine_prefix,
 )
 
 pytestmark = [
@@ -89,6 +92,78 @@ def test_script_is_invocable():
     )
     assert result.returncode == 0
     assert "--target" in result.stdout
+
+
+# ---------------------------------------------------------------------------
+# Выбор wine для кросс-сборки (без запуска wine и сборки)
+# ---------------------------------------------------------------------------
+
+
+def test_wine_major_parses_version_line():
+    assert wine_major("wine-11.17") == 11
+    assert wine_major("wine-10.0 (Ubuntu 10.0~repack-12ubuntu1)") == 10
+    assert wine_major("wine-9.0-rc1") == 9
+    assert wine_major("") == 0
+    assert wine_major("garbage") == 0
+
+
+def test_wine_binary_prefers_wine11_from_setup(monkeypatch, tmp_path):
+    """wine 11 из каталога setup-wine.sh побеждает системный, без опроса версии."""
+    wine11 = tmp_path / "wine"
+    wine11.write_text("#!/bin/sh\n", encoding="utf-8")
+    wine11.chmod(0o755)
+    monkeypatch.setattr("scripts.build.WINE110_BIN_DIR", tmp_path)
+    monkeypatch.setattr("scripts.build.WINE_VERSION", "11")
+    monkeypatch.setattr("scripts.build.wine_version", lambda binary: "wine-10.0")
+
+    assert wine_binary() == str(wine11)
+
+
+def test_wine_binary_falls_back_to_recent_system_wine(monkeypatch, tmp_path):
+    monkeypatch.setattr("scripts.build.WINE110_BIN_DIR", tmp_path / "missing")
+    monkeypatch.setattr("scripts.build.WINE_VERSION", "11")
+    monkeypatch.setattr("scripts.build.shutil.which", lambda name: "/usr/bin/wine")
+    monkeypatch.setattr("scripts.build.wine_version", lambda binary: "wine-11.17")
+
+    assert wine_binary() == "/usr/bin/wine"
+
+
+def test_wine_binary_rejects_old_system_wine(monkeypatch, tmp_path):
+    """wine 10 валит кросс-сборку на ucrtbase.crealf — ошибка с подсказкой."""
+    monkeypatch.setattr("scripts.build.WINE110_BIN_DIR", tmp_path / "missing")
+    monkeypatch.setattr("scripts.build.WINE_VERSION", "11")
+    monkeypatch.setattr("scripts.build.shutil.which", lambda name: "/usr/bin/wine")
+    monkeypatch.setattr("scripts.build.wine_version", lambda binary: "wine-10.0")
+
+    with pytest.raises(SystemExit, match="ucrtbase.crealf"):
+        wine_binary()
+
+
+def test_wine_binary_honours_wine9_mode(monkeypatch, tmp_path):
+    """SHOWTIME_WINE_VERSION=9 — прежнее поведение: системный wine без проверки."""
+    calls: list[str] = []
+    monkeypatch.setattr("scripts.build.WINE110_BIN_DIR", tmp_path / "missing")
+    monkeypatch.setattr("scripts.build.WINE_VERSION", "9")
+    monkeypatch.setattr("scripts.build.shutil.which", lambda name: "/usr/bin/wine")
+    monkeypatch.setattr(
+        "scripts.build.wine_version", lambda binary: calls.append(binary) or "wine-9.0"
+    )
+
+    assert wine_binary() == "/usr/bin/wine"
+    assert calls == []
+
+
+def test_wine_prefix_follows_wine_version(monkeypatch):
+    monkeypatch.delenv("SHOWTIME_WINE_PREFIX", raising=False)
+    monkeypatch.setattr("scripts.build.WINE_VERSION", "11")
+    assert wine_prefix().endswith("wine110-prefix")
+    monkeypatch.setattr("scripts.build.WINE_VERSION", "9")
+    assert wine_prefix().endswith(".showtime-wine")
+
+
+def test_wine_prefix_env_override(monkeypatch):
+    monkeypatch.setenv("SHOWTIME_WINE_PREFIX", "/tmp/custom-prefix")
+    assert wine_prefix() == "/tmp/custom-prefix"
 
 
 # ---------------------------------------------------------------------------

@@ -130,17 +130,17 @@ pipenv run python scripts/build.py --target linux
    содержит их сам (на wine 9 скрипт ставит их из релиза
    [FaithLife-Community/icu](https://github.com/FaithLife-Community/icu/releases)).
 
-После настройки собрать (export'ы печатает сам скрипт):
+После настройки собрать достаточно одной командой:
 
 ```bash
-export SHOWTIME_WINE_PREFIX=~/wine110-prefix
-export PATH="$HOME/wine110/opt/opt/wine-devel/bin:$PATH"   # wine 11 первым в PATH
 pipenv run python scripts/build.py --target windows
 ```
 
-`build.py` выбирает wine через `shutil.which("wine")` — PATH решает,
-какой wine будет использован; `SHOWTIME_WINE_PREFIX` указывает
-префикс с wine-python.
+`build.py` сам берёт wine 11 из `SHOWTIME_WINE110_DIR` (`~/wine110`) и
+префикс `~/wine110-prefix`; системный wine из PATH используется, только
+если его мажорная версия не ниже 11 (иначе — ошибка с подсказкой про
+`ucrtbase.crealf`). `SHOWTIME_WINE_PREFIX` переопределяет префикс,
+`SHOWTIME_WINE_VERSION=9` возвращает прежний путь на системном wine.
 
 Для системного wine 9 (старый путь, без aubio): `sudo apt install wine`,
 затем `SHOWTIME_WINE_VERSION=9 ./scripts/setup-wine.sh` — префикс
@@ -210,12 +210,12 @@ pipenv run python scripts/build.py --target windows
     (`ShellExecuteEx failed`) — инсталлятор 32-битный. Обход: для
     python — embeddable zip + get-pip (см. скрипт setup-wine.sh (wine 11)); для прочих —
     искать zip-поставку или ставить инсталлятором под wine 9.
-11. **Ассоциация «какой wine будет использован»** — `build.py` берёт
-    wine через `shutil.which("wine")`: первым в PATH. Для wine 11
-    ставьте `$HOME/wine110/opt/opt/wine-devel/bin` первым в PATH и
-    `SHOWTIME_WINE_PREFIX` на соответствующий префикс. Смешивать
-    префикс одного wine с бинарём другого — источник
-    `init_sys_streams` и прочих загадочных падений.
+11. **Ассоциация «какой wine будет использован»** — `build.py` при
+    `SHOWTIME_WINE_VERSION=11` (по умолчанию) берёт wine 11 напрямую из
+    `SHOWTIME_WINE110_DIR` (`~/wine110`) и префикс `~/wine110-prefix`,
+    PATH не нужен; системный wine из PATH подключается, только если он
+    не старше 11. Смешивать префикс одного wine с бинарём другого —
+    источник `init_sys_streams` и прочих загадочных падений.
 12. **Данные, читаемые кодом по пути от `__file__`** (например
     `app/ui/tokens.py` читает `docs/dev/design/tokens.json`): в onefile
     exe таких путей нет — код обязан резолвить их через

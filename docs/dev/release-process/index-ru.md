@@ -68,13 +68,12 @@ pipenv run python scripts/build.py --target linux --expect-version v0.0.2-alpha
 - на linux — кросс-сборка через wine (требуется `./scripts/setup-wine.sh`):
 
   ```bash
-  export PATH="$HOME/wine110/opt/opt/wine-devel/bin:$PATH"   # wine 11 первым в PATH
-  export WINEPREFIX="$HOME/wine110-prefix"
   pipenv run python scripts/build.py --target windows --expect-version v0.0.2-alpha
   ```
 
-  `build.py` берёт `wine` из `PATH`: системный wine 10 падает на
-  `ucrtbase.crealf`, поэтому wine 11 ставится первым в `PATH` (подробности —
+  `build.py` сам берёт wine 11 из `~/wine110` (каталог `setup-wine.sh`) и
+  префикс `~/wine110-prefix`, поэтому ручные export'ы не нужны; системный
+  wine используется, только если он не старше wine 11 (подробности —
   [сборка](../build/index-ru.md)).
 
 Артефакт: `dist/showtime-<version>.windows.x64.exe`.

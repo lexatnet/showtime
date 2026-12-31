@@ -18,12 +18,17 @@
     pipenv run python scripts/build.py --expect-version v0.0.4-alpha  # сборка релиза
 
 Кросс-сборка под windows использует wine-префикс из SHOWTIME_WINE_PREFIX
-(по умолчанию ~/.showtime-wine — настраивается scripts/setup-wine.sh).
+(по умолчанию по версии wine, как в setup-wine.sh: 11 — ~/wine110-prefix,
+9 — ~/.showtime-wine). Сам wine 11 берётся из SHOWTIME_WINE110_DIR
+(~/wine110, каталог setup-wine.sh), а системный wine используется только
+если wine 11 не установлен и его мажорная версия не ниже 11: wine 10
+падает на `ucrtbase.crealf` (stub'ы CRT в builtin ucrtbase).
 """
 
 import argparse
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -43,9 +48,76 @@ ARTIFACT_NAMES = {
     ("windows", "linux"): "showtime.windows.x64.exe",  # cross-сборка через wine
 }
 
-WINE = shutil.which("wine")
-WINE_PREFIX = os.environ.get("SHOWTIME_WINE_PREFIX", str(Path.home() / ".showtime-wine"))
+# wine для кросс-сборки: настройки те же, что у scripts/setup-wine.sh —
+# версия (11 по умолчанию), каталог wine 11 и префикс по версии.
+WINE_VERSION = os.environ.get("SHOWTIME_WINE_VERSION", "11")
+WINE110_DIR = Path(os.environ.get("SHOWTIME_WINE110_DIR", Path.home() / "wine110"))
+WINE110_BIN_DIR = WINE110_DIR / "opt" / "opt" / "wine-devel" / "bin"
+WINE11_PREFIX = Path.home() / "wine110-prefix"
+WINE9_PREFIX = Path.home() / ".showtime-wine"
+MIN_CROSS_WINE_MAJOR = 11
 WINE_PYTHON = r"C:\Python313\python.exe"
+
+
+def wine_major(version_line: str) -> int:
+    """Мажорная версия из строки `wine --version` (0, если не разобрать)."""
+    match = re.match(r"wine-(\d+)", version_line.strip())
+    return int(match.group(1)) if match else 0
+
+
+def wine_version(binary: str) -> str:
+    """Строка `wine --version` для бинаря; пустая строка, если он не стартует."""
+    try:
+        result = subprocess.run(
+            [binary, "--version"], capture_output=True, text=True, timeout=60
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return (result.stdout or "").strip()
+
+
+def wine_prefix() -> str:
+    """Путь wine-префикса: SHOWTIME_WINE_PREFIX, иначе по версии wine.
+
+    Значение по умолчанию повторяет setup-wine.sh: у wine 11 свой префикс,
+    у системного wine 9 — прежний. Смешивание бинаря одной версии с
+    префиксом другой даёт загадочные падения (docs/dev/build, грабля 11).
+    """
+    explicit = os.environ.get("SHOWTIME_WINE_PREFIX")
+    if explicit:
+        return explicit
+    prefix = WINE11_PREFIX if WINE_VERSION == "11" else WINE9_PREFIX
+    return str(prefix)
+
+
+def wine_binary() -> str | None:
+    """Wine для кросс-сборки: wine 11 из setup-wine.sh, иначе системный.
+
+    При SHOWTIME_WINE_VERSION=11 (по умолчанию) сначала берётся wine 11,
+    который setup-wine.sh распаковывает в WINE110_DIR. Системный wine —
+    запасной вариант, но только с мажорной версией ≥ 11: wine 10 падает на
+    `ucrtbase.crealf`, и это выглядит как падение pyinstaller, а не wine.
+    SHOWTIME_WINE_VERSION=9 оставляет прежнее поведение (системный wine).
+    """
+    if WINE_VERSION == "9":
+        return shutil.which("wine")
+    candidate = WINE110_BIN_DIR / "wine"
+    if candidate.is_file() and os.access(candidate, os.X_OK):
+        return str(candidate)
+    system = shutil.which("wine")
+    if system is None:
+        return None
+    detected = wine_version(system)
+    if wine_major(detected) < MIN_CROSS_WINE_MAJOR:
+        raise SystemExit(
+            f"[build] системный wine не годится для кросс-сборки: "
+            f"{detected or 'версия не определена'} — нужен wine "
+            f"≥ {MIN_CROSS_WINE_MAJOR} (wine 10 падает на ucrtbase.crealf).\n"
+            f"Поставьте wine 11: ./scripts/setup-wine.sh "
+            f"(каталог {WINE110_BIN_DIR.parent.parent.parent})"
+        )
+    return system
+
 
 
 def _compile_translations() -> None:
@@ -177,14 +249,15 @@ def pyinstaller_command(target: str) -> list[str]:
             "src/main.py",
         ]
     if target == "windows" and current_os() == "linux":
-        if WINE is None:
+        wine = wine_binary()
+        if wine is None:
             raise SystemExit(
                 "Cross-сборка под windows требует wine.\n"
                 "Установите wine и настройте префикс: ./scripts/setup-wine.sh\n"
                 "(см. docs/dev/build/index.md) либо собирайте на windows-машине."
             )
         return [
-            WINE,
+            wine,
             "pyinstaller",
             "--onefile",
             "--name",
@@ -223,7 +296,10 @@ def build(target: str, expected_version: str | None = None) -> Path:
     env = os.environ.copy()
     if target == "windows" and current_os() == "linux":
         # wine-префикс с python+pyinstaller (настраивается scripts/setup-wine.sh)
-        env.setdefault("WINEPREFIX", WINE_PREFIX)
+        env.setdefault("WINEPREFIX", wine_prefix())
+        if not env.get("WINEDEBUG"):
+            # шум MESA/EGL от wine в логе сборки не нужен
+            env["WINEDEBUG"] = "-all"
         _build_windows_via_wine(env)
         built = DIST_DIR / "showtime.exe"
     else:
@@ -298,8 +374,11 @@ def _build_windows_via_wine(env: dict[str, str]) -> None:
 
     wine_env = {k: v for k, v in env.items() if k in ("WINEPREFIX", "WINEDEBUG", "PATH", "HOME")}
     wine_env.setdefault("WINEDEBUG", "-all")
+    wine = wine_binary()
+    if wine is None:
+        raise SystemExit("[build] wine не найден — см. ./scripts/setup-wine.sh")
     result = subprocess.run(
-        [WINE, WINE_PYTHON, "Z:" + str(build_script).replace("/", "\\")],
+        [wine, WINE_PYTHON, "Z:" + str(build_script).replace("/", "\\")],
         cwd=PROJECT_DIR,
         env=wine_env,
         check=False,

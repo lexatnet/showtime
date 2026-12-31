@@ -132,17 +132,17 @@ wine ≥ 11:
    the [FaithLife-Community/icu](https://github.com/FaithLife-Community/icu/releases)
    release).
 
-After setup, build with (the script prints these exports):
+After setup, a single command is enough:
 
 ```bash
-export SHOWTIME_WINE_PREFIX=~/wine110-prefix
-export PATH="$HOME/wine110/opt/opt/wine-devel/bin:$PATH"   # wine 11 first in PATH
 pipenv run python scripts/build.py --target windows
 ```
 
-`build.py` picks wine via `shutil.which("wine")` — PATH decides which
-wine is used; `SHOWTIME_WINE_PREFIX` points to the prefix with
-wine-python.
+`build.py` takes wine 11 from `SHOWTIME_WINE110_DIR` (`~/wine110`) and the
+`~/wine110-prefix` prefix itself; a system wine from PATH is used only when
+its major version is not below 11 (otherwise it fails with a hint about
+`ucrtbase.crealf`). `SHOWTIME_WINE_PREFIX` overrides the prefix,
+`SHOWTIME_WINE_VERSION=9` restores the old system-wine path.
 
 For the system wine 9 (the old path, no aubio): `sudo apt install wine`,
 then `SHOWTIME_WINE_VERSION=9 ./scripts/setup-wine.sh` — prefix
@@ -211,11 +211,11 @@ behaviour may differ.
     (`ShellExecuteEx failed`) — the installer is a 32-bit PE. Fix: for
     python — embeddable zip + get-pip (see setup-wine.sh (wine 11)); for others —
     find a zip distribution or install under wine 9.
-11. **Which wine gets used** — `build.py` picks wine via
-    `shutil.which("wine")`: the first in PATH. For wine 11 put
-    `$HOME/wine110/opt/opt/wine-devel/bin` first in PATH and point
-    `SHOWTIME_WINE_PREFIX` to the matching prefix. Mixing a prefix of
-    one wine with the binary of another is a source of
+11. **Which wine gets used** — with `SHOWTIME_WINE_VERSION=11` (the default)
+    `build.py` takes wine 11 straight from `SHOWTIME_WINE110_DIR`
+    (`~/wine110`) with the `~/wine110-prefix` prefix, no PATH setup needed;
+    a system wine from PATH is used only when it is not older than 11.
+    Mixing a prefix of one wine with the binary of another is a source of
     `init_sys_streams` and other mysterious crashes.
 12. **Data files read by code relative to `__file__`** (e.g.
     `app/ui/tokens.py` reads `docs/dev/design/tokens.json`): a onefile
