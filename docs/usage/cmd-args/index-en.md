@@ -56,7 +56,10 @@ show program version and exit
 >> `--consent forget <path|all>` — drop the decision for a config or all.  
 > A decision is bound to the contents of `config.json` and every code file:
 > editing any of them asks again. `--allow-code` and `--no-scripts` win over
-> a remembered decision.
+> a remembered decision. In window mode the "Code execution…" context-menu
+> item shows and changes decisions; its actions take effect from the next
+> launch, and in restricted mode the window title gets a "code disabled"
+> suffix.
 
 `--calibrate`:  
 > measure the audio capture latency by click loopback and save the profile

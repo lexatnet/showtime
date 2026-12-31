@@ -36,6 +36,17 @@ def build_context_menu(window: "MainWindow", parent_menu: QMenu) -> None:
     assert config_action is not None
     config_action.triggered.connect(window.open_config_editor)
 
+    # решения о коде: пункт только когда код в конфиге есть; текст несёт
+    # текущее состояние restricted-режима (запомненный отказ)
+    if window.code_manifest:
+        label = _("Code execution…")
+        if window.code_policy.reason == "remembered deny":
+            label = _("Code execution: disabled (remembered)…")
+        code_action = parent_menu.addAction(label)
+        assert code_action is not None
+        code_action.setObjectName("code_execution_action")
+        code_action.triggered.connect(window.show_code_execution_dialog)
+
     calibration_action = parent_menu.addAction(_("Calibrate capture latency…"))
     assert calibration_action is not None
     calibration_action.triggered.connect(window.show_calibration_dialog)

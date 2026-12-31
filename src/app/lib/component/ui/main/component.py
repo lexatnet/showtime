@@ -315,6 +315,11 @@ class MainUIComponent(BaseUIComponent[MainUIComponentConfig]):
             mw.calibration_applier = self.apply_capture_latency
             # путь конфиг-файла: окно конфигурации читает файл и пишет Save
             mw.config_path = self.config_path
+            # политика исполнения кода и манифест: суффикс заголовка и
+            # диалог «Code execution…» (гейт согласия уже отработал)
+            if self.app_config is not None:
+                mw.code_manifest = self.app_config.code_manifest
+                mw.code_policy = self.app_config.code_policy
             self._ui_main_window = mw
         return self._ui_main_window
 

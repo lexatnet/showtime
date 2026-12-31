@@ -32,6 +32,7 @@ from app.lib.channel.beats_stream_timeline_control import (
 )
 from app.lib.channel.metrics import export_csv, timestamped_csv_path
 from app.lib.channel.slides_stream_control import SlidesStreamControlStateData
+from app.lib.code_policy import DEFAULT_CODE_POLICY, CodePolicy
 from app.lib.dto.component.beats_stream.beat import Beat, BeatOrigin
 from app.lib.dto.component.beats_stream.phase_feedback import PhaseFeedbackData
 from app.lib.dto.component.metadata.metadata import Metadata
@@ -132,6 +133,11 @@ class MainWindow(QMainWindow):
         # путь конфиг-файла (пробрасывается компонентом при создании окна):
         # окно конфигурации читает файл и пишет через Save
         self.config_path: str | None = None
+        # политика исполнения кода текущего запуска и манифест файлов: нужны
+        # суффиксу заголовка и диалогу «Code execution…»; заполняет компонент
+        # сразу после создания окна (гейт согласия работает до окон)
+        self._code_policy: CodePolicy = DEFAULT_CODE_POLICY
+        self.code_manifest: list[str] = []
         # калибровка захвата: цель и живое применение даёт UI-компонент
         # (окно не знает ни про host, ни про audio_stream), геометрия диалога
         # запоминается между показами
@@ -140,6 +146,8 @@ class MainWindow(QMainWindow):
         )
         self.calibration_applier: Callable[[float | None], None] | None = None
         self._calibration_memo = GeometryMemo()
+        # диалог решений о коде переиспользует ту же механику геометрии
+        self._code_dialog_memo = GeometryMemo()
         # контекстное меню: правая кнопка на дисплее/окне
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self.show_context_menu)
@@ -388,6 +396,41 @@ class MainWindow(QMainWindow):
             target, parent=self, applier=self.calibration_applier
         )
         run_dialog_with_geometry(dialog, self._calibration_memo)
+
+    @property
+    def code_policy(self) -> CodePolicy:
+        """Политика исполнения кода текущего запуска."""
+        return self._code_policy
+
+    @code_policy.setter
+    def code_policy(self, policy: CodePolicy) -> None:
+        """Задать политику и сразу переписать заголовок (restricted-суффикс).
+
+        Компонент выставляет политику после создания окна, поэтому заголовок
+        обновляется здесь, а не только в ``initUI``.
+        """
+        self._code_policy = policy
+        self.setWindowTitle(self.main_window_title)
+
+    def show_code_execution_dialog(self) -> None:
+        """Открыть диалог «Code execution…»: состояние кода и решения.
+
+        Стор создаётся по платформенному пути (``consent_store_path``);
+        диалог меняет только запомненное решение — текущий запуск уже
+        решён гейтом согласия до создания окна.
+        """
+        from app.lib.config.consent_store import ConsentStore
+
+        from .code_execution_dialog import CodeExecutionDialog
+
+        dialog = CodeExecutionDialog(
+            self._code_policy,
+            self.code_manifest,
+            ConsentStore(),
+            config_path=self.config_path,
+            parent=self,
+        )
+        run_dialog_with_geometry(dialog, self._code_dialog_memo)
 
     def enter_fullscreen(self) -> None:
         """Развернуть окно на весь экран с вариантом по умолчанию (делегат)."""
@@ -761,7 +804,14 @@ class MainWindow(QMainWindow):
 
     @property
     def main_window_title(self) -> str:
-        """Заголовок окна с текущим статусом."""
+        """Заголовок окна: статус и суффикс restricted-режима.
+
+        Суффикс появляется только при ``policy.restricted`` — запомненный
+        отказ или отказ в этом запуске; allow, доверенное расположение и
+        флаги его не дают.
+        """
+        if self._code_policy.restricted:
+            return f"Showtime({self.status}) — {_('code disabled')}"
         return f"Showtime({self.status})"
 
     @property

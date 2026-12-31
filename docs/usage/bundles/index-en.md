@@ -86,6 +86,9 @@ Rules:
   configuration" checkbox — both yes and no; the store lives in the user
   config directory (`code-consent.json`), not in the bundle, so a bundle
   cannot grant itself permission; revoke with `--consent forget <path|all>`;
+- in window mode the "Code execution…" context-menu item shows and changes
+  remembered decisions (its actions take effect from the next launch), and
+  restricted mode is marked by a "code disabled" suffix in the window title;
 - `--allow-code` grants consent without a prompt (non-interactive runs);
 - `--no-scripts` forbids everything executable, including inline hooks and
   shortcut scripts; it wins over `--allow-code`;

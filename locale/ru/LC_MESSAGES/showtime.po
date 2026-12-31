@@ -739,3 +739,76 @@ msgstr "Тип"
 # --- запуск: гейт согласия на код (src/main.py) ---
 msgid "Remember this decision for this configuration"
 msgstr "Запомнить решение для этой конфигурации"
+
+# --- главное окно: решения о коде (code_execution_dialog.py, context_menu.py) ---
+msgid "Code execution…"
+msgstr "Исполнение кода…"
+
+msgid "Code execution: disabled (remembered)…"
+msgstr "Исполнение кода: отключено (запомнено)…"
+
+msgid "code disabled"
+msgstr "код отключён"
+
+msgid "Code execution"
+msgstr "Исполнение кода"
+
+msgid "This run: {}"
+msgstr "Этот запуск: {}"
+
+msgid "Next launch: {}"
+msgstr "Следующий запуск: {}"
+
+msgid "no code files"
+msgstr "кодовых файлов нет"
+
+msgid "scripts disabled (--no-scripts)"
+msgstr "скрипты отключены (--no-scripts)"
+
+msgid "allowed (--allow-code)"
+msgstr "разрешено (--allow-code)"
+
+msgid "allowed (trusted location)"
+msgstr "разрешено (доверенное расположение)"
+
+msgid "allowed (remembered decision)"
+msgstr "разрешено (запомненное решение)"
+
+msgid "restricted (remembered decision)"
+msgstr "ограничено (запомненное решение)"
+
+msgid "allowed (confirmed this run)"
+msgstr "разрешено (подтверждено в этом запуске)"
+
+msgid "restricted (declined this run)"
+msgstr "ограничено (отказ в этом запуске)"
+
+msgid "not remembered: you will be asked"
+msgstr "не запомнено: будет задан вопрос"
+
+msgid "A decision applies from the next launch: the scripts of this run are already loaded or skipped. Editing the config or any code file resets the decision and asks again."
+msgstr "Решение действует со следующего запуска: скрипты этого запуска уже загружены или пропущены. Изменение конфига или любого кодового файла сбрасывает решение и снова задаёт вопрос."
+
+msgid "Code files"
+msgstr "Кодовые файлы"
+
+msgid "none"
+msgstr "нет"
+
+msgid "Allow for this configuration"
+msgstr "Разрешить для этой конфигурации"
+
+msgid "Forget decision"
+msgstr "Отозвать решение"
+
+msgid "Could not save the decision: {}"
+msgstr "Не удалось сохранить решение: {}"
+
+msgid "Remembered: allow (applies after restart)"
+msgstr "Запомнено: разрешение (вступит в силу после перезапуска)"
+
+msgid "Decision forgotten (applies after restart)"
+msgstr "Решение отозвано (вступит в силу после перезапуска)"
+
+msgid "No remembered decision to forget"
+msgstr "Запомненного решения нет — отзывать нечего"
