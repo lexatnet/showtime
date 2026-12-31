@@ -735,3 +735,7 @@ msgstr "Имя"
 
 msgid "Type"
 msgstr "Тип"
+
+# --- запуск: гейт согласия на код (src/main.py) ---
+msgid "Remember this decision for this configuration"
+msgstr "Запомнить решение для этой конфигурации"

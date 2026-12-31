@@ -8,6 +8,9 @@
   правка любого из них требует нового подтверждения;
 - отказ переводит приложение в restricted-режим: декларативная часть
   (очередь, отображение) работает, файлы не загружаются;
+- ответ можно запомнить (``ConsentAnswer.remember``); запомненное решение
+  приходит сюда параметром ``remembered`` из стора
+  (``app.lib.config.consent_store``) и заменяет вопрос;
 - ``--allow-code`` пропускает запрос для неинтерактивного запуска,
   ``--no-scripts`` запрещает всё исполняемое и сильнее ``--allow-code``;
 - без GUI и без TTY и без флагов решение получить нельзя — это явная
@@ -18,14 +21,25 @@
 
 import logging
 import os
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Sequence
 
 from app.lib.code_policy import SCRIPT_SUFFIX, CodePolicy
 
+from .consent_store import DECISION_ALLOW, DECISION_DENY
+
 logger = logging.getLogger(__name__)
 
 CONSENT_ACCEPTED = ("y", "yes", "д", "да")
+
+
+@dataclass(frozen=True)
+class ConsentAnswer:
+    """Ответ на запрос согласия: разрешение и просьба запомнить решение."""
+
+    granted: bool
+    remember: bool = False
 
 
 class CodeConsentError(Exception):
@@ -67,8 +81,9 @@ def resolve_code_policy(
     no_scripts: bool,
     allow_code: bool,
     trusted: bool,
+    remembered: str | None = None,
     manifest: Sequence[str] = (),
-    ask: Callable[[str], bool] | None = None,
+    ask: Callable[[str], ConsentAnswer | bool] | None = None,
 ) -> CodePolicy:
     """Решить, что разрешено исполнять (см. модульный docstring).
 
@@ -79,16 +94,18 @@ def resolve_code_policy(
         allow_code: ``--allow-code`` — согласие без запроса.
         trusted: конфиг лежит в доверенном расположении (каталог установки),
             запрос не нужен.
+        remembered: запомненное решение для этого отпечатка (``allow`` /
+            ``deny``) или ``None``; пишет его вызывающий, не гейт.
         manifest: строки для показа пользователю.
         ask: интерактивный запрос; получает готовый текст, возвращает
-            согласие.
+            ``ConsentAnswer`` (bool допустим — «без запоминания»).
 
     Returns:
         Политика исполнения кода для компонентов.
 
     Raises:
         CodeConsentError: код есть, но запрос задать нечем (нет GUI/TTY
-            и нет ``--allow-code``/``--no-scripts``).
+            и нет ``--allow-code``/``--no-scripts``/запомненного решения).
     """
     if no_scripts:
         # сильнее любого согласия: даже разрешённые файлы не исполняются
@@ -99,6 +116,25 @@ def resolve_code_policy(
         return CodePolicy(fingerprint=fingerprint, reason="--allow-code")
     if trusted:
         return CodePolicy(fingerprint=fingerprint, reason="trusted location")
+    if remembered == DECISION_ALLOW:
+        logger.info(
+            "code consent: remembered allow (fingerprint %s)", _short(fingerprint)
+        )
+        return CodePolicy(fingerprint=fingerprint, reason="remembered allow")
+    if remembered == DECISION_DENY:
+        logger.warning(
+            "code consent: remembered deny — restricted mode (%d files skipped)",
+            len(code_files),
+        )
+        return CodePolicy(
+            allow_files=False,
+            allow_scripts=True,
+            fingerprint=fingerprint,
+            reason="remembered deny",
+        )
+    if remembered is not None:
+        # стор и гейт разъехались: решение не применяем, но и не молчим
+        logger.warning("code consent: unknown remembered decision %r", remembered)
     if ask is None:
         raise CodeConsentError(
             "This config runs code from files, but there is no way to ask for "
@@ -107,7 +143,8 @@ def resolve_code_policy(
             + "\nRun with --allow-code to allow it, or --no-scripts to run the "
             "declarative part only."
         )
-    if ask(consent_request_text(manifest)):
+    answer = _as_answer(ask(consent_request_text(manifest)))
+    if answer.granted:
         logger.info("code consent granted (%d files)", len(code_files))
         return CodePolicy(fingerprint=fingerprint, reason="consent granted")
     logger.warning(
@@ -123,14 +160,30 @@ def resolve_code_policy(
 
 
 def consent_request_text(manifest: Sequence[str]) -> str:
-    """Текст запроса согласия: список файлов и что даёт согласие."""
+    """Текст запроса согласия: список файлов, что даёт согласие, как отозвать."""
     return (
         "This config runs code from these files:\n"
         + _manifest_block(manifest)
         + "\nAllowing it executes them with full access to the application "
         "and your files.\nDeclining keeps the declarative part working and "
-        "skips this code."
+        "skips this code.\n"
+        "The decision is bound to the contents of the config and all its code "
+        "files: editing any of them asks again.\n"
+        "A remembered decision can be changed with --consent list / "
+        "--consent forget."
     )
+
+
+def _as_answer(value: ConsentAnswer | bool) -> ConsentAnswer:
+    """Привести ответ asker'а к ``ConsentAnswer`` (bool — без запоминания)."""
+    if isinstance(value, ConsentAnswer):
+        return value
+    return ConsentAnswer(granted=bool(value))
+
+
+def _short(fingerprint: str | None) -> str:
+    """Короткая форма отпечатка для логов."""
+    return (fingerprint or "")[:12]
 
 
 def _manifest_block(manifest: Sequence[str]) -> str:
@@ -182,6 +235,7 @@ def _paths_from_controller(component: dict[str, Any]) -> list[Path]:
 __all__ = [
     "CONSENT_ACCEPTED",
     "CodeConsentError",
+    "ConsentAnswer",
     "collect_code_files",
     "consent_request_text",
     "resolve_code_policy",

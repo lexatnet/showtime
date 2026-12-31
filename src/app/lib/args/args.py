@@ -47,6 +47,7 @@ class ArgNamespace(Protocol):
     bundle: str | None
     allow_code: bool
     no_scripts: bool
+    consent: list[str] | None
 
 
 parser = argparse.ArgumentParser(
@@ -171,6 +172,19 @@ parser.add_argument(
         "shortcut scripts are not executed"
     ),
     action="store_true",
+)
+
+parser.add_argument(
+    "--consent",
+    dest="consent",
+    nargs="+",
+    metavar="ACTION",
+    default=None,
+    help=(
+        "R|manage remembered code-consent decisions:\n"
+        " list - show them\n"
+        " forget <path|all> - drop the decision for a config path or all"
+    ),
 )
 
 

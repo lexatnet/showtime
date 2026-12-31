@@ -50,6 +50,14 @@ show program version and exit
 > run without any user scripts: inline hooks, hook files and shortcut
 > scripts are not executed
 
+`--consent ACTION ...`:  
+> manage remembered code-consent decisions (works without GUI and TTY):  
+>> `--consent list` — show decisions: decision, date, fingerprint, config path;  
+>> `--consent forget <path|all>` — drop the decision for a config or all.  
+> A decision is bound to the contents of `config.json` and every code file:
+> editing any of them asks again. `--allow-code` and `--no-scripts` win over
+> a remembered decision.
+
 `--calibrate`:  
 > measure the audio capture latency by click loopback and save the profile
 > next to the config, without opening a window; before the run and after the
@@ -67,7 +75,7 @@ The application shuts down on `Ctrl+C` in the terminal (SIGINT) at any moment: d
 ```mermaid
 flowchart LR
     CLI["Command line"]
-    ARGS["parse_args()<br/>--version, --config, --metadata, --log, --no-gui, --edit,<br/>--bundle, --allow-code, --no-scripts,<br/>--calibrate"]
+    ARGS["parse_args()<br/>--version, --config, --metadata, --log, --no-gui, --edit,<br/>--bundle, --allow-code, --no-scripts,<br/>--consent, --calibrate"]
     EDIT["Schema editor<br/>(--edit)"]
     CFG["config.json<br/>(--config)"]
     APP["QCoreApplication /<br/>QApplication (--gui/--no-gui)"]

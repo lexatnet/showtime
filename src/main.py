@@ -3,6 +3,7 @@
 import logging
 import signal
 import sys
+from typing import Callable
 
 # pylint: disable-next=no-name-in-module
 from PySide6.QtCore import QCoreApplication, QTimer
@@ -16,13 +17,22 @@ from app.lib.config.bundle import CONFIG_NAME, is_bundle
 from app.lib.config.code_consent import (
     CONSENT_ACCEPTED,
     CodeConsentError,
+    ConsentAnswer,
     resolve_code_policy,
 )
 from app.lib.config.config import Config
+from app.lib.config.consent_store import (
+    DECISION_ALLOW,
+    DECISION_DENY,
+    ConsentStore,
+    forget_target,
+    format_entries,
+)
 from app.lib.host import Host
 from app.lib.i18n import _
 from app.lib.log import setup_logger
 from app.lib.save_pid import save_pid
+from app.lib.version import get_version
 from app.ui.theme import load_theme
 
 
@@ -159,39 +169,131 @@ def _consent_asker(app: QCoreApplication | QApplication, logger):
     """Построить интерактивный запрос согласия: диалог GUI либо терминал.
 
     Returns:
-        Функция ``ask(text) -> bool`` либо ``None``, если спросить нечем
-        (нет GUI и stdin не терминал) — тогда гейт даст явную ошибку.
+        Функция ``ask(text) -> ConsentAnswer`` либо ``None``, если спросить
+        нечем (нет GUI и stdin не терминал) — тогда гейт даст явную ошибку.
     """
     if isinstance(app, QApplication):
         # pylint: disable-next=no-name-in-module
-        from PySide6.QtWidgets import QMessageBox
+        from PySide6.QtWidgets import QCheckBox, QMessageBox
 
-        def ask_gui(text: str) -> bool:
-            answer = QMessageBox.question(
-                None,
-                _("Run code from this config?"),
-                text,
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No,
+        def ask_gui(text: str) -> ConsentAnswer:
+            box = QMessageBox()
+            box.setIcon(QMessageBox.Icon.Question)
+            box.setWindowTitle(_("Run code from this config?"))
+            box.setText(text)
+            box.setStandardButtons(
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
             )
-            return answer == QMessageBox.StandardButton.Yes
+            box.setDefaultButton(QMessageBox.StandardButton.No)
+            remember = QCheckBox(_("Remember this decision for this configuration"))
+            remember.setChecked(False)
+            box.setCheckBox(remember)
+            button = box.exec()
+            if button not in (
+                QMessageBox.StandardButton.Yes,
+                QMessageBox.StandardButton.No,
+            ):
+                # окно закрыто крестиком/Esc: ответа нет, запоминать нечего
+                return ConsentAnswer(granted=False)
+            return ConsentAnswer(
+                granted=button == QMessageBox.StandardButton.Yes,
+                remember=remember.isChecked(),
+            )
 
         return ask_gui
 
     if sys.stdin is not None and sys.stdin.isatty():
 
-        def ask_terminal(text: str) -> bool:
+        def ask_terminal(text: str) -> ConsentAnswer:
             print(text)
             try:
                 answer = input("Allow? [y/N]: ")
             except EOFError:
-                return False
-            return answer.strip().lower() in CONSENT_ACCEPTED
+                return ConsentAnswer(granted=False)
+            granted = answer.strip().lower() in CONSENT_ACCEPTED
+            try:
+                remember_answer = input("Remember this decision? [y/N]: ")
+            except EOFError:
+                remember_answer = ""
+            remember = remember_answer.strip().lower() in CONSENT_ACCEPTED
+            return ConsentAnswer(granted=granted, remember=remember)
 
         return ask_terminal
 
     logger.warning("no GUI and no TTY: cannot ask for code consent")
     return None
+
+
+def _remembering_asker(
+    asker: Callable[[str], ConsentAnswer] | None,
+    *,
+    store: ConsentStore,
+    fingerprint: str | None,
+    config_path: str,
+    logger,
+) -> Callable[[str], ConsentAnswer] | None:
+    """Обернуть asker: ответ «запомнить» сразу пишется в стор.
+
+    Args:
+        asker: интерактивный запрос или ``None``.
+        store: стор запомненных решений.
+        fingerprint: отпечаток конфига и кодовых файлов.
+        config_path: путь конфига — метаданные записи.
+        logger: логгер запуска.
+
+    Returns:
+        Обёрнутый asker либо ``None``, если запрос задать нечем.
+    """
+    if asker is None:
+        return None
+
+    def ask(text: str) -> ConsentAnswer:
+        """Спросить и, если просили, запомнить решение."""
+        try:
+            answer = asker(text)
+        except Exception:  # pylint: disable=broad-exception-caught
+            # падение диалога не должно уносить запуск: считаем отказом
+            logger.exception("code consent prompt failed")
+            return ConsentAnswer(granted=False)
+        if answer.remember and fingerprint:
+            decision = DECISION_ALLOW if answer.granted else DECISION_DENY
+            store.remember(
+                fingerprint,
+                decision,
+                path=config_path,
+                app_version=get_version(),
+            )
+        return answer
+
+    return ask
+
+
+def run_consent_cli(store: ConsentStore, arguments: list[str]) -> int:
+    """Выполнить ``--consent list|forget``; вернуть код выхода.
+
+    Args:
+        store: стор запомненных решений.
+        arguments: значения после ``--consent`` (действие и его аргумент).
+    """
+    action, *rest = arguments
+    if action == "list" and not rest:
+        lines = format_entries(store)
+        if not lines:
+            print("no remembered decisions")
+            return 0
+        print("decision  last seen  fingerprint  paths")
+        for line in lines:
+            print(line)
+        return 0
+    if action == "forget" and len(rest) == 1:
+        removed = forget_target(store, rest[0])
+        print(f"forgotten decisions: {removed}")
+        return 0
+    print(
+        "usage: --consent list | --consent forget <path|all>",
+        file=sys.stderr,
+    )
+    return 2
 
 
 def _trusted_config_dir() -> str:
@@ -222,15 +324,27 @@ def apply_code_consent(
         trusted = os.path.dirname(
             os.path.abspath(config.config_file_path)
         ) == os.path.abspath(_trusted_config_dir())
+    store = ConsentStore()
+    fingerprint = config.code_fingerprint
+    remembered = store.decision(fingerprint)
+    asker = _consent_asker(app=app, logger=logger)
+    ask = _remembering_asker(
+        asker,
+        store=store,
+        fingerprint=fingerprint,
+        config_path=config.config_file_path,
+        logger=logger,
+    )
     try:
         policy = resolve_code_policy(
             code_files=config.code_files,
-            fingerprint=config.code_fingerprint,
+            fingerprint=fingerprint,
             no_scripts=getattr(args, "no_scripts", False),
             allow_code=getattr(args, "allow_code", False),
             trusted=trusted,
+            remembered=remembered,
             manifest=config.code_manifest,
-            ask=_consent_asker(app=app, logger=logger),
+            ask=ask,
         )
     except CodeConsentError as error:
         logger.error("%s", error.report)
@@ -245,8 +359,14 @@ def main(args: ArgNamespace) -> None:
         args: разобранные аргументы командной строки.
     """
     setup_logger(level=args.logging_level.to_logging_level())
-    save_pid()
     logger = logging.getLogger(__name__)
+
+    consent_args = getattr(args, "consent", None)
+    if consent_args:
+        # управление стором — консольное действие: без окна, хоста и pidfile
+        sys.exit(run_consent_cli(ConsentStore(), consent_args))
+
+    save_pid()
 
     if getattr(args, "calibrate", False):
         # калибровка — консольное действие: ни окна, ни хоста, ни wakepy

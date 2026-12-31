@@ -82,6 +82,10 @@ Rules:
   start;
 - declining means restricted mode: the declarative part (queue, playback,
   metadata) works, code files are not loaded;
+- an answer is remembered with the "Remember this decision for this
+  configuration" checkbox — both yes and no; the store lives in the user
+  config directory (`code-consent.json`), not in the bundle, so a bundle
+  cannot grant itself permission; revoke with `--consent forget <path|all>`;
 - `--allow-code` grants consent without a prompt (non-interactive runs);
 - `--no-scripts` forbids everything executable, including inline hooks and
   shortcut scripts; it wins over `--allow-code`;
@@ -100,8 +104,9 @@ Consent is a permission, not an isolation boundary:
   your files and the network;
 - inline expressions are limited by the AST validator, but that is a filter,
   not a sandbox: a `while` loop can hang the interface;
-- there is no bundle signature and no persistent list of trusted
-  fingerprints in this version — every start with changed code asks again.
+- there is no bundle signature: a remembered decision is bound to the
+  contents of the config and code files, not to the bundle origin; once the
+  files change, the prompt returns.
 
 Do not open a bundle of unknown origin: the declarative part is safe, the
 code in it is an ordinary program.
@@ -109,5 +114,5 @@ code in it is an ordinary program.
 ## Version limits
 
 - A bundle is a folder; zip archives are not supported.
-- A persistent fingerprint allowlist and remembered consent come later.
+- Remembered decisions live in the user config directory (`code-consent.json`), not in the bundle: a bundle cannot grant itself permission.
 - The schema editor does not open bundles.

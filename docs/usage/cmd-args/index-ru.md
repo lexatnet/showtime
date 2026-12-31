@@ -50,6 +50,14 @@
 > запустить без любых пользовательских скриптов: inline-хуки, файлы хуков
 > и скрипты шорткатов не исполняются
 
+`--consent ACTION ...`:  
+> управление запомненными решениями о запуске кода (работает без GUI и TTY):  
+>> `--consent list` — показать решения: решение, дата, отпечаток, путь конфига;  
+>> `--consent forget <путь|all>` — удалить решение для конфига или все.  
+> Решение привязано к содержимому `config.json` и всех кодовых файлов:
+> правка любого из них снова включает вопрос. `--allow-code` и
+> `--no-scripts` сильнее запомненного решения.
+
 `--calibrate`:  
 > измерить задержку захвата аудио клик-лупбэком и сохранить профиль рядом
 > с конфигом, не открывая окно; до прогона и после записи печатает
@@ -67,7 +75,7 @@
 ```mermaid
 flowchart LR
     CLI["Командная строка"]
-    ARGS["parse_args()<br/>--version, --config, --metadata, --log, --no-gui, --edit,<br/>--bundle, --allow-code, --no-scripts,<br/>--calibrate"]
+    ARGS["parse_args()<br/>--version, --config, --metadata, --log, --no-gui, --edit,<br/>--bundle, --allow-code, --no-scripts,<br/>--consent, --calibrate"]
     EDIT["Редактор схемы<br/>(--edit)"]
     CFG["config.json<br/>(--config)"]
     APP["QCoreApplication /<br/>QApplication (--gui/--no-gui)"]
